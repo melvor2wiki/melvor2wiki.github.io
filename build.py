@@ -240,6 +240,7 @@ for character in '\u2013\u2014\u2019\u00d7\u00b7':
     assert character.encode('utf-8').decode('cp1252') not in app, 'Corrupted text in app.js'
 app=app.replace('toLocaleString("en-US", {', 'toLocaleString("it-IT", { useGrouping: "always",')
 app=app.replace('toLocaleString("en-US")', 'toLocaleString("it-IT", { useGrouping: "always" })')
+app=app.replace('Player Activity ↗','Player Activity ↗\ufe0e')
 app_path.write_text(app,encoding='utf-8')
 style=out/'style.css'
 style.write_text(style.read_text(encoding='utf-8')+'\n'+(root/'overrides/suggest.css').read_text(encoding='utf-8-sig'),encoding='utf-8')
@@ -251,7 +252,7 @@ markup=html.read_text(encoding='utf-8')
 markup,count=re.subn(r'(<div class="sidebar-group"><h3>Tools</h3>).*?(<a href="https://db\.melvor\.aevv\.net/live"[^<]*</a>)(</div>)',
     r'\1\2<a href="#/idle">Can I Idle?</a><a href="#/save">Save Analyzer</a><a href="#/patch">Patch Notes</a>\3', markup)
 assert count == 1, 'Unexpected sidebar tools markup'
-html.write_text(markup,encoding='utf-8')
+html.write_text(markup.replace('Player Activity ↗','Player Activity ↗\ufe0e'),encoding='utf-8')
 feedback=json.loads((root/'feedback-config.json').read_text(encoding='utf-8-sig'))
 assert re.fullmatch(r'https://ijmztvsjdzypvxnlicbf\.supabase\.co/functions/v1/submit-feedback',feedback['suggestionEndpoint']), 'Invalid public form endpoint'
 config={'issueRepository':os.environ.get('GITHUB_REPOSITORY','melvor2wiki/melvor2wiki.github.io'),**feedback}

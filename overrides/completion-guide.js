@@ -1,5 +1,10 @@
+function completionGuideIcon() {
+  const src=imageSource('res://Assets/Icons/CompletionLog.png');
+  return src?'<img class="icon" alt="" src="'+escape(src)+'">':'';
+}
+
 function completionGuideHref() {
-  return '<a class="row-link" href="#/completion">'+icon(publicNode('Skill','Hitpoints'))+'100% Training Guide</a>';
+  return '<a class="row-link" href="#/completion">'+completionGuideIcon()+'100% Training Guide</a>';
 }
 
 function completionGuideCatalog() {
@@ -74,7 +79,7 @@ function completionGuidePage(params) {
   const {groups}=completionGuideCatalog();
   const guide=main;
   guide.innerHTML='<h1>100% Training Guide</h1>'+
-    '<p>Follow the story, find upgrades that pay back their unlock time, then clean up the Completion Log.</p>'+
+    '<p>Plan the six categories in the in-game Completion Log. Dungeon clears, shop purchases and Astrology nodes enter the route when they unlock or speed up a completion goal.</p>'+
     '<div class="combat-fields"><label for="completion-file">Use your save</label>'+
     '<input id="completion-file" type="file" accept=".sav,.bak,application/octet-stream">'+
     '<button type="button" id="completion-recent">Use last import</button>'+
@@ -90,7 +95,7 @@ function completionGuidePage(params) {
     '</div><p id="completion-route-range" role="status"></p><div id="completion-route-table"></div>'+
     '<div class="combat-fields"><button type="button" id="completion-route-prev-bottom">Previous steps</button>'+
     '<button type="button" id="completion-route-next-bottom">Next steps</button></div>'+
-    '<details><summary>How the route is calculated</summary><p>The planner compares routes with training before or after guild tasks. It tracks banked materials, turn-ins, quest rewards and modeled XP. It includes production time for ingredients, supported gear bonuses, planned plots and herds. Supported fights use 64 seeded trials. Random drops use expected attempts. Active work and passive growth are shown separately. Mastery Guild batches have their own estimates. Rates marked unavailable are excluded from the totals.</p></details></section>'+
+    '<details><summary>How the route is calculated</summary><p>The planner compares training early with splitting training around the guild tasks. It tracks banked materials, turn-ins, quest rewards and modeled XP. It includes production time for ingredients, supported gear bonuses, parallel plots, crop regrowth and herds. Supported fights use 64 seeded trials. Random drops use expected attempts. Long loot batches leave a conservative reserve of common byproducts. Keep the drops shown by the game and check any missing items at cleanup. Active work and passive growth are shown separately. Mastery Guild batches have their own estimates. Rates marked unavailable are excluded from the totals.</p></details></section>'+
     '<section id="completion-next" class="wiki-section" hidden><h2>Next steps from your save</h2><div></div></section>'+
     '<section id="completion-catalog" class="wiki-section" hidden><h2>Completion Progress</h2>'+
     '<div id="completion-progress"></div></section>';
@@ -118,7 +123,9 @@ function completionGuidePage(params) {
   function taskDone({node,skill}) {
     const task=save.mastery.get(bare(skill.id))?.get(node.id);
     if (node.data.TriggerGoal&&!task?.trigger) return false;
-    return node.data.Goal?task?.complete:Boolean(node.data.ConditionGoal&&profile.test(node.data.ConditionGoal,node));
+    if(node.data.Goal)return Boolean(task?.complete);
+    if(node.data.ConditionGoal)return Boolean(profile.test(node.data.ConditionGoal,node));
+    return Boolean(task?.trigger);
   }
   function progressOf(group,row) {
     if (!save) return {done:false,ready:false};
@@ -219,7 +226,7 @@ function completionGuidePage(params) {
       }
       const early=await plan('early','Testing earlier level training');
       if(!active())return;
-      const overlap=await plan('overlap','Testing earlier guild objectives');
+      const overlap=await plan('balanced','Testing level 65 before the guild');
       if(!active())return;
       applyRoute([early,overlap].sort((a,b)=>a.unknown-b.unknown||a.measured-b.measured||a.steps.length-b.steps.length)[0]);
     } catch(error) {
@@ -267,12 +274,17 @@ function completionGuidePage(params) {
     const log=guide.querySelector('#completion-progress');
     guide.querySelector('#completion-catalog').hidden=!save;
     if(save){
-      const counted=groups.filter(g=>['skills','quests','items','monsters','pets','guild','dungeons','astrology'].includes(g.id));
-      log.innerHTML=table(['Category','Completed','Progress'],counted.map(g=>{
-        const done=g.rows.filter(r=>progressOf(g.id,{...r,countOnly:true}).done).length;
-        return [g.id==='skills'?'Skills at level 99':escape(g.label),
-          number(done)+' / '+number(g.rows.length),numericCell(g.rows.length?100*done/g.rows.length:0,'%',1)];
-      }),true);
+      const counted=groups.filter(g=>['skills','quests','items','monsters','pets','guild'].includes(g.id));
+      const categories=counted.map(g=>{
+        const points=row=>g.id==='guild'?(publicNode('MasteryGuildCategory',row.node.data.Category)?.data.BasePoints||0):g.id==='skills'?99:1;
+        const total=g.rows.reduce((sum,row)=>sum+points(row),0);
+        const done=g.rows.reduce((sum,row)=>sum+(g.id==='skills'?Math.max(1,profile.levelFor(row.node.id)):progressOf(g.id,row).done?points(row):0),0);
+        return {label:g.id==='guild'?'Mastery Guild points':g.id==='skills'?'Skill levels':g.label,total,done,percent:total?100*done/total:0};
+      });
+      const total=categories.reduce((sum,row)=>sum+row.percent,0)/categories.length;
+      log.innerHTML='<p><strong>Overall completion '+number(total)+'%</strong></p>'+
+        table(['Category','Completed','Progress'],categories.map(row=>
+          [escape(row.label),number(row.done)+' / '+number(row.total),numericCell(row.percent,'%',1)]),true);
     }else log.replaceChildren();
     if(!walkthrough.hidden)buildWalkthrough();
   }

@@ -44,7 +44,7 @@ function moneySourceModel(level, trainingSkill, trainingLevel, unlocked, charact
     const outputs=mining?[{Item:d.Product.Item,Quantity:mining.quantity}]:entry.skill==='Fishing'?(d.RandomProducts||[]).map(x=>({
       Item:x.Item,Quantity:moneyAverage(x)*x.Weight/d.RandomProducts.reduce((sum,y)=>sum+y.Weight,0)*(d.FishChance??d.BaseFishChance??0)
     })):d.Products||(d.Product?[d.Product]:[]);
-    recipes.push({node:entry.n,entry,time:mining?.active??entry.seconds,items,cash:(input.Currencies||[]).reduce((sum,x)=>sum+x.Quantity,0),
+    recipes.push({node:entry.n,entry,time:mining?.active??character?.actionSeconds?.(entry.n)??entry.seconds,items,cash:(input.Currencies||[]).reduce((sum,x)=>sum+x.Quantity,0),
       outputs:outputs.map(x=>({id:x.Item,qty:(x.Quantity??1)*(x.Chance??1)*moneySuccess(entry,levelFor(entry.skill))}))});
   }
   for(const n of byType.get('ShopPurchase')||[]){
@@ -69,7 +69,7 @@ function moneySourceModel(level, trainingSkill, trainingLevel, unlocked, charact
     return inputs && (!(trainingSkill||character) || (inputs.length===0 && e.level<=levelFor(e.skill)));
   }).map(e=>{
     const mining=e.skill==='Mining' && character?.mining?.(e.n);
-    return mining?moneyQuote(e.n.data.Product.Item)*mining.quantity/mining.active:e.gross/e.seconds;
+    return mining?moneyQuote(e.n.data.Product.Item)*mining.quantity/mining.active:e.gross/(character?.actionSeconds?.(e.n)??e.seconds);
   }));
   const baseline=Math.max(1/3600,gpPerSecond);
   const paths=new Map(), score=p=>p.seconds+p.cash/baseline;
