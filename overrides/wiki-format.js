@@ -95,18 +95,20 @@ function formatV2Reference(id, type, source) {
 function wikiTaskCondition(condition, task) {
   const d = condition?.Data || {}, type = bare(condition?.Type), amount = number(d.Quantity ?? d.Value ?? d.Count ?? 1);
   const ref = (key, kind = key) => formatV2Reference(d[key], kind, task);
+  const objective = (subject, status) => '<span class="objective-line"><span class="objective-subject">'+
+    subject+'</span> <span class="objective-status">'+status+'</span></span>';
   if (type === 'ItemStatistic') {
     const state = /Sold/.test(d.Statistic) ? 'sold' : /Used|Consumed/.test(d.Statistic) ? 'used' : /Found/.test(d.Statistic) ? 'found' : 'gained';
-    return ref('Item') + ' ×' + amount + ' ' + state;
+    return objective(ref('Item'), '×' + amount + ' ' + state);
   }
   if (type === 'CurrencyStatistic') return ref('Currency') + ' ' + amount + (/Sale|Sold/.test(d.Statistic) ? ' earned from sales' : /Spent/.test(d.Statistic) ? ' spent' : ' gained');
-  if (type === 'EnemyStatistic') return ref('Enemy') + ' ×' + amount + (/TasksCompleted/.test(d.Statistic) ? ' Slayer tasks completed' : ' defeated');
-  if (type === 'DungeonStatistic') return ref('Dungeon') + ' ×' + amount + ' completed';
+  if (type === 'EnemyStatistic') return objective(ref('Enemy'), '×' + amount + (/TasksCompleted/.test(d.Statistic) ? ' Slayer tasks completed' : ' defeated'));
+  if (type === 'DungeonStatistic') return objective(ref('Dungeon'), '×' + amount + ' completed');
   if (type === 'FarmingRecipe') {
     const recipe=publicNode('FarmingRecipe',d.Recipe),item=publicNode('Item',recipe?.data.Products?.[0]?.Item||d.Recipe);
-    return (item?link(item,true):formatV2Reference(d.Recipe,'FarmingRecipe',task))+' ×'+amount+' harvested';
+    return objective(item?link(item,true):formatV2Reference(d.Recipe,'FarmingRecipe',task), '×'+amount+' harvested');
   }
-  if (type === 'HuntingAnimalStatistic') return ref('Animal', 'HuntingAnimal') + ' ×' + amount + ' trapped';
+  if (type === 'HuntingAnimalStatistic') return objective(ref('Animal', 'HuntingAnimal'), '×' + amount + ' trapped');
   if (type === 'EquipmentSlotEquipped') return 'Equip an item in the ' + escape(human(d.Slot).toLowerCase()) + ' slot';
   if (type === 'Level') {
     const skill = publicNode('Skill', d.Component?.Entity);

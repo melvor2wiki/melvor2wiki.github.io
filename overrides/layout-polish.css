@@ -58,6 +58,22 @@ h1, .field dt, .field dd, .entity-infobox dt, .entity-infobox dd,
 
 .requirements .requirement { flex-wrap:wrap; }
 
+.objective-line {
+  display:inline-flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:.1rem .35rem;
+  max-width:100%;
+  vertical-align:middle;
+}
+.objective-line .objective-subject > .row-link {
+  display:inline-flex;
+  align-items:center;
+  gap:.25rem;
+}
+.objective-line .objective-subject > .row-link > .icon { margin:0; }
+.objective-status { white-space:nowrap; }
+
 .entity-infobox.wiki-infobox { container-type:inline-size; }
 .entity-infobox dl { grid-template-columns:minmax(min-content, 37%) minmax(0, 1fr); }
 .entity-infobox dd .row-link { display:inline; }
