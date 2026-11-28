@@ -35,40 +35,35 @@ function completionGuideCatalog() {
 }
 
 function completionGuideStory(save,named) {
-  const target=(type,id)=>named(publicNode(type,id));
-  const skill=id=>target('Skill',id);
-  const quest=id=>target('Quest',id);
-  const item=id=>target('Item',id);
-  const dungeon=id=>target('Dungeon',id);
-  const guide=(id,text)=>'<a href="'+escape(route('guide',{id}))+'">'+escape(text)+'</a>';
-  const steps=[
-    ['Get a weapon and start Act 1',quest('MQ1')+' · '+skill('Woodcutting')+' · '+skill('Fletching'),
-      'Take the first quest as soon as it opens. Gather its exact materials and keep any extra logs and shafts for the next recipe.'],
-    ['Build a food supply',quest('MQ2')+' · '+skill('Fishing')+' · '+skill('Cooking'),
-      'Catch the fish the quest asks for. Cook extra food before leaving for combat. Keep some raw fish for Cooking XP and future recipes.'],
-    ['Keep the story moving',quest('MQ3')+' · '+quest('MQ4')+' · '+quest('MQ5')+' · '+quest('MQ6'),
-      'Do the current quest before a long grind. When it asks for a kill or a craft you will also need for the log, do it during that quest step.'],
-    ['Open better gear and supply routes',skill('Mining')+' · '+skill('Smithing')+' · '+skill('Crafting')+' · '+skill('Runecrafting'),
-      'Train the skill that gates the next useful upgrade. Use the training guides to time ore, bars and crafting together. For Magic, budget runes for the full session.'],
-    ['Start repeatable jobs early',skill('Farming')+' · '+skill('Ranching')+' · '+skill('Hunting')+' · '+skill('Astrology'),
-      'Plant crops and collect animal products alongside active training when the game allows it. Start with the constellation that boosts your next long grind. Train combat and Artisan skills while their materials and boosts are useful.'],
-    ['Train all three combat styles',skill('Attack')+' · '+skill('Ranged')+' · '+skill('Magic')+' · '+skill('Herblore'),
-      'Use the stance that gives XP for your target skill. Keep a shield for harder fights and a fast weapon for easy kills. Brew a potion when the charges cover a meaningful part of the next grind.'],
-    ['Unlock longer idle fights',dungeon('HobgolbinCamp')+' · '+dungeon('VenomPit')+' · '+target('ShopPurchase','AutoEat2')+
-      ' · <a href="#/save?view=combat">Combat Planner</a>',
-      'Start with fights inside your Auto Eat limit. Venom Pit clears and Hitpoints 40 gate Auto Eat 2. Keep gear that improves protection even if it does little for XP.'],
-    ['Cross off the easy log entries first',skill('Agility')+' · '+skill('Thieving')+' · '+skill('Beastcrafting')+
-      ' · <a href="#/money">Money Making Guide</a>',
-      'Finish guaranteed crafts and one-off purchases while training the skill. For repeated purchases, compare net gold after supplies. Use any money grind to finish drops or guild goals at the same time.'],
-    ['Finish the long tail',item('NormalLog')+' · <a href="#/pets">Pets and drop rates</a> · '+guide('Astrology','Astrology Training'),
-      'Finish each guild and quest chain. Hunt for remaining rare items and pets on activities that still count toward your other goals. Expect the last few random unlocks to take longer than the first batch.']
+  const ref=(type,id)=>named(publicNode(type,id));
+  const all=(type,ids)=>ids.map(id=>ref(type,id)).join(' / ');
+  const blocks=[
+    ['Opening supplies',all('Skill',['Woodcutting','Mining','Smithing','Fletching']),
+      all('Item',['NormalBow','StoneArrows','CopperSword']),
+      'Craft the bow and arrows for Pointy Preparation. Keep three Copper Swords for the next quest before making spare weapons.'],
+    ['Food and steady upgrades',all('Skill',['Fishing','Cooking','Farming']),
+      all('Item',['RawSardine','Shrimp'])+' / '+all('ShopPurchase',['CopperReel','SprinklersI']),
+      'Fish the 15 sardines while the quest objective is active. Keep food for the next fights. Start plots early and buy watering automation when you can keep the plots supplied.'],
+    ['Finish Act 1',all('Quest',['MQ3','MQ4','MQ5','MQ6','MQ7','MQ8']),
+      all('Item',['ClimbingHook','SulfurProtectionGloves','VolatileFireRune','SilverBar']),
+      'Make the climbing kit for Misty Reconnaissance, then solve Rocky Rumble and Dungeon Breakout. Finish the braziers and defeat the Ringleader before moving to the desert.'],
+    ['Open Act 2',all('Quest',['MQ9','MQ10','MQ11','MQ12']),
+      all('Item',['CactiFilter','FilteredVial','GasMask','ConfiscatedVisitorPass']),
+      'Gather scarab fibre and webbing during The Path to Melvor. Prepare the water filter and Gas Mask before the cave, then pickpocket the visitor passes.'],
+    ['Finish Act 2',all('Quest',['MQ13','MQ14','MQ15','MQ16','MQ17']),
+      ref('AstrologyConstellation','Syllia')+' / '+ref('Item','PotionOfRebirth'),
+      'Unlock two major Syllia nodes for The Sunken Tower. Bring its potion and finish both Agility courses, then defeat Talm.'],
+    ['Build for long fights',all('Skill',['Hitpoints','Defence','Slayer','Prayer']),
+      all('ShopPurchase',['AutoEat2','AutoEat3']),
+      'Reach the Hitpoints requirements and clear Venom Pit and Blackstone Gauntlet the required number of times. Use Combat Planner to find a setup for each harder dungeon.'],
+    ['Level without wasting supplies',all('Skill',['Mining','Smithing','Runecrafting','Herblore','Beastcrafting']),
+      all('ShopPurchase',['CopperPickaxeHead','CopperAxeHead']),
+      'Get faster tools before a long grind if they repay their cost. Train on actions that make something the next skill actually consumes. Finish quests and guild tasks while the same actions still award useful XP.'],
+    ['Finish the log',all('Skill',['Astrology','Ranching','Hunting','Agility','Thieving']),
+      '<a href="#/pets">Pets</a> / <a href="#/money">Money Making Guide</a>',
+      'Collect missing recipes, dungeon loot and guild tasks. Leave standalone pet grinds for last so every earlier XP gain gets a chance first.']
   ];
-  if (save) {
-    const unfinished=(completionGuideCatalog().groups.find(x=>x.id==='quests')?.rows||[]).map(x=>x.node)
-      .find(node=>/^MQ\d+$/.test(bare(node.id))&&save.quests.get(node.id)?.status!==3);
-    if (unfinished) steps.unshift(['Next story quest',named(unfinished),'Follow the current step and collect only what you need for it before committing to another grind.']);
-  }
-  return table(['Milestone','Skills and unlocks','What to do'],steps);
+  return table(['When','Prioritize','Keep or unlock','What to do'],blocks);
 }
 
 function completionItemPlan(node,model,available,profile,save) {
@@ -132,9 +127,18 @@ function completionGuidePage(params) {
     '<input id="completion-file" type="file" accept=".sav,.bak,application/octet-stream">'+
     '<button type="button" id="completion-recent">Use last import</button>'+
     '<button type="button" id="completion-fresh" hidden>Fresh character</button></div><p id="completion-status" role="status"></p>'+
-    '<section id="completion-simple" class="wiki-section"><h2>Quick route</h2><div></div></section>'+
+    '<div class="combat-fields"><button type="button" id="completion-quick-mode" aria-pressed="true">Quick guide</button>'+
+    '<button type="button" id="completion-full-mode" aria-pressed="false">Full walkthrough</button></div>'+
+    '<section id="completion-simple" class="wiki-section"><h2>Quick guide</h2><div></div></section>'+
+    '<section id="completion-walkthrough" class="wiki-section" hidden><h2>Full walkthrough</h2>'+
+    '<p id="completion-route-summary" role="status"></p><div class="combat-fields">'+
+    '<label>Phase<select id="completion-phase"></select></label>'+
+    '<label>Find a step<input type="search" id="completion-step-query" placeholder="Quest, item, monster or step number"></label>'+
+    '<button type="button" id="completion-route-prev">Previous steps</button><button type="button" id="completion-route-next">Next steps</button>'+
+    '</div><p id="completion-route-range" role="status"></p><div id="completion-route-table"></div>'+
+    '<details><summary>How the route is calculated</summary><p>The planner compares routes with training before or after guild tasks. It tracks banked materials, turn-ins, quest rewards and modeled XP. It compares routes using production time and the cost of replacing ingredients. Some fights use 64 seeded trials with equipment available at that step. Random steps end when the required drop is obtained. Times omit actions with an unverified duration, including fights with unresolved effects, farming and ranching.</p></details></section>'+
     '<section id="completion-next" class="wiki-section" hidden><h2>Next steps from your save</h2><div></div></section>'+
-    '<section id="completion-catalog" class="wiki-section"><h2>Detailed checklist</h2>'+
+    '<section id="completion-catalog" class="wiki-section"><h2>Reference checklist</h2>'+
     '<div id="completion-progress"></div><div class="combat-fields">'+
     '<label>Category<select id="completion-group">'+groups.filter(g=>g.rows.length).map(g=>combatOption(g.id,g.label)).join('')+'</select></label>'+
     '<label>Search<input id="completion-query" type="search" placeholder="Item, skill, quest or monster"></label>'+
@@ -156,6 +160,13 @@ function completionGuidePage(params) {
   const pager=guide.querySelector('#completion-count'), prev=guide.querySelector('#completion-prev'), next=guide.querySelector('#completion-more');
   let save=null, profile=null, model=null, request=0, page=0, kit={}, iconLoad, itemCache=new Map();
   const configuredSkills=byType.get('Skill')||[];
+  const quickMode=guide.querySelector('#completion-quick-mode'), fullMode=guide.querySelector('#completion-full-mode');
+  const walkthrough=guide.querySelector('#completion-walkthrough'), phaseField=guide.querySelector('#completion-phase');
+  const routeQuery=guide.querySelector('#completion-step-query'), routeSummary=guide.querySelector('#completion-route-summary');
+  const routeTable=guide.querySelector('#completion-route-table'), routeRange=guide.querySelector('#completion-route-range');
+  const routePrev=guide.querySelector('#completion-route-prev'), routeNext=guide.querySelector('#completion-route-next');
+  let planned=null, routePage=0, routeToken=0;
+
   const named=(node,withArt=true)=>{
     if (!node) return '—';
     const src=privateWikiIcon(node,kit);
@@ -264,7 +275,81 @@ function completionGuidePage(params) {
     prev.disabled=page===0;
     next.disabled=offset+limit>=rows.length;
   }
+  function renderWalkthrough(reset=false) {
+    if(!planned)return;
+    if(reset) routePage=0;
+    const query=routeQuery.value.trim().toLowerCase(), phase=phaseField.value;
+    const words=query.split(/\s+/).filter(Boolean);
+    const rows=planned.steps.filter(step=>{
+      if(phase&&step.phase!==phase)return false;
+      if(/^\d+$/.test(query))return step.number===Number(query);
+      const label=[step.action,step.node?.name,step.target?.name,step.context?.quest.name].filter(Boolean).join(' ').toLowerCase();
+      return words.every(word=>label.includes(word));
+    });
+    const limit=40, start=routePage*limit;
+    put(routeTable,rows.length?table(['Step','Phase','Action','Instructions','Est. time'],
+      rows.slice(start,start+limit).map(step=>completionRouteStep(step,named))):'<p>No steps match.</p>');
+    routeRange.textContent=rows.length?number(start+1)+'–'+number(Math.min(start+limit,rows.length))+' of '+number(rows.length)+' matching steps':'0 matching steps';
+    routePrev.disabled=start===0;
+    routeNext.disabled=start+limit>=rows.length;
+  }
+  async function buildWalkthrough() {
+    if(planned){renderWalkthrough();return;}
+    const token=++routeToken;
+    routeSummary.textContent='Planning quest dependencies, level unlocks and supply chains…';
+    phaseField.disabled=routeQuery.disabled=routePrev.disabled=routeNext.disabled=true;
+    routeTable.replaceChildren();
+    const yieldBrowser=()=>new Promise(resolve=>setTimeout(resolve,0));
+    await yieldBrowser();
+    const active=()=>routeSummary.isConnected&&token===routeToken;
+    if(!active())return;
+    const isDone=(group,row)=>progressOf(group,{...row,countOnly:true}).done;
+    try {
+      async function plan(priority,label) {
+        const run=completionRoutePlan(save,profile,isDone,priority);
+        while(active()) {
+          const next=run.next();
+          if(next.done)return next.value;
+          const message=label+' · '+next.value+'…';
+          if(routeSummary.textContent!==message)routeSummary.textContent=message;
+          await yieldBrowser();
+        }
+      }
+      const early=await plan('early','Testing earlier level training');
+      if(!active())return;
+      const overlap=await plan('overlap','Testing earlier guild objectives');
+      if(!active())return;
+      planned=[early,overlap].sort((a,b)=>a.unknown-b.unknown||a.measured-b.measured||a.steps.length-b.steps.length)[0];
+      const timed=planned.steps.filter(step=>step.seconds>0).length;
+      routeSummary.textContent=number(planned.steps.length)+' numbered steps · '+number(timed)+' timed actions · '+
+        number(planned.unknown)+' actions with variable or unknown time.';
+      phaseField.innerHTML=combatOption('','All phases')+
+        [...new Set(planned.steps.map(step=>step.phase))].map(phase=>combatOption(phase,phase)).join('');
+      phaseField.disabled=routeQuery.disabled=false;
+      renderWalkthrough(true);
+    } catch(error) {
+      routeSummary.textContent='Could not build the route for this save.';
+      console.error('Completion route failed',error);
+    }
+  }
+  function showMode(full) {
+    root.hidden=full;
+    walkthrough.hidden=!full;
+    quickMode.setAttribute('aria-pressed',String(!full));
+    fullMode.setAttribute('aria-pressed',String(full));
+    if(full)buildWalkthrough();
+  }
+  quickMode.addEventListener('click',()=>showMode(false));
+  fullMode.addEventListener('click',()=>showMode(true));
+  for(const field of [phaseField,routeQuery])field.addEventListener('input',()=>renderWalkthrough(true));
+  routePrev.addEventListener('click',()=>{routePage--;renderWalkthrough();});
+  routeNext.addEventListener('click',()=>{routePage++;renderWalkthrough();});
+
   function update(saveFile) {
+    ++routeToken;
+    planned=null;
+    routePage=0;
+    routeQuery.value='';
     save=saveFile;
     profile=save?wikiSaveProfile(save):null;
     if (save) profile.mining=wikiSaveMining(save,profile);
@@ -292,6 +377,7 @@ function completionGuidePage(params) {
     log.innerHTML=table(['Completion Log','Checklist entries',...(save?['Recorded']:[])],counted.map(g=>[
       escape(g.label),numericCell(g.rows.length),...(save?[numericCell(g.rows.filter(r=>progressOf(g.id,{...r,countOnly:true}).done).length)]:[])]));
     renderList(true);
+    if(!walkthrough.hidden)buildWalkthrough();
   }
   async function fromFile(selected,token) {
     if (!selected) { status.textContent='No recent save in this browser.'; return; }
@@ -341,5 +427,6 @@ function completionGuidePage(params) {
   paybackInputs.forEach(el=>el.addEventListener('input',payback));
   payback();
   update(null);
+  if(params.get('mode')==='full')showMode(true);
   if (params.get('save')==='1') queueMicrotask(()=>{if(recent.isConnected)recent.click();});
 }
