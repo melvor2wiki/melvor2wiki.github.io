@@ -1,35 +1,160 @@
 (() => {
-  const config = window.WIKI_CONFIG?.analytics;
-  if (location.origin !== 'https://melvor2wiki.github.io' || !config ||
-      navigator.globalPrivacyControl || navigator.doNotTrack === '1') return;
-  const sections = {
-    '':'home', scheda:'entry', categoria:'category', cerca:'search', famiglia:'family', famiglie:'family',
-    esperienza:'experience', idle:'idle', money:'money', pets:'pets', guides:'guides', guide:'guide', suggest:'feedback'
+  const config=window.WIKI_CONFIG?.analytics;
+  const site='https://melvor2wiki.github.io';
+  if (location.origin!==site||!config||navigator.globalPrivacyControl||navigator.doNotTrack==='1') return;
+  const endpoint=config.url.replace(/record_wiki_pageview$/,'record_wiki_traffic');
+  const sections={'':'home',scheda:'entry',categoria:'category',cerca:'search',famiglia:'family',famiglie:'family',
+    esperienza:'experience',idle:'idle',money:'money',pets:'pets',guides:'guides',guide:'guide',suggest:'feedback',
+    completion:'completion',save:'save','combat-planner':'combat',patch:'patch'};
+  const preferenceKey='wiki-analytics-preference-v1', sessionKey='wiki-analytics-session-v1';
+  const legacyKey='wiki-traffic-last-page', timeout=30*60*1000, lifetime=90*86400000;
+  const storage={
+    get(store,key) { try { return JSON.parse(window[store].getItem(key)); } catch { return null; } },
+    set(store,key,value) { try { window[store].setItem(key,JSON.stringify(value)); return true; } catch { return false; } },
+    remove(store,key) { try { window[store].removeItem(key); } catch {} }
   };
-  const storageKey = 'wiki-traffic-last-page';
-  let lastPage, lastSeen = 0;
+  let preference=storage.get('localStorage',preferenceKey);
+  if (!(preference?.expires>Date.now())) preference=null;
+  let session=preference?.mode==='allow'?storage.get('sessionStorage',sessionKey):null;
+  let lastPage='', lastView=Number(storage.get('sessionStorage',legacyKey))||0;
+  let tickAt=Date.now(), interactionAt=tickAt, visible=document.visibilityState==='visible';
 
-  function record() {
-    if (document.visibilityState === 'hidden') return;
-    const [screen, raw] = location.hash.slice(2).split('?',2);
-    if (!Object.hasOwn(sections,screen)) return;
-    const id = new URLSearchParams(raw).get('id') || '';
-    const page = screen+'/'+id;
-    if (page === lastPage) return;
-    lastPage = page;
-    const now = Date.now();
-    try { lastSeen = Math.max(lastSeen,Number(sessionStorage.getItem(storageKey)) || 0); } catch {}
-    const newVisit = now-lastSeen >= 30*60*1000;
-    lastSeen = now;
-    try { sessionStorage.setItem(storageKey,String(now)); } catch {}
-    fetch(config.url,{
-      method:'POST', keepalive:true, credentials:'omit', referrerPolicy:'no-referrer',
-      headers:{apikey:config.publishableKey,'Content-Type':'application/json'},
-      body:JSON.stringify({section_name:sections[screen],new_visit:newVisit})
-    }).catch(()=>{});
+  function source() {
+    const campaign=new URLSearchParams(location.search).get('utm_source')?.toLowerCase();
+    const names={google:'Google',reddit:'Reddit',discord:'Discord',steam:'Steam',bing:'Bing',youtube:'YouTube',
+      duckduckgo:'DuckDuckGo',github:'GitHub',facebook:'Facebook',twitter:'X',x:'X'};
+    if (Object.hasOwn(names,campaign)) return names[campaign];
+    let host;
+    try { host=new URL(document.referrer).hostname.toLowerCase(); } catch { return 'Direct / unknown'; }
+    if (host===location.hostname) return 'Direct / unknown';
+    const matches=(...domains)=>domains.some(domain=>host===domain||host.endsWith('.'+domain));
+    if (/^(?:[a-z0-9-]+\.)*google\.(?:com|[a-z]{2}|co\.[a-z]{2}|com\.[a-z]{2})$/.test(host)) return 'Google';
+    if (matches('reddit.com','redd.it')) return 'Reddit';
+    if (matches('discord.com','discordapp.com','discord.gg')) return 'Discord';
+    if (matches('bing.com')) return 'Bing';
+    if (matches('duckduckgo.com')) return 'DuckDuckGo';
+    if (matches('search.yahoo.com','brave.com','ecosia.org','startpage.com','yandex.ru','baidu.com')) return 'Other search';
+    if (matches('steampowered.com','steamcommunity.com')) return 'Steam';
+    if (matches('youtube.com','youtu.be')) return 'YouTube';
+    if (matches('twitter.com','x.com','t.co')) return 'X';
+    if (matches('facebook.com','fb.com')) return 'Facebook';
+    if (matches('github.com')) return 'GitHub';
+    return 'Other sites';
   }
+  const userAgent=navigator.userAgent||'';
+  const device=/iPad|Tablet|Silk|PlayBook/i.test(userAgent)||(/Macintosh/i.test(userAgent)&&navigator.maxTouchPoints>1)||
+    (/Android/i.test(userAgent)&&!(/Mobile/i.test(userAgent)))?'Tablet':/Mobi|iPhone|iPod|Android/i.test(userAgent)?'Mobile':userAgent?'Desktop':'Unknown';
+  const browser=[[/Edg(?:e|A|iOS)?\//i,'Edge'],[/SamsungBrowser\//i,'Samsung Internet'],[/OPR\/|Opera|OPiOS/i,'Opera'],
+    [/Firefox\/|FxiOS\//i,'Firefox'],[/Chrome\/|Chromium\/|CriOS\//i,'Chrome'],[/Safari\//i,'Safari']]
+    .find(([pattern])=>pattern.test(userAgent))?.[1]||'Other';
 
-  window.addEventListener('hashchange',record);
-  document.addEventListener('visibilitychange',record);
-  record();
+  function accountTime(now) {
+    if(session&&visible&&tickAt<interactionAt+60000) {
+      session.active+=Math.max(0,Math.min(now,interactionAt+60000)-tickAt);
+      session.activity=Math.max(session.activity,Math.min(now,interactionAt+60000));
+    }
+    tickAt=now;
+  }
+  function transmit(page,ensureSession=false) {
+    const now=Date.now();
+    if (preference&&preference.expires<=now) {
+      preference=null;
+      session=null;
+      storage.remove('sessionStorage',sessionKey);
+      preferences(true);
+    }
+    accountTime(now);
+    const body=page||{section_name:null,page_key:null,new_visit:false};
+    if(preference?.mode==='allow') {
+      const fresh=!session||session.visitor!==preference.visitor||now-session.activity>=timeout;
+      if(fresh&&(page||ensureSession)&&visible) {
+        session={id:crypto.randomUUID(),visitor:preference.visitor,active:0,sent:0,activity:now,source:source(),started:false};
+      }
+      if(session&&(!fresh||page||ensureSession)) {
+        const seconds=Math.min(43200,Math.floor(session.active/1000));
+        if(!page&&session.started&&seconds<=session.sent&&!ensureSession)return;
+        Object.assign(body,{visitor_token:preference.visitor,session_token:session.id,active_time:seconds});
+        if(!session.started) Object.assign(body,{device_kind:device,browser_kind:browser,traffic_source:session.source});
+        session.sent=seconds;
+        session.started=true;
+        storage.set('sessionStorage',sessionKey,session);
+      }
+    }
+    if(!page&&!body.visitor_token)return;
+    fetch(endpoint,{method:'POST',keepalive:true,credentials:'omit',referrerPolicy:'no-referrer',
+      headers:{apikey:config.publishableKey,'Content-Type':'application/json'},
+      body:JSON.stringify(body)}).catch(()=>{});
+  }
+  function pageView() {
+    if(document.visibilityState!=='visible')return;
+    const [screen,raw]=location.hash.slice(2).split('?',2);
+    if(!Object.hasOwn(sections,screen))return;
+    const section=sections[screen];
+    const id=new URLSearchParams(raw).get('id')||'';
+    const identity=section==='entry'?byKey.get(id)?.key:
+      section==='guide'&&Object.hasOwn(payload.guides.skills,id)?id:
+      section==='family'&&byType.has(id)?id:
+      section==='money'&&byKey.has(id)?id:null;
+    const publicId=identity&&/^[A-Za-z0-9_:/.-]{1,92}$/.test(identity)?identity:'';
+    const page=section==='home'?'/':section+(publicId?'/'+publicId:'');
+    const visitKey=page+(section==='category'&&/^[a-z-]{1,32}$/.test(id)?'/'+id:'');
+    if (visitKey===lastPage)return;
+    lastPage=visitKey;
+    const now=Date.now(), newVisit=now-lastView>=timeout;
+    lastView=now;
+    storage.set('sessionStorage',legacyKey,now);
+    transmit({section_name:section,page_key:visitKey,new_visit:newVisit});
+  }
+  function preferences(open) {
+    let panel=document.querySelector('#wiki-analytics-preference');
+    if (!panel) {
+      panel=document.createElement('aside');
+      panel.id='wiki-analytics-preference';
+      panel.setAttribute('aria-label','Traffic analytics');
+      panel.innerHTML='<p><strong>Optional traffic analytics</strong><br>Allow this wiki to measure estimated unique browsers, active session time, country, device, browser and traffic source. An identifier stays in this browser for up to 90 days. The wiki also keeps aggregate page and visit counts. Details from save files are excluded.</p>'+
+        '<div><button type="button" data-choice="allow">Allow analytics</button><button type="button" data-choice="decline">Use basic counts only</button></div>';
+      document.body.append(panel);
+      panel.addEventListener('click',event=>{
+        const mode=event.target.closest('button[data-choice]')?.dataset.choice;
+        if (!mode)return;
+        const next={mode,expires:Date.now()+lifetime,...(mode==='allow'?{visitor:preference?.visitor||crypto.randomUUID()}:{})};
+        if(!storage.set('localStorage',preferenceKey,next)){panel.hidden=true;return;}
+        preference=next;
+        if(mode==='allow'){interactionAt=Date.now();transmit(null,true);}
+        else {session=null;storage.remove('sessionStorage',sessionKey);}
+        panel.hidden=true;
+      });
+    }
+    panel.hidden=!open;
+  }
+  function settingsLink() {
+    const footer=document.querySelector('.community-footer');
+    if(!footer||footer.querySelector('[data-analytics-settings]'))return;
+    const button=document.createElement('button');
+    button.type='button';
+    button.dataset.analyticsSettings='';
+    button.textContent='Analytics settings';
+    button.addEventListener('click',()=>preferences(true));
+    footer.append(button);
+  }
+  function interaction() {
+    const now=Date.now();
+    if(now-interactionAt<1000)return;
+    accountTime(now);
+    interactionAt=now;
+    if(session&&now-session.activity>=timeout)transmit(null,true);
+  }
+  for(const event of ['pointerdown','keydown','scroll','touchstart'])window.addEventListener(event,interaction,{passive:true});
+  window.addEventListener('hashchange',()=>{pageView();settingsLink();});
+  document.addEventListener('visibilitychange',()=>{
+    accountTime(Date.now());
+    visible=document.visibilityState==='visible';
+    if(visible){pageView();interaction();}
+    else transmit(null);
+  });
+  window.addEventListener('pagehide',()=>transmit(null));
+  setInterval(()=>{if(visible&&preference?.mode==='allow')transmit(null);},60000);
+  if(!preference)preferences(true);
+  pageView();
+  settingsLink();
 })();

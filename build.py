@@ -212,9 +212,20 @@ for module in ['save-reader','save-analysis','save-dashboard','combat-model','co
     app+='\n'+(root/'overrides'/f'{module}.js').read_text(encoding='utf-8')
 shutil.copytree(root/'overrides/save-vendor',out/'save-vendor',dirs_exist_ok=True)
 app+='\n'+(root/'overrides/analytics.js').read_text(encoding='utf-8')
+# Serve the reproducible fresh-character route only to readers who open the walkthrough.
+with zipfile.ZipFile(root / 'release/completion-default.zip') as compiled:
+    prepared_raw=compiled.read('completion-default.json')
+    prepared=json.loads(prepared_raw)
+    if prepared['build']==payload['build']:
+        assert all(row['number']==i for i,row in enumerate(prepared['route']['steps'],1))
+        version=hashlib.sha256(prepared_raw).hexdigest()[:12]
+        filename=f'completion-default-{version}.js'
+        (out/filename).write_text('export default '+json.dumps(json.dumps(prepared['route'],separators=(',',':')))+';\n',encoding='utf-8')
+        app+=('\nasync function completionPreparedRoute() { const source=await import("./'+filename+'"); '
+              'return JSON.parse(source.default,(_,value)=>value?.$node ? byKey.get(value.$node)||null : value); }\n')
 community_notice = 'or explore the <a href="#/guides">skill training guides</a>.</p>'
 assert app.count(community_notice) == 1, 'Unexpected community section markup'
-app = app.replace(community_notice, community_notice + '<p>The online wiki records daily totals for visits and pageviews by section.</p>')
+app = app.replace(community_notice, community_notice + '<p>The online wiki measures aggregate visits and page views. Optional analytics are available in Analytics settings.</p>')
 other_nav = '    navGroup("quests"), navGroup("shops"), navGroup("mastery"), navGroup("pets"),\n'
 assert app.count(other_nav) == 1
 app = app.replace("  if (screen === 'patch')", "  if (screen === 'completion') {completionGuidePage(params);return true;}\n  if (screen === 'patch')", 1)
@@ -230,7 +241,7 @@ for character in '\u2013\u2014\u2019\u00d7\u00b7':
 app_path.write_text(app,encoding='utf-8')
 style=out/'style.css'
 style.write_text(style.read_text(encoding='utf-8')+'\n'+(root/'overrides/suggest.css').read_text(encoding='utf-8-sig'),encoding='utf-8')
-for module in ['wiki-format','training-guides','entity-pages','skill-cleanup','training-reader','layout-polish','idle-calculator','save-dashboard','combat-planner']:
+for module in ['wiki-format','training-guides','entity-pages','skill-cleanup','training-reader','layout-polish','idle-calculator','save-dashboard','combat-planner','analytics']:
     style.write_text(style.read_text(encoding='utf-8')+'\n'+(root/'overrides'/f'{module}.css').read_text(encoding='utf-8-sig'),encoding='utf-8')
 html=out/'index.html'
 html.write_text(html.read_text(encoding='utf-8').replace("connect-src 'none'",'connect-src https://ijmztvsjdzypvxnlicbf.supabase.co').replace('<strong>Melvor 2 Wiki</strong>','<strong>MELVOR 2</strong>'),encoding='utf-8')

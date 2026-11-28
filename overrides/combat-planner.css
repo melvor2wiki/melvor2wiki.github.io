@@ -219,7 +219,5 @@
   padding-inline-start: 1.4rem;
 }
 .combat-opt-clears > li { break-inside: avoid; padding-block: .12rem; }
-#completion-catalog .combat-fields,
-#completion-payback .combat-fields { margin-block: .6rem; }
-#completion-list td details { min-inline-size: 8rem; }
-#completion-list td ul { margin-block: .3rem; padding-inline-start: 1.2rem; text-align: start; }
+#completion-walkthrough .combat-fields { margin-block:.6rem; }
+#completion-route-table td:last-child { white-space:nowrap; }

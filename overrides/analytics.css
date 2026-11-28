@@ -1,0 +1,8 @@
+#wiki-analytics-preference {
+  position:fixed; inset:auto 1rem 1rem auto; z-index:20; box-sizing:border-box;
+  width:min(27rem,calc(100vw - 2rem)); padding:.8rem; background:#303944;
+  border:1px solid #657284; box-shadow:0 4px 14px #151920;
+}
+#wiki-analytics-preference p { margin:0 0 .65rem; }
+#wiki-analytics-preference > div { display:flex; flex-wrap:wrap; gap:.4rem; }
+#wiki-analytics-preference button, .community-footer [data-analytics-settings] { border-radius:0; }
