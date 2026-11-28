@@ -1,6 +1,6 @@
-const wikiSaveInteger = new Intl.NumberFormat('it-IT',{maximumFractionDigits:0});
+const wikiSaveInteger = new Intl.NumberFormat('it-IT',{useGrouping:'always',maximumFractionDigits:0});
 const wikiSaveGP = value => wikiSaveInteger.format(value)+' GP';
-const wikiSaveNumber = value => new Intl.NumberFormat('en',{maximumFractionDigits:2}).format(value);
+const wikiSaveNumber = value => new Intl.NumberFormat('it-IT',{useGrouping:'always',maximumFractionDigits:2}).format(value);
 const wikiSaveDuration = seconds => Number.isFinite(seconds) ? dropEstimateTime(seconds) : '—';
 
 function wikiSaveRef(type,id) {

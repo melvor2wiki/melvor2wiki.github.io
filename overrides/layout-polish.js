@@ -1,15 +1,15 @@
 function polishNumber(value) {
   const n=Number(value),a=Math.abs(n);
-  polishNumber.regular ||=new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
-  polishNumber.small ||=new Intl.NumberFormat('en-US',{maximumFractionDigits:8});
-  polishNumber.tiny ||=new Intl.NumberFormat('en-US',{maximumSignificantDigits:4});
+  polishNumber.regular ||=new Intl.NumberFormat('it-IT',{useGrouping:'always',maximumFractionDigits:2});
+  polishNumber.small ||=new Intl.NumberFormat('it-IT',{useGrouping:'always',maximumFractionDigits:8});
+  polishNumber.tiny ||=new Intl.NumberFormat('it-IT',{useGrouping:'always',maximumSignificantDigits:4});
   return a>0&&a<1?(a<1e-8?polishNumber.tiny:polishNumber.small).format(n):polishNumber.regular.format(n);
 }
 function polishDecimalText(text) {
   return String(text).replace(/\d[\d,]*\.\d{3,}/g,x=>{const n=Number(x.replace(/,/g,''));return Math.abs(n)>=1?polishNumber(n):x;});
 }
 function goldNumber(value) {
-  return Math.round(value).toLocaleString('it-IT');
+  return Math.round(value).toLocaleString('it-IT',{useGrouping:'always'});
 }
 function numericCell(value,suffix='',digits) {
   const valid=typeof value==='number'&&Number.isFinite(value),currency=valid&&suffix===' GP'?publicNode('Currency','GoldPieces'):null;

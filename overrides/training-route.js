@@ -21,6 +21,7 @@ function trainingXP(level) {
 }
 
 function trainingTime(seconds) {
+  if (seconds >= 86400) return guideV2Num(seconds / 86400, ' d');
   if (seconds >= 3600) return guideV2Num(seconds / 3600, ' h');
   if (seconds >= 60) return guideV2Num(seconds / 60, ' min');
   return guideV2Num(seconds, ' s');
@@ -69,8 +70,8 @@ function trainingChoice(action,skill,level,profile,supply) {
   if (!(active>0)||!Number.isFinite(active)||!(xp>0)) return null;
   const ingredients=node.data.Ingredients||{}, recurring=moneyRecurringInputs(node);
   const hasInputs=!recurring||recurring.length>0||ingredients.Currencies?.length||skill==='Thieving';
-  if (!hasInputs) return {action,rate:xp*xpMultiplier/active,active,prep:0,inputs:[]};
-  if (profile.mode==='bank') return {action,rate:xp*xpMultiplier/active,active,prep:0,inputs:[],banked:true};
+  if (!hasInputs) return {action,rate:xp*xpMultiplier/active,xpPerAction:xp*xpMultiplier,active,prep:0,inputs:[]};
+  if (profile.mode==='bank') return {action,rate:xp*xpMultiplier/active,xpPerAction:xp*xpMultiplier,active,prep:0,inputs:[],banked:true};
   if (!recurring||ingredients.Currencies?.some(x=>bare(x.Currency)!=='GoldPieces')||(skill==='Thieving'&&!food)) return null;
   const model=supply();
   const inputs=food?.inputs||recurring.map(x=>({qty:x.Quantity,path:model.paths.get(x.Item)}));
@@ -105,12 +106,13 @@ function trainingPlan(skill,profile) {
     };
     const choice=fastest(profile.mode)|| (profile.mode==='supply'?fastest('bank'):null);
     if (!choice) break;
-    const {action,active,prep,inputs,banked}=choice;
+    const {action,active,prep,inputs,banked,xpPerAction}=choice;
     const steps=moneyRouteSteps(inputs);
     const key=JSON.stringify([action.id,Boolean(banked),steps.map(x=>x.path.node.key)]);
     const last=ranges.at(-1);
-    const range=last?.key===key?last:{from:level,to:level,action,key,xp:0,seconds:0,prep:0,steps,banked};
-    const xp=trainingXP(level+1)-trainingXP(level), time=xp/choice.rate;
+    const range=last?.key===key?last:{from:level,to:level,action,key,xp:0,seconds:0,prep:0,steps,banked,xpPerAction};
+    const xp=Math.max(0,trainingXP(level+1)-Math.max(trainingXP(level),profile.currentXP??0));
+    const time=xp/choice.rate;
     range.to=level+1;
     range.xp+=xp;
     range.seconds+=time;
@@ -124,10 +126,13 @@ function trainingPlan(skill,profile) {
 
 function trainingPlanSection(skill) {
   const supplies=trainingUsesSupplies(skill,readerCandidates(skill));
-  return '<form id="training-plan"><label>XP bonus (%) <input name="xpBonus" type="number" min="-99" max="1000" step="any" value="0" required></label> '+
+  return '<form id="training-plan">'+trainingTargetFields()+
+    '<label>XP bonus (%) <input name="xpBonus" type="number" min="-99" max="1000" step="any" value="0" required></label> '+
     '<label>Action time reduction (%) <input name="speed" type="number" min="-100" max="95" step="any" value="0" required></label> '+
-    '<button>Update route</button></form>'+
+    (skill==='Fishing'?'<label>Bait preservation chance (%) <input name="bait" type="number" min="0" max="100" step="any" value="0" required></label> ':'')+
+    '</form>'+
     (supplies?'<p>Times include the listed supply chains at base rates for other skills. Check source unlocks before starting a range.</p>':'')+
+    (skill==='Fishing'?'<p>Bait used is the expected quantity if you keep bait equipped for every action. Use the XP and action time fields for any separate bait bonuses.</p>':'')+
     (skill==='Thieving'?thievingTrainingNotes():'')+
     '<div id="training-plan-result" aria-live="polite"></div>';
 }
@@ -138,12 +143,17 @@ function trainingStartPlanner(skill) {
   const result=main.querySelector('#training-plan-result'), candidates=readerCandidates(skill);
   const supplies=trainingUsesSupplies(skill,candidates);
   const render=()=>{
+    const {from,to,currentXP}=trainingTargetValues(form);
     const values=new FormData(form);
-    const profile={from:1,to:99,support:99,mode:supplies?'supply':'bank',
+    const profile={from,to,currentXP,support:99,mode:supplies?'supply':'bank',
+      bait:Number(values.get('bait')),
       xpBonus:Number(values.get('xpBonus')),speed:Number(values.get('speed'))};
     const plan=trainingPlan(skill,profile), {ranges}=plan;
+    const remaining=Math.max(0,trainingXP(to)-currentXP);
+    const heading='<p><strong>'+number(remaining)+' XP left to level '+to+'</strong>'+
+      (plan.reached>=to?' · Estimated time <strong>'+trainingTime(plan.seconds)+'</strong>':'')+'</p>';
     if (!ranges.length) {
-      result.innerHTML='<p>No continuous route could be modeled from level 1. See the skill page for unlocks.</p>';
+      result.innerHTML=heading+(remaining?'<p>No continuous route at this level. Check the skill page for unlocks.</p>':'');
       return;
     }
     const unlocks=ranges.map(range=>{
@@ -155,18 +165,75 @@ function trainingStartPlanner(skill) {
     });
     const anyRequirements=unlocks.some(value=>value!=='—');
     const anyBanked=ranges.some(range=>range.banked);
-    result.innerHTML='<p><strong>Level 1 → '+plan.reached+' · '+trainingTime(plan.seconds)+'</strong>'+
-      (anyBanked?' with banked supplies for the marked ranges.':'')+'</p>'+
-      table(['Level','Train on','XP/s','Total time',...(anyRequirements?['Extra unlocks']:[]),...(supplies?['Supply time','Supply sources']:[])],
+    result.innerHTML=heading+(anyBanked?'<p>Supply gathering is excluded from the marked ranges.</p>':'')+
+      table(['Level','Train on','XP/s','Total time',...(skill==='Fishing'?['Bait used']:[]),...(anyRequirements?['Extra unlocks']:[]),...(supplies?['Supply time','Supply sources']:[])],
         ranges.map((range,i)=>[
           {html:range.from+' → '+range.to,sort:range.from,numeric:true},
           guideV2Link(range.action),numericCell(range.xp/range.seconds),trainingTime(range.seconds),
+          ...(skill==='Fishing'?[trainingBaitCost(range.xp,range.xpPerAction,profile.bait)]:[]),
           ...(anyRequirements?[unlocks[i]]:[]),
           ...(supplies?[range.prep>0?trainingTime(range.prep):'—',
             range.banked?'Banked supplies':range.steps.map(x=>link(x.path.node,true)).join('<br>')||'—']:[])
         ]),true)+
       (plan.reached<profile.to?'<p>The modeled route ends at level '+plan.reached+'.</p>':'');
   };
-  form.addEventListener('submit',event=>{event.preventDefault();render();});
+  trainingTargetEvents(form,skill,render);
+}
+
+function trainingBaitCost(xp,perAction,preservation) {
+  return perAction>0?number(Math.ceil(xp/perAction)*(1-preservation/100)):'—';
+}
+
+function trainingTargetFields() {
+  return '<label>Current level <input name="from" type="number" min="1" max="99" value="1" required></label> '+
+    '<label>Target level <input name="to" type="number" min="1" max="99" value="99" required></label> '+
+    '<label>Current total XP <input name="currentXP" type="number" min="0" step="any" placeholder="Optional"></label> ';
+}
+
+function trainingTargetValues(form) {
+  const currentXP=form.elements.currentXP.valueAsNumber, from=form.elements.from.valueAsNumber;
+  return {from:Number.isFinite(currentXP)?Math.max(1,Math.min(99,wikiSaveLevel(currentXP))):from,
+    to:form.elements.to.valueAsNumber,currentXP:Number.isFinite(currentXP)?currentXP:trainingXP(from)};
+}
+
+function trainingTargetEvents(form,skill,render) {
+  let timer;
+  form.addEventListener('submit',event=>event.preventDefault());
+  form.addEventListener('input',event=>{
+    if(event.target===form.elements.from)form.elements.currentXP.value='';
+    if(event.target===form.elements.currentXP&&Number.isFinite(event.target.valueAsNumber))
+      form.elements.from.value=trainingTargetValues(form).from;
+    clearTimeout(timer);
+    timer=setTimeout(()=>{if(form.reportValidity())render();},200);
+  });
+  wikiSaveCache('read').then(file=>{
+    if(!file||!form.isConnected||form.elements.currentXP.value||form.elements.from.value!=='1')return null;
+    return wikiSaveInflate(file).then(wikiSaveParse);
+  }).then(save=>{
+    const xp=save?.skills.get(skill);
+    if(!form.isConnected||!Number.isFinite(xp)||form.elements.currentXP.value||form.elements.from.value!=='1')return;
+    form.elements.currentXP.value=xp;
+    form.elements.from.value=trainingTargetValues(form).from;
+    render();
+  }).catch(()=>{});
   render();
+}
+
+function trainingManualSection() {
+  return '<form id="training-manual">'+trainingTargetFields()+
+    '<label>Effective XP/hour <input name="rate" type="number" min="0" step="any" placeholder="Optional"></label></form>'+
+    '<p id="training-manual-result" aria-live="polite"></p>'+
+    '<p>Use your measured XP/hour for the route below to estimate time to the selected level.</p>';
+}
+
+function trainingStartManual(skill) {
+  const form=main.querySelector('#training-manual');
+  if(!form)return;
+  const result=main.querySelector('#training-manual-result');
+  trainingTargetEvents(form,skill,()=>{
+    const {to,currentXP}=trainingTargetValues(form);
+    const left=Math.max(0,trainingXP(to)-currentXP), rate=form.elements.rate.valueAsNumber;
+    result.innerHTML='<strong>'+number(left)+' XP left to level '+to+'</strong>'+
+      (rate>0||!left?' · Estimated time <strong>'+trainingTime(left?left*3600/rate:0)+'</strong>':'');
+  });
 }

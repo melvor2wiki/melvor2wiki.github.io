@@ -2,8 +2,8 @@
 function publicChanceDisplay(p) {
   if (!Number.isFinite(p)) return '—';
   if (p <= 0) return '<span class="drop-odds">0%</span>';
-  publicChanceDisplay.regular ||= new Intl.NumberFormat('it-IT',{maximumFractionDigits:2});
-  publicChanceDisplay.percent ||= new Intl.NumberFormat('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2});
+  publicChanceDisplay.regular ||= new Intl.NumberFormat('it-IT',{useGrouping:'always',maximumFractionDigits:2});
+  publicChanceDisplay.percent ||= new Intl.NumberFormat('it-IT',{useGrouping:'always',minimumFractionDigits:2,maximumFractionDigits:2});
   const ratio = publicChanceDisplay.regular.format(1 / p);
   const percent = p * 100;
   const percentage = percent < .005 ? '&lt;0,01' : publicChanceDisplay.percent.format(percent);

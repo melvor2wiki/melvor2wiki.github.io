@@ -225,7 +225,7 @@ with zipfile.ZipFile(root / 'release/completion-default.zip') as compiled:
               'return JSON.parse(source.default,(_,value)=>value?.$node ? byKey.get(value.$node)||null : value); }\n')
 community_notice = 'or explore the <a href="#/guides">skill training guides</a>.</p>'
 assert app.count(community_notice) == 1, 'Unexpected community section markup'
-app = app.replace(community_notice, community_notice + '<p>The online wiki measures aggregate visits and page views. Optional analytics are available in Analytics settings.</p>')
+app = app.replace(community_notice, community_notice + '<p>The wiki measures aggregate visits and page views. <button type="button" data-analytics-settings>Analytics preferences</button></p>')
 other_nav = '    navGroup("quests"), navGroup("shops"), navGroup("mastery"), navGroup("pets"),\n'
 assert app.count(other_nav) == 1
 app = app.replace("  if (screen === 'patch')", "  if (screen === 'completion') {completionGuidePage(params);return true;}\n  if (screen === 'patch')", 1)
@@ -238,6 +238,8 @@ app = app.replace(other_nav, other_nav + """    moneyNavLink(),
 app = app.replace("escape(payload.build) + '</div>'", "escape(payload.build) + ' · <a href=\"#/patch\">' + escape(payload.gameVersion) + '</a></div>'", 1)
 for character in '\u2013\u2014\u2019\u00d7\u00b7':
     assert character.encode('utf-8').decode('cp1252') not in app, 'Corrupted text in app.js'
+app=app.replace('toLocaleString("en-US", {', 'toLocaleString("it-IT", { useGrouping: "always",')
+app=app.replace('toLocaleString("en-US")', 'toLocaleString("it-IT", { useGrouping: "always" })')
 app_path.write_text(app,encoding='utf-8')
 style=out/'style.css'
 style.write_text(style.read_text(encoding='utf-8')+'\n'+(root/'overrides/suggest.css').read_text(encoding='utf-8-sig'),encoding='utf-8')

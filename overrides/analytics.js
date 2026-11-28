@@ -111,10 +111,19 @@
       panel=document.createElement('aside');
       panel.id='wiki-analytics-preference';
       panel.setAttribute('aria-label','Traffic analytics');
-      panel.innerHTML='<p><strong>Optional traffic analytics</strong><br>Allow this wiki to measure estimated unique browsers, active session time, country, device, browser and traffic source. An identifier stays in this browser for up to 90 days. The wiki also keeps aggregate page and visit counts. Details from save files are excluded.</p>'+
-        '<div><button type="button" data-choice="allow">Allow analytics</button><button type="button" data-choice="decline">Use basic counts only</button></div>';
+      panel.innerHTML='<button type="button" class="analytics-close" data-choice="decline" aria-label="Close and use basic counts only">×</button><p><strong>Help improve the wiki</strong><br>Select OK to allow optional traffic analytics. This helps us see which pages people use and where they find the wiki.</p>'+
+        '<div><button type="button" data-choice="allow">OK</button><button type="button" data-analytics-options aria-expanded="false" aria-controls="wiki-analytics-options">View other options</button></div>'+
+        '<section id="wiki-analytics-options" hidden><p>Optional analytics measure unique browsers, active session time, country, device, browser and traffic source. Your browser keeps a random identifier for up to 90 days. Basic counts include only aggregate page views and visits. Save files are excluded.</p>'+
+        '<button type="button" data-choice="decline">Use basic counts only</button></section>';
       document.body.append(panel);
       panel.addEventListener('click',event=>{
+        const toggle=event.target.closest('[data-analytics-options]');
+        if(toggle){
+          const options=panel.querySelector('#wiki-analytics-options');
+          options.hidden=!options.hidden;
+          toggle.setAttribute('aria-expanded',String(!options.hidden));
+          return;
+        }
         const mode=event.target.closest('button[data-choice]')?.dataset.choice;
         if (!mode)return;
         const next={mode,expires:Date.now()+lifetime,...(mode==='allow'?{visitor:preference?.visitor||crypto.randomUUID()}:{})};
@@ -125,18 +134,13 @@
         panel.hidden=true;
       });
     }
+    panel.querySelector('#wiki-analytics-options').hidden=true;
+    panel.querySelector('[data-analytics-options]').setAttribute('aria-expanded','false');
     panel.hidden=!open;
   }
-  function settingsLink() {
-    const footer=document.querySelector('.community-footer');
-    if(!footer||footer.querySelector('[data-analytics-settings]'))return;
-    const button=document.createElement('button');
-    button.type='button';
-    button.dataset.analyticsSettings='';
-    button.textContent='Analytics settings';
-    button.addEventListener('click',()=>preferences(true));
-    footer.append(button);
-  }
+  document.addEventListener('click',event=>{
+    if(event.target.closest('[data-analytics-settings]'))preferences(true);
+  });
   function interaction() {
     const now=Date.now();
     if(now-interactionAt<1000)return;
@@ -145,7 +149,7 @@
     if(session&&now-session.activity>=timeout)transmit(null,true);
   }
   for(const event of ['pointerdown','keydown','scroll','touchstart'])window.addEventListener(event,interaction,{passive:true});
-  window.addEventListener('hashchange',()=>{pageView();settingsLink();});
+  window.addEventListener('hashchange',pageView);
   document.addEventListener('visibilitychange',()=>{
     accountTime(Date.now());
     visible=document.visibilityState==='visible';
@@ -156,5 +160,4 @@
   setInterval(()=>{if(visible&&preference?.mode==='allow')transmit(null);},60000);
   if(!preference)preferences(true);
   pageView();
-  settingsLink();
 })();

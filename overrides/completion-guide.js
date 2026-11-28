@@ -83,14 +83,14 @@ function completionGuidePage(params) {
     '<button type="button" id="completion-full-mode" aria-pressed="false">Full walkthrough</button></div>'+
     '<section id="completion-simple" class="wiki-section"><h2>Quick guide</h2><div></div></section>'+
     '<section id="completion-walkthrough" class="wiki-section" hidden><h2>Full walkthrough</h2>'+
-    '<p id="completion-route-summary" role="status"></p><div class="combat-fields">'+
+    '<div id="completion-route-summary" role="status"></div><div class="combat-fields">'+
     '<label>Phase<select id="completion-phase"></select></label>'+
     '<label>Find a step<input type="search" id="completion-step-query" placeholder="Quest, item, monster or step number"></label>'+
     '<button type="button" id="completion-route-prev">Previous steps</button><button type="button" id="completion-route-next">Next steps</button>'+
     '</div><p id="completion-route-range" role="status"></p><div id="completion-route-table"></div>'+
     '<div class="combat-fields"><button type="button" id="completion-route-prev-bottom">Previous steps</button>'+
     '<button type="button" id="completion-route-next-bottom">Next steps</button></div>'+
-    '<details><summary>How the route is calculated</summary><p>The planner compares routes with training before or after guild tasks. It tracks banked materials, turn-ins, quest rewards and modeled XP. It includes production time for ingredients, supported gear bonuses, planned plots and herds. Supported fights use 64 seeded trials. Random drops use expected attempts. Total is the sum of the timed rows. Parallel work can overlap, and steps marked unpriced have no verified rate.</p></details></section>'+
+    '<details><summary>How the route is calculated</summary><p>The planner compares routes with training before or after guild tasks. It tracks banked materials, turn-ins, quest rewards and modeled XP. It includes production time for ingredients, supported gear bonuses, planned plots and herds. Supported fights use 64 seeded trials. Random drops use expected attempts. Active work and passive growth are shown separately. Mastery Guild batches have their own estimates. Rates marked unavailable are excluded from the totals.</p></details></section>'+
     '<section id="completion-next" class="wiki-section" hidden><h2>Next steps from your save</h2><div></div></section>'+
     '<section id="completion-catalog" class="wiki-section" hidden><h2>Completion Progress</h2>'+
     '<div id="completion-progress"></div></section>';
@@ -150,7 +150,7 @@ function completionGuidePage(params) {
     const words=query.split(/\s+/).filter(Boolean);
     const rows=planned.steps.filter(step=>{
       if(phase&&step.phase!==phase)return false;
-      if(/^\d+$/.test(query))return step.number===Number(query);
+      if(/^\d+$/.test(query.replaceAll('.','')))return step.number===Number(query.replaceAll('.',''));
       const label=[step.action,step.node?.name,step.target?.name,step.context?.quest.name].filter(Boolean).join(' ').toLowerCase();
       return words.every(word=>label.includes(word));
     });
@@ -163,8 +163,26 @@ function completionGuidePage(params) {
   }
   const applyRoute=result=>{
     planned=result;
-    routeSummary.textContent=number(planned.steps.length)+' steps · Est. total '+completionTime(planned.measured)+
-      (planned.unknown?' across timed steps · '+number(planned.unknown)+' unpriced steps.':'.');
+    const subtotals=new Map(), lanes=new Map();
+    for(const step of planned.steps){
+      const guild=step.phase==='Mastery Guild', label=guild?'Mastery Guild':'Main walkthrough';
+      if(!subtotals.has(label))subtotals.set(label,{active:0,benchmark:0,missing:0});
+      const subtotal=subtotals.get(label);
+      if(step.seconds==null){subtotal.missing++;continue;}
+      const passive=['FarmingRecipe','RanchingAnimal'].includes(step.node?.type)&&
+        /^(Obtain|Repeat until obtained|Complete objective|Train )/.test(step.action);
+      if(/^Normal-attack benchmark|^Wave-by-wave benchmark/.test(step.note))subtotal.benchmark+=step.seconds;
+      else if(passive){
+        const key=[label,step.node.type,step.node.data.Category||step.node.id].join('/');
+        lanes.set(key,(lanes.get(key)||0)+step.seconds);
+      }else subtotal.active+=step.seconds;
+    }
+    put(routeSummary,'<p>'+number(planned.steps.length)+' steps</p>'+
+      formatV2OriginalTable(['Scope','Est. active time','Combat benchmarks','Longest passive queue','Rates unavailable'],
+        [...subtotals].map(([label,timing])=>[label,completionTime(timing.active),completionTime(timing.benchmark),
+          completionTime(Math.max(0,...[...lanes].filter(([key])=>key.startsWith(label+'/')).map(([,seconds])=>seconds))),
+          number(timing.missing)]))+
+      '<p>Passive queues run alongside active work when their unlocks and supplies are ready. Combat benchmarks are listed separately because effects, supplies and deaths can change their real duration. These totals are workload estimates.</p>');
     phaseField.innerHTML=combatOption('','All phases')+
       [...new Set(planned.steps.map(step=>step.phase))].map(phase=>combatOption(phase,phase)).join('');
     phaseField.disabled=routeQuery.disabled=false;
