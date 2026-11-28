@@ -48,3 +48,33 @@ a,a:visited,.row-link,.wiki-section a,.home-navigation a { color:#29d; }
   height:auto;
   max-width:min(160px,100%);
 }
+
+h1, .field dt, .field dd, .entity-infobox dt, .entity-infobox dd,
+.wiki-infobox .row-link, .requirements, .requirement {
+  overflow-wrap:normal;
+  word-break:normal;
+  hyphens:none;
+}
+
+.requirements .requirement { flex-wrap:wrap; }
+
+.entity-infobox.wiki-infobox { container-type:inline-size; }
+.entity-infobox dl { grid-template-columns:minmax(min-content, 37%) minmax(0, 1fr); }
+.entity-infobox dd .row-link { display:inline; }
+.entity-infobox dd .row-link > .icon {
+  display:inline-block;
+  margin-inline-end:.25rem;
+}
+.entity-infobox dd code {
+  display:inline-block;
+  max-width:100%;
+  overflow-x:auto;
+  overflow-wrap:normal;
+  white-space:nowrap;
+  vertical-align:middle;
+}
+
+@container (max-width: 235px) {
+  .entity-infobox dl { grid-template-columns:minmax(0, 1fr); }
+  .entity-infobox dd { border-inline-start:0; border-block-start:0; }
+}

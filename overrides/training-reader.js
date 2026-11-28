@@ -41,16 +41,6 @@ function readerRate(r,lv,id) {
   if(id==='Mining')return miningCycle(guideV2Node(r))?.rate||0;
   return guideV2Rate(r,lv,id);
 }
-function readerRanges(id) {
-  const candidates=readerCandidates(id),ranges=[];
-  for(let lv=1;lv<=99;lv++){
-    const pool=candidates.filter(r=>r.level<=lv&&trainingEligible(guideV2Node(r),skill=>skill===id?lv:1));
-    const rate=r=>readerRate(r,lv,id);
-    const best=pool.reduce((a,b)=>!a||rate(b)>rate(a)?b:a,null),last=ranges.at(-1);
-    if(last&&last.action?.id===best?.id)last.to=lv;else ranges.push({from:lv,to:lv,action:best});
-  }
-  return ranges;
-}
 function readerExtraRequirements(n,id) {
   const list=guideV2ReqList(n).filter(r=>!(bare(r.Type)==='Level'&&bare(r.Data?.Component?.Entity)===id));
   const related=[];
@@ -58,23 +48,6 @@ function readerExtraRequirements(n,id) {
     const area=publicNode(type,n.data[field]);if(area&&guideV2ReqList(area).length)related.push(link(area,true)+': '+guideV2Html(requirements(area)));
   }
   return (list.length?guideV2Html(requirements({...n,data:{Requirements:list}})):'')+(related.length?'<br>'+related.join('<br>'):'');
-}
-function readerAverageRate(range,rateAtLevel) {
-  let total=0;
-  for(let level=range.from;level<=range.to;level++)total+=rateAtLevel(level);
-  return total/(range.to-range.from+1);
-}
-function readerTraining(id) {
-  const candidates=readerCandidates(id);
-  if(!candidates.length)return readerUnlockTraining(id);
-  const ranges=readerRanges(id),rows=ranges.filter(r=>r.action).map(r=>{
-    const a=r.action, rate=readerAverageRate(r, level=>readerRate(a,level,id));
-    return [guideV2RangeLabel(r),guideV2Link(a),numericCell(rate)];
-  });
-  let html='<p>'+readerText(readerNotes(id)[0])+'</p>'+table(['Level','Train on','Average XP/s'],rows,true);
-  if(id==='Cooking')html+='<p>This baseline uses other skills at level 1 and skips optional unlocks. Rates include failed cooks and assume ingredients are already in your bank.</p>';
-  else html+='<p>This baseline uses other skills at level 1 and skips optional unlocks. Use the planner for your account.'+(ranges.some(r=>r.action?.ingredients?.Items?.length)?' Ingredients are already in your bank.':'')+'</p>';
-  return html;
 }
 function readerUnlockTraining(id) {
   if(['Attack','Strength','Defence','Hitpoints','Ranged'].includes(id))return readerCombatTraining(id);
@@ -190,29 +163,19 @@ function readerBoostedRate(r,level,id,modifiers) {
   if(Object.keys(values).some(k=>!known.has(k)))return null;
   return seconds>0?xp*success/seconds:null;
 }
-function readerRateExamples(id) {
-  const rs=readerCandidates(id).filter(r=>r.level<=99);if(!rs.length)return '';
-  const skill=publicNode('Skill',id),base=Math.max(...rs.map(r=>readerRate(r,99,id))),rows=[];
-  for(const {node,mods}of readerBoosterPool(skill)){
-    if(node.type==='EquipmentSetBonus'||guideV2Level(node,id)>99)continue;
-    const evaluated=rs.map(r=>({r,rate:readerBoostedRate(r,99,id,mods)})).filter(x=>Number.isFinite(x.rate)).sort((a,b)=>b.rate-a.rate),best=evaluated[0];
-    if(best&&best.rate>base+1e-6)rows.push({node,action:best.r,rate:best.rate,effect:mods.filter(m=>['XP','Action Time','Action Progress','Success and Accuracy'].includes(readerCategory(m.Stat?.Name||m.StatGroup))).map(m=>m.Stat?wikiBonusText(m,node):wikiAllBonusText({Global:[m]},node)).join('<br>')});
-  }
-  rows.sort((a,b)=>b.rate-a.rate||collator.compare(a.node.name,b.node.name));
-  const chosen=[];for(const row of rows){const group=readerBoosterType(row.node);if(chosen.filter(r=>readerBoosterType(r.node)===group).length<3)chosen.push(row);}
-  if(!chosen.length)return '';
-  return '<p>With all action requirements met, the highest modeled base rate at level 99 is '+guideV2Num(base,' XP/s')+'. These are the largest calculated improvements in each source group, applied one source at a time. Check the unlocks for the booster and the action before using a row.</p>'+table(['Source','Effect','Example action','XP/s','Gain','Requirements'],chosen.map(r=>[readerBoosterName(r.node),r.effect,guideV2Link(r.action),guideV2Num(r.rate),guideV2Num((r.rate/base-1)*100,'%'),readerBoosterRequirements(r.node)+'<br>'+guideV2Requirements(guideV2Node(r.action))]),true)+'<p>Each row tests one source on its own. Conditional effects, complete equipment sets and unsupported mechanics are listed below without a calculated XP/s.</p>';
-}
 function publicGuides(id) {
   if(!id){main.innerHTML='<h1>Skill Training Guides</h1>'+table(['Skill','Training guide'],(byType.get('Skill')||[]).map(s=>[link(s,true),'<a href="'+route('guide',{id:bare(s.id)})+'">'+escape(s.name)+'/Training</a>']),true);return;}
   id=bare(id);const skill=publicNode('Skill',id);if(!skill)return;
   const notes=readerNotes(id),rates=readerCandidates(id).length;
-  const comparison=rates&&!['Thieving','Mining'].includes(id)?readerRateExamples(id):'';
-  const trainingTitle=id==='Thieving'?'Choosing a target':rates?'Base XP benchmarks':'Training (1–99)';
-  const sections=[...(rates?[['fastest-route','Plan the fastest route']]:[]),['leveling',trainingTitle],...(comparison?[['comparison','Which upgrades help most?']]:[]),['setup-time','Is the setup worth it?'],['boosters','Boosters']];
-  main.innerHTML='<article class="training-guide-v2 reader-guide"><h1>'+escape(skill.name)+'/Training</h1><p class="guide-back">&lt; '+link(skill,true)+'</p><p class="guide-caption">For recipes, drops and unlocks, see '+link(skill,true)+'.</p>'+wikiContents(sections)+(rates?wikiSection('fastest-route','Plan the fastest route',trainingPlanSection(id)):'')+wikiSection('leveling',trainingTitle,id==='Thieving'?thievingTrainingNotes():readerTraining(id))+(comparison?wikiSection('comparison','Which upgrades help most?',comparison):'')+wikiSection('setup-time','Is the setup worth it?',trainingCompareSection())+wikiSection('boosters','Boosters','<p>'+readerText(notes[2])+'</p>'+readerBoosters(skill))+'<details class="guide-calculation"><summary>How the rates are calculated</summary>'+guideV2Method(id)+(id==='Thieving'?'<p>A successful attempt advances the stage. XP is awarded only when the target is completed. The planner counts failed attempts and stun time in every cycle.</p>':'')+'</details></article>';
+  const trainingTitle='Training (1–99)';
+  const sections=[[rates?'fastest-route':'leveling',trainingTitle],['boosters','Boosters']];
+  main.innerHTML='<article class="training-guide-v2 reader-guide"><h1>'+escape(skill.name)+'/Training</h1><p class="guide-back">&lt; '+link(skill,true)+'</p>'+
+    wikiContents(sections)+wikiSection(sections[0][0],trainingTitle,rates?trainingPlanSection(id):readerUnlockTraining(id))+
+    wikiSection('boosters','Boosters','<p>'+readerText(notes[2])+'</p>'+readerBoosters(skill))+
+    '<details class="guide-calculation"><summary>How the rates are calculated</summary>'+
+      (id==='Thieving'?'<p>The route includes successful and failed attempts, every stage, the base 2-second stun and food supply time where modeled. Base Stealth equals Thieving level. Check <a href="#/save">Save Analyzer</a> to compare your equipped tools.</p>':guideV2Method(id))+
+    '</details></article>';
   trainingStartPlanner(id);
-  trainingStartComparison();
   const anchor=main.querySelector('.wiki-toc a[data-jump="boosters"]');
   if(anchor){const list=document.createElement('ol');for(const heading of main.querySelectorAll('#boosters > h3')){const li=document.createElement('li'),a=document.createElement('a');a.href='#'+heading.id;a.dataset.jump=heading.id;a.textContent=heading.textContent;li.append(a);list.append(li);}anchor.closest('li').append(list);}
 }
