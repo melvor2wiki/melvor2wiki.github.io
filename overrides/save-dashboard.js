@@ -344,7 +344,7 @@ function wikiSaveCache(mode,file) {
 function wikiSavePage(params,legacyCombat=false) {
   main.innerHTML='<h1>Save Analyzer</h1><p>Choose your Melvor Idle 2 <code>.sav</code> or <code>.bak</code> to see your progress and compare what you can train or farm now.</p>'+
     '<p>Your latest import is remembered on this browser. The file stays on this device. Use <strong>Clear save</strong> to remove it.</p>'+
-    '<p><a href="#/save?view=combat" id="save-combat-jump" class="save-combat-action">'+combatSwordsIcon()+'Open Combat Planner</a></p>'+
+    '<p><a href="#/save?view=combat" id="save-combat-jump" class="save-combat-action">'+combatSwordsIcon()+'Open Combat Planner</a> <a class="save-combat-action" href="#/completion?save=1">'+icon(publicNode('Skill','Hitpoints'))+'100% Training Guide</a></p>'+
     '<div class="save-controls"><label for="wiki-save-file">Save file</label><input type="file" id="wiki-save-file" accept=".sav,.bak,application/octet-stream">'+
     '<button type="button" id="wiki-save-clear" hidden>Clear save</button></div>'+wikiSaveFolderHelp()+
     '<p role="status" aria-live="polite" id="wiki-save-status"></p><p id="wiki-save-date" hidden></p>'+

@@ -24,16 +24,20 @@ function wikiSaveProfile(save) {
     return 0;
   }
   const mastery = new Map();
-  function test(requirement,node) {
+  function test(requirement,node,combat) {
     const d = requirement.Data || {};
     const type = bare(requirement.Type);
     if (type === 'Level') return levelFor(d.Component?.Entity) >= d.Level;
     if (type === 'DemoLocked') return !save.demo;
     if (type === 'ShopPurchase') return (save.shop.get(d.ShopPurchase) || 0) >= (d.Amount ?? 1);
     if (type === 'PetUnlocked') return petIds.has(d.Pet);
-    if (type === 'QuestCompleted') return save.quests.get(d.Quest)?.status === 3;
-    if (type === 'QuestStepCompleted') return save.quests.get(d.Quest)?.steps.get(d.Step ?? d.QuestStep)?.status === 2;
-    if (type === 'QuestTaskCompleted') return save.quests.get(d.Quest)?.steps.get(d.Step ?? d.QuestStep)?.tasks.get(d.Task ?? d.QuestTask)?.status === 2;
+    if (type === 'QuestCompleted' || type === 'QuestComplete') return save.quests.get(d.Quest)?.status === 3;
+    if (type === 'QuestStepActive') {
+      const step=save.quests.get(d.Quest)?.steps.get(String(d.Step));
+      return step?.status===1&&(d.Task==null||step.tasks.get(String(d.Task))?.status===1);
+    }
+    if (type === 'QuestStepCompleted') return save.quests.get(d.Quest)?.steps.get(String(d.Step ?? d.QuestStep))?.status === 2;
+    if (type === 'QuestTaskCompleted') return save.quests.get(d.Quest)?.steps.get(String(d.Step ?? d.QuestStep))?.tasks.get(String(d.Task ?? d.QuestTask))?.status === 2;
     if (type === 'AstrologyMajorNodeUnlocked' || type === 'AstrologyMinorNodeUnlocked') return nodes.has(d.MajorNode || d.MinorNode);
     if (/^Astrology(Major|Minor)NodeUnlockCount$/.test(type)) {
       const found=save.astrology.get(d.Constellation);
@@ -47,7 +51,14 @@ function wikiSaveProfile(save) {
       const slots = save.toolbelts.get(saveShort(d.Component?.Entity || node.skill || ''));
       return slots && [...slots.values()].some(item => item.id===d.Item && Math.max(1,item.quantity)>=(d.Quantity??1));
     }
-    if (type === 'EquipmentItemEquipped') return [...save.equipment.slots.values()].some(item => item.id===d.Item && Math.max(1,item.quantity)>=(d.Quantity??1));
+    if (type === 'EquipmentItemEquipped') {
+      if (combat?.deferLoadout) return true;
+      const slots=combat?.slots||save.equipment.slots;
+      return [...slots.values()].some(item=>item.id===d.Item&&
+        Math.max(1,item.quantity??(combat?.stock?.get(item.id)||0))>=(d.Quantity??1));
+    }
+    if (type === 'EquipmentSlotEquipped') return combat?.deferLoadout||Boolean((combat?.slots||save.equipment.slots).get(d.Slot));
+    if (type === 'CharacterUsingCombatStyle') return combat?.deferLoadout||combat?.style===bare(d.Style);
     if (type.endsWith('Statistic')) return statistic(d) >= d.Value;
     return false;
   }
@@ -68,12 +79,12 @@ function wikiSaveProfile(save) {
       .sort((a,b)=>a.data.PointPercentRequired-b.data.PointPercentRequired);
     mastery.set(id,{points,total,ranks});
   }
-  function eligible(node,skill) {
+  function eligible(node,skill,combat) {
     const places = [['Location','HuntingLocation'],['Location','FishingLocation'],['Location','AgilityLocation'],['Category','ThievingLocation']];
     function pass(entry,gates) {
       const groups = [];
       for (const gate of gates) {
-        const match = Boolean(test(gate,{...entry,skill:skill || entry.skill || ({ThievingRecipe:'Thieving',FishingRecipe:'Fishing',HuntingRecipe:'Hunting'})[entry.type]}));
+        const match = Boolean(test(gate,{...entry,skill:skill || entry.skill || ({ThievingRecipe:'Thieving',FishingRecipe:'Fishing',HuntingRecipe:'Hunting'})[entry.type]},combat));
         if (gate.Data?.IsOr && groups.length) groups[groups.length-1] ||= match;
         else groups.push(match);
       }
@@ -86,7 +97,7 @@ function wikiSaveProfile(save) {
       return !location || checked(location);
     });
   }
-  return {levelFor,stock,petIds,nodes,equipped,eligible,mastery};
+  return {levelFor,stock,petIds,nodes,equipped,eligible,mastery,test,statistic};
 }
 
 function wikiSaveMining(save,profile) {

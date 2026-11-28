@@ -127,7 +127,7 @@ function combatPlannerSetup(label) {
     '</div></details><details><summary>Armour, ammunition, spell and prayer</summary><div class="combat-fields">'+
     slots.filter(x=>bare(x.id)!=='Weapon').map(x=>select(bare(x.id),x.name,none+items(x.data.FitsType))).join('')+
     select('spell','Spell',nodes('MagicSpell'))+select('imbuement','Imbuement',nodes('Imbuement'))+
-    select('prayer','Prayer',nodes('Prayer'))+
+    select('prayer','Prayer',nodes('Prayer'))+select('prayer2','Second prayer',nodes('Prayer'))+
     '</div></details><div class="combat-key-stats"></div></fieldset>';
 }
 
@@ -171,19 +171,19 @@ function combatSlayerRewards(enemy) {
   return {xp:hp/8+4,coins:Math.max(1,Math.floor(.1*hp**1.15))};
 }
 
-function combatPlannerRun(target,player,cache) {
+function combatPlannerRun(target,player,cache,trials=96) {
   function fight(node,area) {
     if (!node) return null;
     const key=node.id+'/'+(area?.id||'');
     if (!cache.has(key)) {
       const seed=[...key].reduce((v,c)=>(Math.imul(v,31)+c.charCodeAt(0))>>>0,26886380);
-      cache.set(key,combatPlannerFight(node,area,player,96,seed));
+      cache.set(key,combatPlannerFight(node,area,player,trials,seed));
     }
     return cache.get(key);
   }
   if (!target.kind) return fight(target.node,target.area);
   const reward=target.kind==='dungeon'?combatPlannerLoot({data:{Drops:target.node.data.Rewards}}):{gp:0,loot:0,drops:new Map()};
-  let time=0,xpDamage=0,slayerXP=0,slayerCoins=0;
+  let time=0,xpDamage=0,prayerXP=0,slayerXP=0,slayerCoins=0;
   const parts=[];
   const waves=target.kind==='dungeon'
     ? (target.node.data.Enemies||[]).map(w=>({count:w.Count,options:w.Enemies.map(x=>({
@@ -209,9 +209,10 @@ function combatPlannerRun(target,player,cache) {
       const attempts=1/(row.kills??1);
       time+=row.time*weight*attempts;
       xpDamage+=row.xpDamage*weight*attempts;
+      prayerXP+=(row.prayerXP||0)*weight*attempts;
     }
   }
-  return {node:target.node,time,xpDamage,reward,parts,benchmark:true,aggregate:true,
+  return {node:target.node,time,xpDamage,prayerXP,reward,parts,benchmark:true,aggregate:true,
     ...(target.kind==='slayer'?{slayerXP,slayerCoins}:{})};
 }
 
@@ -225,7 +226,7 @@ function combatPlannerRate(result,player,xpSkill) {
   const runeCost=player.runes.reduce((sum,x)=>sum+x.Quantity*moneyQuote(x.Item),0);
   const unitCost=runeCost+(player.ammo?moneyQuote(player.ammo.id):0);
   const net=result.benchmark||attacks===null||food===null?null:value-attacks*unitCost-food*moneyQuote(player.input.food?.id);
-  const xp=(xpPerDamage*result.xpDamage+((!xpSkill||xpSkill==='Slayer')?(result.slayerXP||0):0))*scale;
+  const xp=(xpPerDamage*result.xpDamage+((!xpSkill||xpSkill==='Prayer')?(result.prayerXP||0):0)+((!xpSkill||xpSkill==='Slayer')?(result.slayerXP||0)*player.slayerMultiplier:0))*scale;
   return {kills,xp,value,net,food,attacks,slayerCoins:result.slayerCoins==null?null:result.slayerCoins*scale,
     deaths:result.deaths==null?null:result.deaths*scale};
 }
@@ -345,7 +346,14 @@ function combatPlannerPage(container,params,save) {
   const allMonsters=[...new Map(byMonster.slice().reverse().map(x=>[x.node.id,x])).values()]
     .sort((a,b)=>collator.compare(a.node.name,b.node.name));
   container.innerHTML='<p>Compare setups and rank encounters by XP, kills, loot or sampled deaths. Use <a href="#/idle">Can I Idle?</a> for the worst-case damage check.</p>'+
-    '<p role="status" id="combat-import-status"></p><form id="combat-planner"><div class="combat-fields">'+
+    '<p role="status" id="combat-import-status"></p>'+
+    '<section id="combat-optimize"><h3>'+combatSwordsIcon()+' Find my best setup</h3>'+
+    '<div class="combat-fields"><label>XP to train <select id="combat-opt-skill">'+
+    combatOption('','All earned XP')+['Attack','Strength','Defence','Hitpoints','Ranged','Magic','Slayer'].map(x=>combatOption(x,x)).join('')+
+    '</select></label><label>Encounter <select id="combat-opt-target"></select></label>'+
+    '<button type="button" id="combat-opt-run">Optimize owned gear</button></div>'+
+    '<p role="status" id="combat-opt-status"></p><div id="combat-opt-results"></div></section>'+
+    '<form id="combat-planner"><div class="combat-fields">'+
     '<label class="combat-toggle"><input type="checkbox" name="compare"> Compare setup B</label>'+
     '<button type="button" id="combat-copy">Copy A to B</button></div>'+
     '<div class="combat-setups">'+combatPlannerSetup('A')+combatPlannerSetup('B')+'</div>'+
@@ -358,8 +366,8 @@ function combatPlannerPage(container,params,save) {
     '<button type="submit">Compare targets</button></div></fieldset></form>'+
     combatPlannerEncounterList(targets,allMonsters)+
     '<p id="combat-run-status" role="status"></p><div id="combat-results"></div><div id="combat-target-detail"></div>'+
-    '<section><h3>Simulation coverage</h3><p>Normal-attack trials start at full HP and use unlimited selected food. Accuracy, protection, armour, combat triangle, Auto Eat and respawn time are modeled. Zero deaths in the sample does not establish idle safety. Equipment choices include gear you may need to unlock.</p>'+
-    '<p>Special attacks, ward, effects and unsupported bonuses use a normal-attack benchmark. Dungeon and Slayer results combine individual fight rates; they do not give a death rate for a complete run. Costs use base sale prices and exclude prayer points and charge savings.</p></section>';
+    '<details><summary>Simulation coverage</summary><p>Normal-attack trials start at full HP and use unlimited selected food. Accuracy, protection, armour, combat triangle, Auto Eat and respawn time are modeled. Zero deaths in the sample does not establish idle safety. Equipment choices include gear you may need to unlock.</p>'+
+    '<p>Special attacks, ward, effects and unsupported bonuses use a normal-attack benchmark. Dungeon and Slayer results combine individual fight rates; they do not give a death rate for a complete run. Costs use base sale prices and exclude prayer points and charge savings.</p></details>';
   const form=container.querySelector('#combat-planner'), configs=[...form.querySelectorAll('.combat-setup')];
   const feedback=container.querySelector('#combat-run-status'), results=container.querySelector('#combat-results'), detail=container.querySelector('#combat-target-detail');
   const importStatus=container.querySelector('#combat-import-status');
@@ -379,7 +387,7 @@ function combatPlannerPage(container,params,save) {
   }
   locations();
   let images={};
-  const pickerTypes={stance:'AttackStance',spell:'MagicSpell',prayer:'Prayer',imbuement:'Imbuement'};
+  const pickerTypes={stance:'AttackStance',spell:'MagicSpell',prayer:'Prayer',prayer2:'Prayer',imbuement:'Imbuement'};
   const pickers=new Map(configs.map(root=>[root,[...root.querySelectorAll('select[data-picker]')]
     .map(select=>combatGearPicker(select,(key,value)=>images[publicNode(pickerTypes[key]||'Item',value)?.image]))]));
   function updateStances(root) {
@@ -392,6 +400,7 @@ function combatPlannerPage(container,params,save) {
     }).join('');
     if (ids.includes(old)) select.value=old;
   }
+  let ownedContext=null, optimizeRun=0, optimizeChoices=[], optimizeResult=null;
   function update(root) {
     const levels=Object.fromEntries([...root.querySelectorAll('input[type=number]')].map(el=>[el.name,+el.value]));
     const slots=new Map((byType.get('EquipmentSlot')||[]).flatMap(slot=>{
@@ -402,7 +411,7 @@ function combatPlannerPage(container,params,save) {
     pickers.get(root).forEach(refresh=>refresh());
     const build=combatPlannerBuild({levels,slots,equipment:[...slots.values()],weapon:select('Item','Weapon'),stance:select('AttackStance','stance'),
       food:select('Item','food'),tier:+field(root,'tier').value,spell:select('MagicSpell','spell'),
-      prayer:select('Prayer','prayer'),imbuement:select('Imbuement','imbuement')});
+      prayer:select('Prayer','prayer'),prayer2:select('Prayer','prayer2'),imbuement:select('Imbuement','imbuement'),passives:ownedContext?.passives});
     root.querySelector('.combat-key-stats').textContent=build.invalid.length?build.invalid.join(' '):
       [build.style,build.hp+' HP',build.max+' max hit',build.accuracy+' accuracy',build.interval+' s interval',
         build.unsupported.size?'Partial model':''].filter(Boolean).join(' · ');
@@ -419,8 +428,9 @@ function combatPlannerPage(container,params,save) {
   configs.forEach(defaultSetup);
   if(location.protocol!=='file:') import('./combat-icons.js').then(module=>{
     if (form.isConnected) {
-      images=module.default;
+      Object.assign(images,module.default);
       configs.forEach(update);
+      if (optimizeResult) showOptimization();
     }
   }).catch(()=>{});
   const compare=field(form,'compare');
@@ -454,7 +464,82 @@ function combatPlannerPage(container,params,save) {
     if (filter==='owned'&&!owned) { output.textContent='Import a save to compare owned weapons.'; return; }
     output.innerHTML=combatWeaponRecommendations(selectedTarget,selectedBuild,filter==='owned'?owned:null);
   });
+  const optTarget=container.querySelector('#combat-opt-target'), optSkill=container.querySelector('#combat-opt-skill');
+  const optButton=container.querySelector('#combat-opt-run'), optOutput=container.querySelector('#combat-opt-results');
+  const optStatus=container.querySelector('#combat-opt-status');
+  const areaIndex=new Map(idleData().areas.map(area=>[area.node.id,area]));
+  let optEntries=[];
+  function showOptimization() {
+    const {result,baseline,skill}=optimizeResult;
+    const rendered=combatOptimizeMarkup(result,ownedContext,baseline,skill,node=>privateWikiIcon(node,images));
+    optOutput.innerHTML=rendered.html;
+    optimizeChoices=rendered.choices;
+  }
+  function resetOptimization(save) {
+    ++optimizeRun;
+    optimizeResult=null;
+    optimizeChoices=[];
+    optOutput.replaceChildren();
+    ownedContext=save?combatOwnedContext(save):null;
+    optEntries=ownedContext?targets.map(target=>combatOptimizeEncounter(target,ownedContext,areaIndex)).filter(Boolean):[];
+    optTarget.innerHTML=combatOption('','All available encounters')+categories.map(category=>{
+      const options=optEntries.map((entry,i)=>({entry,i})).filter(({entry})=>entry.target.category===category);
+      return options.length?'<optgroup label="'+escape(category)+'">'+options.map(({entry:{target},i})=>
+        combatOption(String(i),target.node.name+(target.area?' · '+target.area.name:''))).join('')+'</optgroup>':'';
+    }).join('');
+    optButton.disabled=optSkill.disabled=optTarget.disabled=!optEntries.length;
+    optStatus.textContent=save?(optEntries.length?'Uses your bank, equipped gear and unlocked bonuses.':'No eligible encounters found in this save.'):
+      'Import a save to search your inventory.';
+  }
+  optButton.addEventListener('click',async()=>{
+    if (!ownedContext || optButton.disabled) return;
+    const ticket=++optimizeRun, context=ownedContext, skill=optSkill.value;
+    const entries=optTarget.value===''?optEntries:[optEntries[+optTarget.value]];
+    const active=()=>form.isConnected&&optimizeRun===ticket;
+    const progress=message=>{ if (active()) optStatus.textContent=message; };
+    const baseline=update(configs[0]);
+    optButton.disabled=optTarget.disabled=optSkill.disabled=true;
+    optimizeResult=null;
+    optOutput.replaceChildren();
+    if (location.protocol!=='file:') import('./guide-icons.js').then(module=>{
+      Object.assign(images,module.default);
+      if (active()&&optimizeResult) showOptimization();
+    }).catch(()=>{});
+    progress('Reading owned gear…');
+    try {
+      await new Promise(resolve=>setTimeout(resolve,0));
+      const {players,count}=await combatOptimizeBuilds(context,skill,progress,active);
+      if (!active()) return;
+      if (!players.length) { progress('No eligible weapon, ammunition or combat spell combinations found.'); return; }
+      const result=await combatOptimizeRank(players,entries,skill,progress,active,context);
+      if (!active()) return;
+      optimizeResult={result,baseline,skill};
+      showOptimization();
+      progress(number(count)+' loadouts explored · '+number(players.length)+' finalists · '+number(entries.length)+' encounters checked.');
+    } catch(error) {
+      progress('Could not finish this search. Try a single encounter.');
+      console.error('Combat optimizer search failed',error);
+    } finally {
+      if (active()) optButton.disabled=optTarget.disabled=optSkill.disabled=false;
+    }
+  });
+  optOutput.addEventListener('click',event=>{
+    const button=event.target.closest('[data-opt-apply]');
+    const player=button&&optimizeChoices[+button.dataset.optApply];
+    if (!player) return;
+    const {input}=player, root=configs[button.dataset.setup==='B'?1:0];
+    for (const [id,level] of Object.entries(input.levels)) field(root,id).value=level;
+    for (const slot of byType.get('EquipmentSlot')||[]) field(root,bare(slot.id)).value=input.slots.get(slot.id)?.id||'';
+    for (const id of ['food','spell','prayer','prayer2','imbuement']) field(root,id).value=input[id]?.id||'';
+    field(root,'tier').value=String(input.tier);
+    if (root===configs[1]) { compare.checked=true; root.hidden=false; }
+    updateStances(root);
+    field(root,'stance').value=input.stance.id;
+    update(root);
+    root.scrollIntoView({block:'start'});
+  });
   function loadSave(save) {
+      resetOptimization(save);
       ++run;
       results.replaceChildren();
       detail.replaceChildren();
@@ -482,12 +567,13 @@ function combatPlannerPage(container,params,save) {
       field(root,'food').value=save.combatFood;
       field(root,'spell').value=save.magic[0]||'';
       field(root,'imbuement').value=save.magic[1]||'';
-      field(root,'tier').value=String([3,2,1].find(t=>save.shop.get(namespaced('AutoEat'+t))>0)||0);
+      field(root,'prayer').value=field(root,'prayer2').value='';
+      field(root,'tier').value=String([3,2].find(t=>save.shop.get(namespaced('AutoEat'+t))>0)||1);
       updateStances(root);
       update(root);
       importStatus.textContent='Setup A loaded from your save. Check your stance and select a prayer if needed.';
   }
-  if (save) loadSave(save);
+  loadSave(save);
   container.querySelector('.combat-encounters').addEventListener('click',event=>{
     const button=event.target.closest('[data-encounter]');
     if (!button) return;

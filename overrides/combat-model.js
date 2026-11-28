@@ -1,3 +1,17 @@
+function combatEquipmentSets(equipment) {
+  if (!combatEquipmentSets.index) {
+    const index=new Map();
+    for (const set of byType.get('EquipmentSetBonus')||[]) {
+      for (const id of set.data.Items) {
+        if (!index.has(id)) index.set(id,[]);
+        index.get(id).push(set);
+      }
+    }
+    combatEquipmentSets.index=index;
+  }
+  return [...new Set(equipment.flatMap(item=>combatEquipmentSets.index.get(item.id)||[]))];
+}
+
 function combatStatModel(rows, levels) {
   const stats = new Map(), power = new Map(), protection = new Map();
   function add(map, key, value) { map.set(key,(map.get(key)||0)+value); }
@@ -16,8 +30,11 @@ function combatPlannerBuild(input) {
   const weapon = input.weapon?.data.Capabilities['MelvorBase:Weapon'];
   const stance = input.stance?.data;
   const style = publicNode('CombatStyle',stance?.CombatStyle)?.data;
-  const unsupported = new Set(), invalid = [];
-  const partial = note => unsupported.add(note);
+  const unsupported = new Set(), safetyUnknown = new Set(), invalid = [];
+  const partial = (note,affectsSafety=true) => {
+    unsupported.add(note);
+    if (affectsSafety) safetyUnknown.add(note);
+  };
   if (!weapon || !style) return {invalid:['Select a weapon and one of its stances.']};
   const ammo = input.equipment.find(item=>item.data.Capabilities['MelvorBase:Equipment'].Type==='MelvorBase:Ammo');
   const ammoId=ammo?.data.Capabilities['MelvorBase:Equipment'].AmmoType;
@@ -27,29 +44,81 @@ function combatPlannerBuild(input) {
   const weaponCap=input.weapon.data.Capabilities['MelvorBase:Equipment'];
   if (weaponCap.OccupiesSlots?.some(slot=>input.slots.has(slot))) invalid.push('Remove the item occupying a slot reserved by the weapon.');
   const base=combatStatModel([...equipment.map(e=>e.Stats),style.UsesSpells?input.spell?.data.Stats:null],input.levels);
-  const activeSets=(byType.get('EquipmentSetBonus')||[]).flatMap(set=>{
+  const activeSets=combatEquipmentSets(input.equipment).flatMap(set=>{
     const count=new Set(input.equipment.filter(item=>set.data.Items.includes(item.id)).map(item=>item.id)).size;
     return (set.data.Bonuses||[]).filter(tier=>tier.ItemCount<=count)
       .map(tier=>({label:set.name,bonuses:tier.Modifiers}));
   });
-  const prayer=input.prayer?.data, food=input.food?.data.Capabilities?.['MelvorBase:Food'];
+  const prayers=[input.prayer,input.prayer2].filter(Boolean);
+  if (prayers.length===2&&prayers[0]===prayers[1]) invalid.push('Choose a different prayer for the second slot.');
+  const prayerCost=prayers.reduce((sum,prayer)=>sum+prayer.data.Cost.Quantity,0);
+  const food=input.food?.data.Capabilities?.['MelvorBase:Food'];
   const sources=[
     ...input.equipment.map((item,i)=>({label:item.name,bonuses:equipment[i].Bonuses})),
-    {label:input.stance.name,bonuses:stance.Bonuses}, {label:input.prayer?.name,bonuses:prayer?.Bonuses},
-    {label:input.food?.name,bonuses:food?.Bonuses?.Modifiers},...activeSets
+    {label:input.stance.name,bonuses:stance.Bonuses}, ...prayers.map(prayer=>({label:prayer.name,bonuses:prayer.data.Bonuses})),
+    {label:input.food?.name,bonuses:food?.Bonuses?.Modifiers},...activeSets,...(input.passives||[])
   ];
-  const flatStats=new Map(), percentStats=new Map(), mods=new Map();
+  const flatStats=new Map(), percentStats=new Map(), mods=new Map(), scoped=new Map(), xpMods=new Map(), areaEvasion=[];
+  let chaining=null;
+  const other = new Set(['RunePreservationChance','PercentRewardCurrency','PercentRerollCost','PercentBlockCost','PercentExtensionCost','AmmoPreservationChance','CostPreservationChance','FlatPrayerCost','FoodPreservationChance']);
+  const levelMods={};
   const supported=new Set(['FlatAccuracyRating','PercentAccuracyRating','FlatMaxHit','PercentMaxHit','FlatMinHit','PercentMinHit',
     'FlatAttackInterval','PercentAttackInterval','PercentDamageDealt','PercentDamageTaken','FlatMaxHitpoints','PercentMaxHitpoints',
-    'GlobalPercentXpGained','GlobalFlatAutoEatEfficiency','GlobalFlatAutoEatThreshold','GlobalFlatAutoEatLimit']);
+    'FlatEvasionRating','PercentEvasionRating','MinHitBasedOnMaxHit','FlatProtectionRating','PercentProtectionRating',
+    'FlatPowerRating','PercentPowerRating','FlatResistance','FlatSpawnInterval','PercentSpawnInterval','FlatHealing','PercentHealing','GlobalPercentXpGained','GlobalFlatAutoEatEfficiency','GlobalFlatAutoEatThreshold','GlobalFlatAutoEatLimit']);
   for (const {label,bonuses} of sources.filter(x=>x.bonuses)) {
-    if (bonuses.CombatEffect?.length) partial(label+' has a combat effect');
+    for (const effect of bonuses.CombatEffect||[]) {
+      const condition=effect.Condition?.Data, mod=effect.Modifier, data=mod?.Effect?.Data, id=bare(data?.Effect||'');
+      const kind=bare(effect.Condition?.Type||'');
+      if (kind==='CharacterUsingCombatStyle'&&condition.Style!==stance.CombatStyle) continue;
+      if (kind==='CharacterUsingStance'&&condition.Stance!==input.stance.id) continue;
+      if (effect.Chance<=0) continue;
+      if (mod?.AppliesTo==='Self'&&/^(Melee|Magic|Ranged)Chaining$/.test(id)&&
+          mod.Trigger?.Data?.Type==='OnHit'&&effect.Chance===1&&!effect.Scaling) {
+        const def=idleData().data('AttackChargingEffect',id);
+        if (def&&!chaining) {
+          const amount=name=>def.Modifiers.find(m=>m.Stat?.Name===name)?.Value||0;
+          chaining={hits:def.StacksRequired,gain:data.Configuration?.StacksToAdd??def.DefaultStacksToAdd,
+            accuracy:amount('PercentAccuracyRating'),min:amount('MinHitBasedOnMaxHit'),removeOnMiss:def.RemoveOnMiss};
+          continue;
+        }
+      }
+      if (effect.Character?.Component==='Player'&&mod?.AppliesTo==='Self'&&['Safety','Protected'].includes(id)) continue;
+      partial(label+' has a combat effect',!(effect.Character?.Component==='Player'&&mod?.AppliesTo==='Target'&&
+        ['ArmourDent','Ensnared'].includes(id)));
+    }
     const components=Array.isArray(bonuses.Component)?bonuses.Component:[];
     const globals=Array.isArray(bonuses.Global)?bonuses.Global:[];
     for (const m of [...components,...globals]) {
       const name=m.Stat?.Name||m.StatGroup, scope=m.LocalContext||{};
       if (scope.CombatStyle && scope.CombatStyle!==stance.CombatStyle) continue;
       if (scope.AttackStance && scope.AttackStance!==input.stance.id) continue;
+      const entity=bare(scope.Component?.Entity||''), component=bare(scope.Component?.Component||'');
+      const combatSkills=['Attack','Strength','Defence','Hitpoints','Ranged','Magic','Prayer','Slayer'];
+      if (other.has(name)) continue;
+      if (name==='AttackDamageNegationChance' && m.Value>=0) continue;
+      if (name==='PercentXPGained' && component==='Experience') {
+        if (combatSkills.includes(entity) && !m.Condition && !m.Scaling && !m.FromContext) {
+          xpMods.set(entity,(xpMods.get(entity)||0)+m.Value);
+        } else if (combatSkills.includes(entity)) partial(label+' has conditional XP',false);
+        continue;
+      }
+      if (entity && entity!=='Combat' && !combatSkills.includes(entity)) continue;
+      if (component==='Enemy' && name==='PercentEvasionRating' && bare(m.Condition?.Type||'')==='CombatInArea' && !m.Scaling && !m.FromContext) {
+        areaEvasion.push(m);
+        continue;
+      }
+      if (component==='Enemy') { partial(label+' modifies the enemy'); continue; }
+      if (name==='FlatCombatLevel' && scope.CombatLevel && !m.Condition && !m.Scaling && !m.FromContext) {
+        const id=bare(scope.CombatLevel);
+        levelMods[id]=(levelMods[id]||0)+m.Value;
+        continue;
+      }
+      if (scope.DamageType && /^(?:Flat|Percent)(?:Protection|Power)Rating$/.test(name) && !m.Condition && !m.Scaling && !m.FromContext) {
+        const key=name+'/'+scope.DamageType;
+        scoped.set(key,(scoped.get(key)||0)+m.Value);
+        continue;
+      }
       const unhandled=Object.entries(scope).some(([k,v])=>v!=null&&!['Component','CombatStyle','AttackStance','CombatStat'].includes(k));
       if (m.Condition || m.Scaling || m.FromContext || unhandled) { partial(label+' has a conditional modifier'); continue; }
       let bucket=mods, key=name;
@@ -66,26 +135,42 @@ function combatPlannerBuild(input) {
   if (base.stat('MaximumWard')>0) partial('Player ward');
   const v=id=>mods.get(id)||0;
   const rating=id=>(base.stat(id)+(flatStats.get(namespaced(id))||0))*(1+(percentStats.get(namespaced(id))||0));
-  const formula=style.MaxHitFormula.Data, level=base.level(formula.Levels);
+  const levelFor=id=>(input.levels[id]??1)+(levelMods[id]||0);
+  const levelsFor=ratios=>(ratios||[]).reduce((sum,x)=>sum+levelFor(bare(x.Level))*x.Ratio,0);
+  const formula=style.MaxHitFormula.Data, level=levelsFor(formula.Levels);
   const raw=bare(style.MaxHitFormula.Type)==='StrengthBonus'
     ? 22+level+(level+17)*rating(formula.StrengthBonusStat)/64
     : rating(formula.MaxHitStat)*(1+rating(formula.DamageBonusStat))*(1+(level+1)/200);
   const element=style.UsesSpells?input.spell?.data.Element:weapon.Elements?.[0];
-  if (bare(element)!=='Neutral') partial('Elemental matchup');
-  const xp = Object.fromEntries(stance.ExperienceGain.map(x=>[bare(x.Component.Entity),x.ExperiencePerDamage*(1+v('GlobalPercentXpGained'))]));
-  return {invalid,unsupported,activeSets,input,xp,style:bare(stance.CombatStyle),type:weapon.DamageType,
-    max:Math.max(1,Math.floor(Math.floor(raw)*(1+v('PercentMaxHit'))+v('FlatMaxHit'))),
-    min:Math.max(1,Math.floor(v('FlatMinHit')*(1+v('PercentMinHit')))),
-    accuracy:Math.max(1,Math.floor(Math.floor((base.level(style.AccuracyRatingLevels)+9)*(64+rating(stance.AccuracyStat)))*(1+v('PercentAccuracyRating'))+v('FlatAccuracyRating'))),
+  if (weapon.Elements?.length>1 && !style.UsesSpells) partial('Weapon has multiple elements');
+  const xp = Object.fromEntries(stance.ExperienceGain.map(x=>{
+    const id=bare(x.Component.Entity);
+    return [id,x.ExperiencePerDamage*(1+v('GlobalPercentXpGained')+(xpMods.get(id)||0))];
+  }));
+  const modifiedRating=(value,name,type)=>Math.max(0,Math.floor((value+v('Flat'+name)+(scoped.get('Flat'+name+'/'+type)||0))*
+    (1+v('Percent'+name)+(scoped.get('Percent'+name+'/'+type)||0))));
+  const maximum=(elementBonus=0,triangle=0)=>Math.max(1,Math.floor((Math.floor(raw)*(1+v('PercentMaxHit')+elementBonus)+v('FlatMaxHit'))*(1+triangle)));
+  const prayerXp=hit=>prayers.length&&hit>0?Math.sqrt(3+.2*hit*prayerCost)*(1+v('GlobalPercentXpGained')+(xpMods.get('Prayer')||0)):0;
+  const minimum=(max,bonus=0)=>Math.min(max,Math.max(1,Math.floor(1+v('FlatMinHit')+max*(v('MinHitBasedOnMaxHit')+bonus))));
+  function accuracy(bonus) {
+    return Math.max(1,Math.floor(Math.floor((levelsFor(style.AccuracyRatingLevels)+9)*(64+rating(stance.AccuracyStat)))*
+      (1+v('PercentAccuracyRating')+bonus)+v('FlatAccuracyRating')));
+  }
+  return {invalid,unsupported,safetyUnknown,activeSets,input,xp,chaining,prayerXp,style:bare(stance.CombatStyle),type:weapon.DamageType,element,
+    maximum,minimum,max:maximum(),min:minimum(maximum()),resistance:v('FlatResistance'),areaEvasion,
+    slayerMultiplier:1+v('GlobalPercentXpGained')+(xpMods.get('Slayer')||0),
+    accuracy:accuracy(0), accuracyWithChain:accuracy(chaining?.accuracy||0),
+    spawn:Math.max(.25,Math.floor(3000*(1+v('PercentSpawnInterval'))+v('FlatSpawnInterval'))/1000),
     interval:Math.max(.25,Math.floor((rating(style.AttackIntervalStat)||3000)*(1+v('PercentAttackInterval'))+v('FlatAttackInterval'))/1000),
-    hp:Math.max(1,Math.floor(input.levels.Hitpoints*10*(1+v('PercentMaxHitpoints'))+v('FlatMaxHitpoints'))),
-    armour:Math.max(0,Math.floor(rating('Armour'))),power:Math.max(1,base.power.get(weapon.DamageType)||0),
-    protection:type=>Math.max(0,base.protection.get(type)||0),
-    evasion:incoming=>Math.max(1,Math.floor((base.level(publicNode('CombatStyle',incoming.CombatStyle).data.EvasionLevels)+9)*(64+rating(incoming.EvasionStat)))),
+    hp:Math.max(1,Math.floor(levelFor('Hitpoints')*10*(1+v('PercentMaxHitpoints'))+v('FlatMaxHitpoints'))),
+    armour:Math.max(0,Math.floor(rating('Armour'))),power:Math.max(1,modifiedRating(base.power.get(weapon.DamageType)||0,'PowerRating',weapon.DamageType)),
+    protection:type=>modifiedRating(base.protection.get(type)||0,'ProtectionRating',type),
+    evasion:incoming=>Math.max(1,Math.floor(Math.floor((levelsFor(publicNode('CombatStyle',incoming.CombatStyle).data.EvasionLevels)+9)*
+      (64+rating(incoming.EvasionStat)))*(1+v('PercentEvasionRating'))+v('FlatEvasionRating'))),
     defenceMod:v('PercentDamageTaken'),offenceMod:v('PercentDamageDealt'),
     threshold:input.tier?idleClamp(idleAutoEatRates()[input.tier]+v('GlobalFlatAutoEatThreshold'),1):0,
     eatLimit:idleClamp(1+v('GlobalFlatAutoEatLimit'),1),
-    heal:input.tier&&food?Math.max(1,Math.floor(food.BaseHealing*(1+(input.tier-1)*.05+v('GlobalFlatAutoEatEfficiency')))):0,
+    heal:input.tier&&food?Math.max(1,Math.floor(Math.max(1,Math.floor(food.BaseHealing*(1+v('PercentHealing'))+v('FlatHealing')))*(1+(input.tier-1)*.05+v('GlobalFlatAutoEatEfficiency')))):0,
     ammo:ammoRule&&ammoId?ammo:null,
     runes:style.UsesSpells?input.spell?.data.RuneCosts||[]:[]
   };
@@ -100,6 +185,8 @@ function combatRandom(seed) {
 }
 
 function combatPlannerLoot(target) {
+  const cache=combatPlannerLoot.cache ||= new WeakMap();
+  if (cache.has(target)) return cache.get(target);
   const d=target.data.Drops || {}, drops=new Map();
   let gp=0, loot=0;
   const record=(row,weight,fixed=false)=>{
@@ -123,7 +210,16 @@ function combatPlannerLoot(target) {
     }
     for (const [id,p] of weights) drops.get(id).miss*=1-idleClamp(p,1);
   }
-  return {gp,loot,drops};
+  const reward={gp,loot,drops};
+  cache.set(target,reward);
+  return reward;
+}
+
+function combatFightEncounter(target,area) {
+  const cache=combatFightEncounter.cache ||= new Map();
+  const key=target.key+'/'+(area?.key||'');
+  if (!cache.has(key)) cache.set(key,idleEncounter(target,area));
+  return cache.get(key);
 }
 
 function combatPlannerFight(target, area, player, trials, seed) {
@@ -131,40 +227,58 @@ function combatPlannerFight(target, area, player, trials, seed) {
   if (!stats?.maxHits?.length || !stats.attackSeconds || player.invalid.length) return null;
   const enemyStance=publicNode('AttackStance',raw.Stances[0]?.Stance)?.data;
   const enemyStyle=publicNode('CombatStyle',enemyStance?.CombatStyle)?.data;
-  const stance=player.input.stance.data, battle=idleEncounter(target,area);
+  const stance=player.input.stance.data, battle=combatFightEncounter(target,area);
   if (!enemyStyle || raw.PauseOnSpawn || battle.immunities.has(player.style)||battle.immunities.has('All')) return null;
   const enemy=combatStatModel([raw.Stats],stats.levels);
-  const probability=combatHitProbability(player.accuracy,Math.max(1,Math.floor((enemy.level(publicNode('CombatStyle',stance.CombatStyle).data.EvasionLevels)+9)*(64+enemy.stat(stance.EvasionStat)))));
+  const evasionMod=player.areaEvasion.filter(m=>{
+    const d=m.Condition.Data;
+    return (!d.Area||d.Area===area?.id)&&(!d.Category||d.Category===area?.data.Category);
+  }).reduce((sum,m)=>sum+m.Value,0);
+  const enemyEvasion=Math.max(1,Math.floor(Math.floor((enemy.level(publicNode('CombatStyle',stance.CombatStyle).data.EvasionLevels)+9)*
+    (64+enemy.stat(stance.EvasionStat)))*(1+evasionMod)));
+  const probability=combatHitProbability(player.accuracy,enemyEvasion);
+  const chainedChance=combatHitProbability(player.accuracyWithChain,enemyEvasion);
   const incoming=combatHitProbability(Math.max(1,Math.floor((enemy.level(enemyStyle.AccuracyRatingLevels)+9)*(64+enemy.stat(enemyStance.AccuracyStat)))),player.evasion(enemyStance));
   const triangle=idleData().data('CombatTriangleBonus',player.style+'Vs'+bare(enemyStance.CombatStyle));
   const forSide=(name,side)=>triangle?.Bonuses?.Component?.find(x=>x.Stat?.Name===name&&bare(x.LocalContext?.Component?.Component)===side)?.Value||0;
-  const resistance=(prot,power,side)=>idleClamp(idleClamp(prot/Math.max(1,power+prot),.7)*(1+forSide('ResistanceCombatTriangle',side)),1);
+  const resistance=(prot,power,side)=>idleClamp(idleClamp(prot/Math.max(1,power+prot)+(side==='Player'?player.resistance:0),.7)*(1+forSide('ResistanceCombatTriangle',side)),1);
   const outFactor=(1+player.offenceMod)*(1-resistance(enemy.protection.get(player.type)||0,player.power,'Enemy'));
   const inFactor=(1+player.defenceMod)*(1-resistance(player.protection(raw.DamageType),stats.powerRating,'Player'));
-  const playerMax=Math.max(1,Math.floor(player.max*(1+forSide('MaxHitCombatTriangle','Player'))));
+  const element=idleData().data('ElementalBonus',bare(player.element||'Neutral')+'Vs'+bare(raw.Element||'Neutral'));
+  const elementBonus=element?.Bonuses?.Component?.find(m=>m.Stat?.Name==='PercentMaxHit')?.Value||0;
+  const playerMax=player.maximum(elementBonus,forSide('MaxHitCombatTriangle','Player'));
+  const playerMin=player.minimum(playerMax);
   const enemyMax=Math.max(1,Math.floor(stats.maxHits[0].maxHit*(1+forSide('MaxHitCombatTriangle','Enemy'))));
   const advanced = [...player.unsupported];
-  if (raw.Attacks?.length||raw.Passives?.length||area?.data.Passives?.length||area?.data.Effect||area?.data.Darkness||stats.ward||
-      (raw.Element && bare(raw.Element)!=='Neutral')||battle.unresolved.size) advanced.push('Enemy or area has additional mechanics');
+  if (raw.Attacks?.length||raw.Passives?.length||area?.data.Passives?.length||area?.data.Effect||area?.data.Darkness||stats.ward||battle.unresolved.size) advanced.push('Enemy or area has additional mechanics');
   const reward=combatPlannerLoot(target);
-  if (advanced.length) return {node:target,area,advanced,reward,probability,incoming,benchmark:true,
-    time:stats.hitpoints/(Math.max(1,(playerMax+player.min)/2*outFactor-stats.armour)*probability)*player.interval+3,
-    xpDamage:stats.hitpoints};
+  const expectedHit=Math.max(1,(playerMax+playerMin)/2*outFactor-stats.armour);
+  if (advanced.length || !trials) return {node:target,area,advanced,reward,probability,incoming,benchmark:true,
+    time:stats.hitpoints/(expectedHit*probability)*player.interval+player.spawn,
+    xpDamage:stats.hitpoints,prayerXP:player.prayerXp(expectedHit)*stats.hitpoints/expectedHit};
   const random=combatRandom(seed), roll=(min,max)=>min+Math.floor(random()*(Math.max(min,max)-min+1));
   const threshold=idleRoundEven(player.hp*player.threshold);
-  let seconds=0, deaths=0, kills=0, damage=0, food=0, swings=0, maxTaken=0, lowest=player.hp;
+  let seconds=0, deaths=0, kills=0, damage=0, prayerXP=0, food=0, swings=0, maxTaken=0, lowest=player.hp;
   for(let trial=0;trial<trials;trial++){
     let hp=player.hp,targetHP=stats.hitpoints,pa=player.armour,ea=stats.armour,nextP=player.interval,nextE=stats.attackSeconds;
-    let time=0;
+    let time=0, chain=0;
     const damageOf=(n,factor,armour)=>Math.max(1,Math.floor(n*factor-armour));
     for(let turn=0;hp>0&&targetHP>0&&turn<4000;turn++){
       if(nextP<=nextE){
         time=nextP;
         nextP+=player.interval;
         swings++;
-        if(random()>=probability) continue;
-        const hit=damageOf(roll(Math.min(player.min,playerMax),playerMax),outFactor,ea);
-        damage+=Math.min(targetHP,hit);
+        const charged=player.chaining&&chain>=player.chaining.hits;
+        if (charged) chain=0;
+        if(random()>=(charged?chainedChance:probability)) {
+          if (player.chaining?.removeOnMiss) chain=0;
+          continue;
+        }
+        if (player.chaining&&!charged) chain+=player.chaining.gain;
+        const hit=damageOf(roll(charged?player.minimum(playerMax,player.chaining.min):playerMin,playerMax),outFactor,ea);
+        const effective=Math.min(targetHP,hit);
+        damage+=effective;
+        prayerXP+=player.prayerXp(effective);
         targetHP-=hit;
         if(hit>=ea) ea=0;
       }else{
@@ -184,9 +298,9 @@ function combatPlannerFight(target, area, player, trials, seed) {
       }
     }
     if(targetHP>0&&hp>0) return null;
-    seconds+=time+3;
+    seconds+=time+player.spawn;
     if(hp<=0) deaths++; else kills++;
   }
   return {node:target,area,advanced,reward,probability,incoming,time:seconds/trials,kills:kills/trials,
-    deaths:deaths/trials,xpDamage:damage/trials,food:food/trials,swings:swings/trials,maxTaken,lowest,trials};
+    deaths:deaths/trials,xpDamage:damage/trials,prayerXP:prayerXP/trials,food:food/trials,swings:swings/trials,maxTaken,lowest,trials};
 }

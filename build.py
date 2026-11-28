@@ -65,6 +65,10 @@ icon_bytes = (root / 'release/combat-icons-26886380.zip').read_bytes()
 assert hashlib.sha256(icon_bytes).hexdigest() == 'c7213ceb6ca40f804b75a06534f3f8ac865e12812a2f9832b0d0357ef8d3cade'
 with zipfile.ZipFile(io.BytesIO(icon_bytes)) as icons:
     (out / 'combat-icons.js').write_bytes(icons.read('combat-icons.js'))
+guide_icon_bytes = (root / 'release/guide-icons-26886380.zip').read_bytes()
+assert hashlib.sha256(guide_icon_bytes).hexdigest() == 'df5bea186d42d3ab13fc14d4ee4b6b6a5e2bf2d983231d854478da08f358a052'
+with zipfile.ZipFile(io.BytesIO(guide_icon_bytes)) as icons:
+    (out / 'guide-icons.js').write_bytes(icons.read('guide-icons.js'))
 
 # Reader-facing form changes are maintained separately from the large game-data release.
 app_path=out/'app.js'
@@ -204,7 +208,7 @@ app+='\n'+(root/'overrides/drop-odds.js').read_text(encoding='utf-8')
 app+='\n'+(root/'overrides/drop-calculator.js').read_text(encoding='utf-8')
 app+='\n'+(root/'overrides/training-route.js').read_text(encoding='utf-8')
 app+='\n'+(root/'overrides/mining-training.js').read_text(encoding='utf-8')
-for module in ['save-reader','save-analysis','save-dashboard','combat-model','combat-planner','patch-current']:
+for module in ['save-reader','save-analysis','save-dashboard','combat-model','combat-optimizer','combat-planner','completion-guide','patch-current']:
     app+='\n'+(root/'overrides'/f'{module}.js').read_text(encoding='utf-8')
 shutil.copytree(root/'overrides/save-vendor',out/'save-vendor',dirs_exist_ok=True)
 app+='\n'+(root/'overrides/analytics.js').read_text(encoding='utf-8')
@@ -213,7 +217,10 @@ assert app.count(community_notice) == 1, 'Unexpected community section markup'
 app = app.replace(community_notice, community_notice + '<p>The online wiki records daily totals for visits and pageviews by section.</p>')
 other_nav = '    navGroup("quests"), navGroup("shops"), navGroup("mastery"), navGroup("pets"),\n'
 assert app.count(other_nav) == 1
+app = app.replace("  if (screen === 'patch')", "  if (screen === 'completion') {completionGuidePage(params);return true;}\n  if (screen === 'patch')", 1)
+app = app.replace('<h1>Skill Training Guides</h1><p>', "<h1>Skill Training Guides</h1><p>'+completionGuideHref()+'</p><p>", 1)
 app = app.replace(other_nav, other_nav + """    moneyNavLink(),
+    completionGuideHref(),
     '<a class="row-link" href="#/idle">' + combatSwordsIcon() + 'Can I Idle?</a>',
     '<a class="row-link" href="#/save">Save Analyzer</a>',
 """, 1)
