@@ -78,6 +78,8 @@ function completionTime(seconds) {
   return Number.isFinite(seconds) ? dropEstimateTime(seconds) : '—';
 }
 
+let completionRecentPlan=null;
+
 function completionGuidePage(params) {
   const {groups}=completionGuideCatalog();
   const guide=main;
@@ -98,14 +100,14 @@ function completionGuidePage(params) {
     '</div><p id="completion-route-range" role="status"></p><div id="completion-route-table"></div>'+
     '<div class="combat-fields"><button type="button" id="completion-route-prev-bottom">Previous steps</button>'+
     '<button type="button" id="completion-route-next-bottom">Next steps</button></div>'+
-    '<details><summary>How the route is calculated</summary><p>The planner compares five routes. One tests whether unlocking a stronger weapon, breaking Dracolith armour and making supplies saves time across the scale hunt. Other routes compare when to train, when to do guild work and which source to use. The planner checks banked materials and carries forward qualifying progress and useful loot. Supported fights use 64 seeded trials. Random drops use expected attempts. Active work, combat benchmarks and passive queues are shown separately. Steps with unknown rates are listed without an estimate.</p></details></section>'+
+    '<details><summary>How the route is calculated</summary><p>A fresh run uses the route selected before publication. With a save, the planner follows that strategy and recalculates the remaining work for your levels, bank and unlocks. Supported fights use 64 seeded trials. Random drops use expected attempts. Active work, combat benchmarks and passive queues are shown separately. Steps with unknown rates are listed without an estimate.</p></details></section>'+
     '<section id="completion-next" class="wiki-section" hidden><h2>Next steps from your save</h2><div></div></section>'+
     '<section id="completion-catalog" class="wiki-section" hidden><h2>Completion Progress</h2>'+
     '<div id="completion-progress"></div></section>';
   const root=guide.querySelector('#completion-simple'), outline=guide.querySelector('#completion-next');
   const status=guide.querySelector('#completion-status'), file=guide.querySelector('#completion-file');
   const recent=guide.querySelector('#completion-recent'), fresh=guide.querySelector('#completion-fresh');
-  let save=null, profile=null, request=0, kit={}, iconLoad;
+  let save=null, profile=null, saveKey=null, request=0, kit={}, iconLoad;
   const configuredSkills=byType.get('Skill')||[];
   const quickMode=guide.querySelector('#completion-quick-mode'), fullMode=guide.querySelector('#completion-full-mode');
   const walkthrough=guide.querySelector('#completion-walkthrough'), phaseField=guide.querySelector('#completion-phase');
@@ -173,6 +175,7 @@ function completionGuidePage(params) {
   }
   const applyRoute=result=>{
     planned=result;
+    routeTable.removeAttribute('aria-busy');
     const {groups:subtotals}=completionRouteTiming(planned);
     put(routeSummary,'<p>'+number(planned.steps.length)+' steps</p>'+
       formatV2OriginalTable(['Scope','Est. active time','Combat benchmarks','Longest passive queue','Rates unavailable'],
@@ -196,36 +199,48 @@ function completionGuidePage(params) {
         return;
       }catch { if(!active())return; }
     }
-    routeSummary.textContent='Planning quest dependencies, level unlocks and supply chains…';
+    if(saveKey&&completionRecentPlan?.key===saveKey){
+      applyRoute(completionRecentPlan.route);
+      return;
+    }
+    const attack=publicNode('Skill','Attack');
+    const sword=save?privateWikiIcon(attack,kit):icon(attack);
+    put(routeSummary,'<p class="completion-route-loading"><span class="completion-route-spinner" aria-hidden="true">'+
+      (sword?(save?'<img class="icon" alt="" src="'+escape(sword)+'">':sword):'⚔')+
+      '</span><span><strong>Building your walkthrough</strong><br><span class="completion-route-stage">Checking your progress…</span></span></p>');
+    const stage=routeSummary.querySelector('.completion-route-stage');
+    routeTable.setAttribute('aria-busy','true');
     phaseField.disabled=routeQuery.disabled=routePrev.disabled=routeNext.disabled=routePrevBottom.disabled=routeNextBottom.disabled=true;
     routeTable.replaceChildren();
     const yieldBrowser=()=>new Promise(resolve=>setTimeout(resolve,0));
     await yieldBrowser();
     if(!active())return;
-    const isDone=(group,row)=>progressOf(group,{...row,countOnly:true}).done;
+    const completed=new Map();
+    const isDone=(group,row)=>{
+      const key=group+'/'+row.node.key;
+      if(!completed.has(key))completed.set(key,progressOf(group,row).done);
+      return completed.get(key);
+    };
     try {
-      async function plan(priority,label) {
-        const run=completionRoutePlan(save,profile,isDone,priority);
-        while(active()) {
-          const next=run.next();
-          if(next.done)return next.value;
-          const message=label+' · '+next.value+'…';
-          if(routeSummary.textContent!==message)routeSummary.textContent=message;
+      const priority=typeof completionPublishedPriority==='string'?completionPublishedPriority:'source-aware';
+      const run=completionRoutePlan(save,profile,isDone,priority);
+      let checkpoint=performance.now();
+      while(active()) {
+        const next=run.next();
+        if(next.done){
+          if(saveKey)completionRecentPlan={key:saveKey,route:next.value};
+          applyRoute(next.value);
+          return;
+        }
+        if(stage.textContent!==next.value+'…')stage.textContent=next.value+'…';
+        if(performance.now()-checkpoint>=8){
           await yieldBrowser();
+          checkpoint=performance.now();
         }
       }
-      const early=await plan('early','Testing earlier level training');
-      if(!active())return;
-      const overlap=await plan('balanced','Testing level 65 before the guild');
-      if(!active())return;
-      const alternative=await plan('source-aware','Testing alternate drop sources and earlier guild work');
-      if(!active())return;
-      const rare=await plan('rare-first','Testing rare drops before bulk material goals');
-      if(!active())return;
-      const armour=await plan('armour-focus','Testing armour-breaking setups and supply batches');
-      if(!active())return;
-      applyRoute(completionChooseRoute([early,overlap,alternative,rare,armour]));
     } catch(error) {
+      if(!active())return;
+      routeTable.removeAttribute('aria-busy');
       routeSummary.textContent='Could not build the route for this save.';
       console.error('Completion route failed',error);
     }
@@ -244,12 +259,13 @@ function completionGuidePage(params) {
   for(const control of [routePrev,routePrevBottom])control.addEventListener('click',()=>turn(-1));
   for(const control of [routeNext,routeNextBottom])control.addEventListener('click',()=>turn(1));
 
-  function update(saveFile) {
+  function update(saveFile,key=null) {
     ++routeToken;
     planned=null;
     routePage=0;
     routeQuery.value='';
     save=saveFile;
+    saveKey=key;
     profile=save?wikiSaveProfile(save):null;
     if (save) profile.mining=wikiSaveMining(save,profile);
     fresh.hidden=!save;
@@ -284,12 +300,15 @@ function completionGuidePage(params) {
     }else log.replaceChildren();
     if(!walkthrough.hidden)buildWalkthrough();
   }
-  async function fromFile(selected,token) {
+  async function fromFile(selected,token,remember=false) {
     if (!selected) { status.textContent='No recent save in this browser.'; return; }
     if (selected.size<16||selected.size>8*1024*1024) { status.textContent='Choose a Melvor Idle 2 .sav or .bak file under 8 MB.'; return; }
     status.textContent='Reading save locally…';
     try {
-      const read=wikiSaveParse(await wikiSaveInflate(selected));
+      const bytes=await wikiSaveInflate(selected);
+      const read=wikiSaveParse(bytes);
+      const digest=await globalThis.crypto?.subtle?.digest('SHA-256',bytes).catch(()=>null);
+      const key=digest?Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join(''):null;
       if (!root.isConnected||token!==request) return;
       if (location.protocol!=='file:' && !iconLoad) {
         iconLoad=Promise.all([import('./combat-icons.js'),import('./guide-icons.js')]).then(modules=>{
@@ -298,13 +317,14 @@ function completionGuidePage(params) {
       }
       await iconLoad;
       if (!root.isConnected||token!==request) return;
-      update(read);
+      update(read,key);
       status.textContent='Checklist updated from your local save.';
+      if(remember)wikiSaveCache('write',selected.slice()).catch(()=>{});
     } catch {
       if (root.isConnected&&token===request) status.textContent='Could not read this Melvor Idle 2 save.';
     }
   }
-  file.addEventListener('change',()=>{if (file.files[0]) fromFile(file.files[0],++request);});
+  file.addEventListener('change',()=>{if (file.files[0]) fromFile(file.files[0],++request,true);});
   recent.addEventListener('click',async()=>{
     const token=++request;
     try {

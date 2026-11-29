@@ -12,6 +12,11 @@
 button,input,select,textarea,.button { border-radius:0 !important; }
 .entity-v2 .entity-toc,.entity-v2 .entity-toc li,.entity-v2 .entity-toc a { text-align:left; }
 .entity-v2 .entity-combat-tables > .table-frame { margin-right:0; }
+.completion-route-loading { display:flex; align-items:center; gap:.8em; margin:1em 0; }
+.completion-route-spinner { display:grid; place-items:center; flex:none; width:2rem; height:2rem; animation:completion-sword-spin 1.5s linear infinite; }
+.completion-route-spinner .icon { width:100%; height:100%; margin:0; }
+@keyframes completion-sword-spin { to { transform:rotate(1turn); } }
+@media(prefers-reduced-motion:reduce) { .completion-route-spinner { animation:none; } }
 @media(min-width:851px) {
   .shell:has(.entity-v2),.shell:has(.training-guide-v2) { grid-template-columns:175px minmax(0,1fr); }
   .shell:has(.entity-v2) .wiki-rightbar,.shell:has(.training-guide-v2) .wiki-rightbar { display:none; }
