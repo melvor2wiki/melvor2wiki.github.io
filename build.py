@@ -211,6 +211,7 @@ app+='\n'+(root/'overrides/mining-training.js').read_text(encoding='utf-8')
 for module in ['save-reader','save-analysis','save-dashboard','combat-model','combat-optimizer','combat-planner','completion-route','completion-guide','patch-current']:
     app+='\n'+(root/'overrides'/f'{module}.js').read_text(encoding='utf-8')
 shutil.copytree(root/'overrides/save-vendor',out/'save-vendor',dirs_exist_ok=True)
+shutil.copytree(root/'overrides/combat-stat-icons',out/'assets/combat-stat-icons',dirs_exist_ok=True)
 app+='\n'+(root/'overrides/analytics.js').read_text(encoding='utf-8')
 app+='\n'+(root/'overrides/combat-stats-effects.js').read_text(encoding='utf-8')
 # Serve the reproducible fresh-character route only to readers who open the walkthrough.

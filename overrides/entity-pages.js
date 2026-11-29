@@ -125,7 +125,7 @@ function entityV2Attack(a, chance) {
   const hits = (d.Hits || []).map(h => '<li>' + number(h.Count ?? 1) + ' hit' + ((h.Count ?? 1) === 1 ? '' : 's') + ', each dealing ' +
     (h.Damage || []).map(entityV2Damage).join(' + ') + ((h.Count ?? 1) > 1 ? '; ' + number(h.Interval / 1000) + ' s between hits' : '') + '.</li>').join('');
   const effects = [...(d.PreHitEffects || []).map(x => entityV2AppliedEffect(x, 'Before hit')), ...(d.OnHitEffects || []).map(x => entityV2AppliedEffect(x, 'On hit'))].join('');
-  const image = a.image && !/missing_artwork/.test(a.image) ? icon(a) : '';
+  const image = icon(a);
   return '<div class="entity-attack"><h3>' + image + escape(a.name) + ' <span class="entity-chance">(' + number(chance * 100) + '%)</span></h3>' +
     '<ul>' + hits + effects + '</ul><p class="wiki-note">' + (d.IsAvoidable === false ? 'Cannot be avoided.' : 'Can be avoided.') +
     (d.DamageType ? ' Damage type: ' + escape(human(d.DamageType)) + '.' : '') + '</p></div>';
@@ -140,7 +140,7 @@ function entityV2Trigger(trigger) {
 }
 function entityV2Passive(p) {
   const b = p.data.Modifiers || {}, numeric = wikiAllBonusText({Global:b.Global, Component:b.Component}, p);
-  return '<div class="entity-passive"><h3>' + (p.image && !/missing_artwork/.test(p.image) ? icon(p) : '') + escape(p.name) + '</h3>' +
+  return '<div class="entity-passive"><h3>' + icon(p) + escape(p.name) + '</h3>' +
     (numeric !== '—' ? '<p>' + numeric + '</p>' : '') +
     (b.CombatEffect?.length ? '<ul>' + b.CombatEffect.map(r => entityV2AppliedEffect({...r.Modifier, Chance:r.Chance}, entityV2Trigger(r.Modifier?.Trigger))).join('') + '</ul>' : '') + '</div>';
 }

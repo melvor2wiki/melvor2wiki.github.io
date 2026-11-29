@@ -22,6 +22,8 @@ function combatSwordsIcon() {
   return src ? '<img class="icon" alt="" src="' + src + '">' : '';
 }
 function icon(node) {
+  const combatArt = combatStatsNativeNodeIcon(node);
+  if (combatArt) return combatArt;
   if (node.type === 'CombatArea' && bare(node.data.Category) === 'CombatAreas') return combatSwordsIcon();
   if (node.type !== 'ShopPurchase' && (!node.image || /missing_artwork|placeholder/i.test(node.image)) && !node.data.CoverBackground) return '';
   if(node.type!=='ShopPurchase' && !imageSource(node.data.CoverBackground||node.image))return '';

@@ -1,6 +1,64 @@
+function combatStatsArt(path) {
+  if (typeof path !== 'string') return '';
+  const src = path.startsWith('Assets/') ? imageSource(path) : 'assets/combat-stat-icons/' + path + '.webp';
+  return src ? '<img class="icon" alt="" src="' + src + '">' : '';
+}
+
+function combatStatsStatIcon(id) {
+  const stance = id.match(/^(Stab|Slash|Crush|Block|Accurate|Powerful|LongRange|Offensive|Defensive)(?:Attack|Defence)Bonus$/)?.[1];
+  if (stance) return combatStatsArt(stance);
+  const artwork = {
+    AttackInterval:'TimeInterval_48', SpawnInterval:'TimeInterval_48',
+    Armour:'Assets/Icons/Defence_64.png', ProtectionRating:'Assets/Icons/Defence_64.png',
+    Resistance:'Assets/Icons/Defence_64.png', MaximumWard:'Assets/Skills/Prayer/Ward.png',
+    WardDamage:'Assets/Skills/Prayer/Ward.png', AreaEffectResistance:'Assets/Skills/Prayer/Protect.png',
+    Light:'Assets/Items/GlowstoneRing.png', Darkness:'Assets/Icons/TimeOfDay/Night.png',
+    Lifesteal:'Lifesteal', Healing:'HealSplat', Hitpoints:'Assets/Icons/Hitpoints.png',
+    AutoEatThreshold:'Assets/Icons/Cooking.png', AutoEatEfficiency:'Assets/Icons/Cooking.png',
+    FoodPreservationChance:'Assets/Icons/Cooking.png', AccuracyRating:'Accurate', HitChance:'Accurate',
+    EvasionRating:'evasion_increase', MaxHit:'HitSplat', MinHit:'HitSplat', DamageDealt:'HitSplat',
+    DamageTaken:'HitSplat', CriticalHitChance:'AttacksIcon', CriticalHitMultiplier:'AttacksIcon',
+    PowerRating:'Assets/Icons/Strength.png', NormalDamage:'Assets/Icons/Combat.png',
+    CombatLevel:'Assets/Icons/Combat.png', AttackReflect:'Assets/Icons/Defence_64.png',
+    AttackDamageNegationChance:'Assets/Icons/Defence_64.png', AmmoPreservationChance:'Assets/Icons/Ranged.png',
+    RuneCost:'Assets/Icons/Runecrafting.png', RunePreservationChance:'Assets/Icons/Runecrafting.png',
+    PrayerCost:'Assets/Icons/Prayer.png', CostPreservationChance:'Assets/Icons/Prayer.png',
+  };
+  return combatStatsArt(artwork[id]);
+}
+
+function combatStatsNativeNodeIcon(node) {
+  const id = bare(node.id);
+  if (node.type === 'CombatStat') return combatStatsStatIcon(id);
+  if (node.type === 'AttackStance') {
+    return /^(Stab|Slash|Crush|Block|Accurate|Powerful|LongRange|Offensive|Defensive)$/.test(id) ? combatStatsArt(id) : '';
+  }
+  if (node.type === 'Attack') return combatStatsArt('AttacksIcon');
+  if (node.type === 'CombatPassive' || node.type === 'EquipmentSetBonus') return combatStatsArt('modifiers');
+  if (/Effect$/.test(node.type)) {
+    if (node.image && !/missing_artwork|placeholder/i.test(node.image) && imageSource(node.image)) return '';
+    if (node.type === 'EndOfTurnHealingEffect') return combatStatsArt('HealSplat');
+    const artwork = {
+      Sting:'Assets/Items/Stinger.png', StingImmunity:'Assets/Items/Stinger.png',
+      Poison:'Assets/Items/PoisonousGland.png', PoisonImmunity:'Assets/Items/PoisonousGland.png',
+      PoisonWeak:'Assets/Items/PoisonousGland.png', Bleed:'Assets/Items/BloodRune.png',
+      BleedImmunity:'Assets/Items/BloodRune.png', BleedWeak:'Assets/Items/BloodRune.png',
+      ScentOfBlood:'Assets/Items/BloodRune.png', BurnImmunity:'Assets/Icons/burn.png',
+      StunImmunity:'Assets/Icons/stunned.png', Drowsy:'Assets/Icons/sleep.png',
+      Slowed:'slowed', Haste:'TimeInterval_48', QuickStart:'TimeInterval_48', LifeDrain:'Lifesteal',
+      Freeze:'Assets/Icons/WaterElement.png', FreezeImmunity:'Assets/Icons/WaterElement.png',
+      Chilled:'Assets/Icons/WaterElement.png', Evasive:'evasion_increase',
+      Accurate:'Accurate', Blind:'eye_closed', Blinded:'eye_closed', Guarded:'Block',
+      Protected:'Assets/Skills/Prayer/Protect.png', ShamblingProtection:'Assets/Skills/Prayer/Protect.png',
+    };
+    return combatStatsArt(artwork[id]);
+  }
+  return '';
+}
+
 function combatStatsEffectsLink(id, label, artwork = '') {
   const href = id ? route('stats-effects', {id}) : '#/stats-effects';
-  return '<a class="row-link" href="' + href + '">' + (id ? artwork : combatSwordsIcon()) +
+  return '<a class="row-link" href="' + href + '">' + (id ? artwork || combatStatsStatIcon(id) : combatStatsArt('Assets/Icons/sleep.png')) +
     escape(label || 'Stats and Effects') + '</a>';
 }
 
@@ -328,9 +386,11 @@ function combatStatsEffectsPage(params) {
         numericCell(entry.sources.size),
       ]), true));
     }).join('');
-    const common = ['Sting', 'Poison', 'Lifesteal', 'Light', 'ProtectionRating'].map(id =>
-      combatStatsEffectsLink(id, topics.get(id)?.label || human(id))).join(' · ');
-    main.innerHTML = '<h1>Stats and Effects</h1><p>Find equipment, consumables, prayers, monsters and other sources by the combat stat or effect they use.</p>' +
+    const common = ['Sting', 'Poison', 'Lifesteal', 'Light', 'ProtectionRating'].map(id => {
+      const topic = topics.get(id);
+      return combatStatsEffectsLink(id, topic?.label || human(id), topic?.definition ? icon(topic.definition) : '');
+    }).join(' · ');
+    main.innerHTML = '<h1>' + combatStatsArt('Assets/Icons/sleep.png') + 'Stats and Effects</h1><p>Find equipment, consumables, prayers, monsters and other sources by the combat stat or effect they use.</p>' +
       '<p>' + common + '</p><div class="combat-reference-controls"><label>Find a stat or effect <input type="search" data-combat-reference-query></label></div>' +
       '<p data-combat-reference-empty hidden>No stats or effects match.</p>' + groups;
     const filter = main.querySelector('[data-combat-reference-query]');
@@ -356,7 +416,7 @@ function combatStatsEffectsPage(params) {
       row.role + '</strong> · ' + combatStatsEntryText(row, node, topic) + '</div>').join(''),
   ]);
   const options = values => values.map(value => '<option>' + escape(value) + '</option>').join('');
-  main.innerHTML = '<h1>' + (topic.definition ? icon(topic.definition) : '') + escape(topic.label) + '</h1><p>' +
+  main.innerHTML = '<h1>' + ((topic.definition ? icon(topic.definition) : '') || combatStatsStatIcon(topic.id)) + escape(topic.label) + '</h1><p>' +
     combatStatsEffectsLink(null, 'Stats and Effects') + '</p>' + combatStatsDescription(topic) +
     (rows.length ? '<form class="combat-reference-controls" data-combat-reference-filters><label>Find a source <input type="search" name="query"></label> ' +
       '<label>Source type <select name="kind"><option value="">All types</option>' +
