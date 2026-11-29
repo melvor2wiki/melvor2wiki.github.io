@@ -1,6 +1,7 @@
 /* Reader-facing entity pages. Function declarations intentionally allow pre-render concatenation. */
 function entityV2Named(type, id, withIcon = true) {
   const n = publicNode(type, id);
+  if (type === 'CombatStat' || n && /Effect$/.test(type)) return combatStatsTopicLink(id, n?.name);
   return n ? link(n, withIcon) : escape(human(id || type));
 }
 function entityV2Requirements(n) {
@@ -91,7 +92,7 @@ function entityV2EffectNode(effect) {
   const id = effect?.Data?.Effect;
   return id ? (byId.get(id) || []).find(n => /Effect$/.test(n.type)) : null;
 }
-function entityV2Effect(effect, depth = 0) {
+function entityV2Effect(effect, depth = 0, linked = true) {
   const e = entityV2EffectNode(effect), cfg = effect?.Data?.Configuration || {}, d = e?.data || {}, lines = [];
   if (!e) return escape(human(effect?.Type || 'Effect'));
   const turns = cfg.Turns ?? d.DefaultTurns;
@@ -111,8 +112,9 @@ function entityV2Effect(effect, depth = 0) {
     const b = wikiAllBonusText(d.Modifiers, e);
     if (b !== '—') lines.push(b + ((d.MaxStacks || d.DefaultMinStacks || d.StacksRequired) ? ' per stack' : ''));
   }
-  if (d.RemovalEffect && depth < 2) lines.push('On removal: ' + entityV2Effect(d.RemovalEffect, depth + 1));
-  return '<span class="entity-effect-name">' + icon(e) + '<strong>' + escape(e.name) + '</strong></span>' + (lines.length ? ': ' + lines.join('; ') : '');
+  if (d.RemovalEffect && depth < 2) lines.push('On removal: ' + entityV2Effect(d.RemovalEffect, depth + 1, linked));
+  const label = linked ? combatStatsTopicLink(e.id, e.name) : icon(e) + escape(e.name);
+  return '<strong class="entity-effect-name">' + label + '</strong>' + (lines.length ? ': ' + lines.join('; ') : '');
 }
 function entityV2AppliedEffect(row, timing) {
   const target = row.AppliesTo === 'Self' ? 'itself' : 'its target';
@@ -149,9 +151,13 @@ function entityV2ItemEffects(n) {
   for (const [key, c] of Object.entries(cap)) {
     if (c.BaseHealing != null) pieces.push('<p>Heals <strong>' + number(c.BaseHealing) + '</strong> hitpoints when eaten.</p>');
     const stats = c.Stats;
-    const rows = [...(stats?.Stats || []).map(r => [entityV2Named('CombatStat', r.Stat), number(/AttackInterval/.test(r.Stat) ? r.Value / 1000 : r.Value) + (/AttackInterval/.test(r.Stat) ? ' s' : '')]),
-      ...(stats?.PowerRatings || []).map(r => ['Power Rating · ' + escape(human(r.DamageType)), number(r.Value)]),
-      ...(stats?.ProtectionRatings || []).map(r => ['Protection Rating · ' + escape(human(r.DamageType)), number(r.Value)])];
+    const rows = [...(stats?.Stats || []).map(r => {
+      const interval = bare(r.Stat) === 'AttackInterval', percent = publicNode('CombatStat', r.Stat)?.data.IsPercent;
+      return [combatStatsTopicLink(r.Stat), number(interval ? r.Value / 1000 : percent ? r.Value * 100 : r.Value) +
+        (interval ? ' s' : percent ? '%' : '')];
+    }),
+      ...(stats?.PowerRatings || []).map(r => [combatStatsTopicLink('PowerRating') + ' · ' + escape(human(r.DamageType)), number(r.Value)]),
+      ...(stats?.ProtectionRatings || []).map(r => [combatStatsTopicLink('ProtectionRating') + ' · ' + escape(human(r.DamageType)), number(r.Value)])];
     if (rows.length) pieces.push(table(['Stat', 'Value'], rows, true));
     if (c.Bonuses) {
       const text = wikiAllBonusText(c.Bonuses, n);
@@ -228,9 +234,11 @@ function publicItem(n) {
 function publicMonster(n) {
   const s = payload.monsters?.enemies?.[bare(n.id)]; if (!s) return false;
   const sections=[], attacks=n.data.Attacks || [], passives=n.data.Passives || [], drops=n.data.Drops || {};
-  const stats=[['Combat Level',number(s.combatLevel)],['Hitpoints',number(s.hitpoints)],['Attack Speed',number(s.attackSeconds)+' s'],
-    ['Base Maximum Hit',s.maxHits.map(h => escape(h.style)+' ('+escape(h.stance)+'): '+number(h.maxHit)).join('<br>')],
-    ['Power Rating',number(s.powerRating)],['Protection Rating',number(s.protectionRating)],['Armour',number(s.armour)],['Ward',number(s.ward)]];
+  const stats=[[combatStatsTopicLink('CombatLevel'),number(s.combatLevel)],[combatStatsTopicLink('Hitpoints','Hitpoints'),number(s.hitpoints)],
+    [combatStatsTopicLink('AttackInterval','Attack Speed'),number(s.attackSeconds)+' s'],
+    [combatStatsTopicLink('MaxHit','Base Maximum Hit'),s.maxHits.map(h => escape(h.style)+' ('+escape(h.stance)+'): '+number(h.maxHit)).join('<br>')],
+    [combatStatsTopicLink('PowerRating'),number(s.powerRating)],[combatStatsTopicLink('ProtectionRating'),number(s.protectionRating)],
+    [combatStatsTopicLink('Armour'),number(s.armour)],[combatStatsTopicLink('MaximumWard','Ward'),number(s.ward)]];
   const levelRows=(n.data.Levels || []).map(r=>[entityV2Named('Skill',r.Key),number(r.Value)]);
   sections.push({id:'combat',title:'Combat',body:'<div class="entity-combat-tables">'+table(['Statistic','Value'],stats)+ (levelRows.length ? table(['Skill','Level'],levelRows) : '') + '</div><p class="wiki-note">Base values before active effects, target defenses and the combat triangle. Damage reduction depends on power and protection ratings.</p>'});
   if(s.locations?.length)sections.push({id:'locations',title:'Locations',body:table(['Location','Requirements'],s.locations.map(l=>{const a=publicNode(l.type,l.id);return [entityV2Named(l.type,l.id),a?requirements(a):'—'];}),true)});

@@ -1,8 +1,9 @@
 /* Skill layout and concise, useful cross-references. */
 function wikiBonusText(bonus,source) {
   const html=cleanOriginalBonusText(bonus,source),name=bonus.Stat?.Name||'';
-  if(!/Interval|Perception|Cost|DamageTaken/.test(name))return html;
-  return html.replace(/bonus-line (?:buff|debuff)/,'bonus-line '+(bonus.Value<=0?'buff':'debuff'));
+  const formatted = /Interval|Perception|Cost|DamageTaken/.test(name)
+    ? html.replace(/bonus-line (?:buff|debuff)/,'bonus-line '+(bonus.Value<=0?'buff':'debuff')) : html;
+  return combatStatsLinkedBonus(formatted, bonus);
 }
 function wikiReferenceOrder(name, sections) {
   cleanOriginalReferenceOrder(name, sections);

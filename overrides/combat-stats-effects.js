@@ -62,11 +62,46 @@ function combatStatsEffectsLink(id, label, artwork = '') {
     escape(label || 'Stats and Effects') + '</a>';
 }
 
+function combatStatsModifierId(modifier) {
+  const name = modifier.Stat?.Name;
+  if (!name) return /Combat|AutoEat/.test(modifier.StatGroup || '') ? modifier.StatGroup.replace(/^Global(?:Flat|Percent)?/, '') : '';
+  const kind = bare(modifier.Stat.StatsType), scope = modifier.LocalContext || {};
+  if (!/^(Character|CombatEffect|CombatAreas|MagicSpell|Prayer|Slayer|AttackStance|CombatStyle|Imbuement)$/.test(kind) &&
+      bare(scope.Component?.Entity) !== 'Combat') return '';
+  if (kind === 'CombatEffect' && name === 'AvoidanceChance') return '';
+  if (scope.CombatStat) return bare(scope.CombatStat);
+  return ({DisableLifesteal:'Lifesteal', EffectLifesteal:'Lifesteal',
+    MaxHitCombatTriangle:'MaxHit', ResistanceCombatTriangle:'Resistance',
+    MinHitBasedOnMaxHit:'MinHit', DoubleWardDamageChance:'WardDamage',
+    DisableAreaEffect:'AreaEffectResistance'})[name] || name.replace(/^(Flat|Percent)(?=[A-Z])/, '');
+}
+
+function combatStatsTopicLink(id, label) {
+  if (!id) return escape(label || '');
+  const topic = combatStatsEffectsIndex().get(bare(id));
+  const text = label || topic?.label || human(id);
+  return topic ? combatStatsEffectsLink(topic.id, text, topic.definition ? icon(topic.definition) : '') : escape(text);
+}
+
+function combatStatsLinkedBonus(markup, modifier) {
+  const stat = combatStatsModifierId(modifier), effect = bare(modifier.LocalContext?.Effect);
+  if (!stat && !effect) return markup;
+  const topics = combatStatsEffectsIndex();
+  const primary = topics.has(stat) ? stat : topics.has(effect) ? effect : '';
+  if (!primary) return markup;
+  if (modifier.Stat?.Name) {
+    const result = combatStatsModifier({modifier}, null, primary);
+    const crossLink = effect && effect !== primary && topics.has(effect) ? ' (' + combatStatsTopicLink(effect) + ')' : '';
+    return result + crossLink + (modifier.Condition ? ' · conditional' : '');
+  }
+  return markup.replace(/(<span class="bonus-line [^"]+">)([^<]+)/,
+    (_, start, value) => start + combatStatsTopicLink(primary, value));
+}
+
 function combatStatsEffectsIndex() {
   if (combatStatsEffectsIndex.cache) return combatStatsEffectsIndex.cache;
   const topics = new Map(), own = new Map(), references = new Map(), effectDefinitions = new Map();
   const effectTypes = /^(?:DamageOverTime|Stun|TurnCounting|Bleed|EndOfTurnDamage|EndOfTurnHealing|RandomMagnitude|Stacking|AttackCharging|AttackCounting)Effect$/;
-  const combatTypes = /^(?:Character|CombatEffect|CombatAreas|MagicSpell|Prayer|Slayer|AttackStance|CombatStyle|Imbuement)$/;
   const modifierNames = {
     AttackReflect: 'Attack Damage Reflect', AttackInterval: 'Turn Interval', DamageTaken: 'Damage Taken',
     CriticalHitMultiplier: 'Critical Damage Multiplier', CriticalHitChance: 'Critical Hit Chance',
@@ -141,16 +176,11 @@ function combatStatsEffectsIndex() {
         const kind = bare(value.Stat?.StatsType);
         const ctx = value.LocalContext;
         const relatedEffect = ctx?.Effect && effect(ctx.Effect);
-        if (name && (combatTypes.test(kind) || bare(ctx?.Component?.Entity) === 'Combat' || relatedEffect)) {
-          const statId = ctx?.CombatStat ? bare(ctx.CombatStat) : modifierNames[name] ? name :
-            name.replace(/^(Flat|Percent)(?=[A-Z])/, '');
-          const normalized = ({DisableLifesteal:'Lifesteal', EffectLifesteal:'Lifesteal',
-            MaxHitCombatTriangle:'MaxHit', ResistanceCombatTriangle:'Resistance',
-            MinHitBasedOnMaxHit:'MinHit', DoubleWardDamageChance:'WardDamage',
-            DisableAreaEffect:'AreaEffectResistance'})[statId] || statId;
+        const normalized = combatStatsModifierId(value);
+        if (name && (normalized || relatedEffect)) {
           const effectOnly = kind === 'CombatEffect' && name === 'AvoidanceChance';
           const entry = {role: 'Modifies', modifier: value, ...local};
-          if (!effectOnly) add(node, stat(normalized, modifierNames[name]), entry);
+          if (normalized) add(node, stat(normalized, modifierNames[name]), entry);
           if (relatedEffect) add(node, relatedEffect, {...entry, role: effectOnly ? 'Resists' : 'Modifies'});
         } else if (typeof value.Stat === 'string' && statDefinitions.has(bare(value.Stat))) {
           add(node, stat(bare(value.Stat)), {role: 'Base value', value: value.Value, ...local});
@@ -158,8 +188,7 @@ function combatStatsEffectsIndex() {
           const id = collection === 'PowerRatings' ? 'PowerRating' : 'ProtectionRating';
           add(node, stat(id), {role: 'Base value', value: value.Value, damageType: value.DamageType, ...local});
         } else if (/Combat|AutoEat/.test(value.StatGroup || '')) {
-          const id = value.StatGroup.replace(/^Global(?:Flat|Percent)?/, '');
-          add(node, stat(id), {role: 'Modifies', modifier: value, ...local});
+          add(node, stat(normalized), {role: 'Modifies', modifier: value, ...local});
         }
       }
       if (/^(CombatArea|Dungeon)$/.test(node.type) && !path.length && value.Darkness > 0) {
@@ -292,14 +321,14 @@ function combatStatsDescription(topic) {
         table(['Variant', 'Damage per tick', 'Ticks', 'Time between ticks', 'Max stacks'], rows));
     }
     const {type, id} = topic.definition;
-    return '<p>' + entityV2Effect({Type: type.replace(/Effect$/, ''), Data: {Effect: id}}) + '.</p>';
+    return '<p>' + entityV2Effect({Type: type.replace(/Effect$/, ''), Data: {Effect: id}}, 0, false) + '.</p>';
   }
   const description = descriptions[topic.id] || (topic.definition?.data.Category
     ? 'Combat stat in the ' + human(topic.definition.data.Category) + ' category. See the sources below for its values and modifiers.' : '');
   return description ? '<p>' + escape(description) + '</p>' : '';
 }
 
-function combatStatsModifier(row, source) {
+function combatStatsModifier(row, source, linkedId) {
   const modifier = row.modifier;
   const name = modifier.Stat?.Name;
   if (!name) return wikiAllBonusText(modifier, source);
@@ -319,11 +348,12 @@ function combatStatsModifier(row, source) {
   const scope = ['CombatStyle','AttackStance','DamageType','Element','Spell','Prayer','Rune','Area','Category','DamageEffect']
     .map(key => ctx[key]).filter(value => typeof value === 'string' && !value.startsWith('Placeholder:')).map(human);
   const suffix = scope.length ? ' (' + scope.join(' · ') + ')' : '';
-  if (name === 'DisableLifesteal') return 'Disables lifesteal' + escape(suffix);
+  if (name === 'DisableLifesteal') return (linkedId ? combatStatsTopicLink(linkedId, 'Disables lifesteal') : 'Disables lifesteal') + escape(suffix);
   const sign = amount > 0 ? '+' : '';
   const formatted = sign + number(percent ? amount * 100 : interval ? amount / 1000 : amount) + (percent ? '%' : interval ? ' s' : '');
   const good = /Interval|DamageTaken|Cost$/.test(name) ? amount <= 0 : amount >= 0;
-  return '<span class="bonus-line ' + (good ? 'buff' : 'debuff') + '">' + escape(formatted + ' ' + label + suffix) + '</span>';
+  return '<span class="bonus-line ' + (good ? 'buff' : 'debuff') + '">' + escape(formatted + ' ') +
+    (linkedId ? combatStatsTopicLink(linkedId, label) : escape(label)) + escape(suffix) + '</span>';
 }
 
 function combatStatsEntryText(row, source, topic) {

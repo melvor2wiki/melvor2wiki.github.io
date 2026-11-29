@@ -214,6 +214,9 @@ shutil.copytree(root/'overrides/save-vendor',out/'save-vendor',dirs_exist_ok=Tru
 shutil.copytree(root/'overrides/combat-stat-icons',out/'assets/combat-stat-icons',dirs_exist_ok=True)
 app+='\n'+(root/'overrides/analytics.js').read_text(encoding='utf-8')
 app+='\n'+(root/'overrides/combat-stats-effects.js').read_text(encoding='utf-8')
+effect_label = "(e?' · '+escape(e.name):'')"
+assert app.count(effect_label) == 1, 'Unexpected standalone combat effect markup'
+app = app.replace(effect_label, "(e?' · '+combatStatsTopicLink(e.id,e.name):'')")
 # Serve the reproducible fresh-character route only to readers who open the walkthrough.
 with zipfile.ZipFile(root / 'release/completion-default.zip') as compiled:
     prepared_raw=compiled.read('completion-default.json')
