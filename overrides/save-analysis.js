@@ -264,7 +264,7 @@ function wikiSaveAdvice(save) {
     const rate = moneyCycleHourly(cycle);
     if (rate>0 && Number.isFinite(rate)) gold.push({entry,cycle,rate,level,boosters});
   }
-  return {profile,training,gold:gold.sort((a,b)=>b.rate-a.rate)};
+  return {profile,model,training,gold:gold.sort((a,b)=>b.rate-a.rate)};
 }
 
 function wikiSaveExpectedLoot(tables,excluded,record) {

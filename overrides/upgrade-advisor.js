@@ -30,13 +30,19 @@ function upgradeResources(save, profile, model, goldRate = model.gpPerSecond * 3
       if (missing <= 1e-9) return true;
       if (!route || !Number.isFinite(route.actionSeconds) || !(route.qty > 0)) return false;
       if (route.node.data.Ingredients?.Currencies?.some(cost => bare(cost.Currency) !== 'GoldPieces')) return false;
-      const actions = missing / route.qty;
+      const configured = (route.node.data.Products || [route.node.data.Product]).find(output => output?.Item === id);
+      const deterministic = Number.isInteger(route.qty) && (route.node.type === 'ShopPurchase' ||
+        configured?.Quantity === route.qty && (configured.Chance ?? 1) === 1 && !/FishingRecipe|MiningRecipe|CookingRecipe/.test(route.node.type));
+      const actions = deterministic ? Math.ceil(missing / route.qty) : missing / route.qty;
       for (const input of route.inputs || []) {
         if (!item(input.path.id, input.qty * actions, input.path)) return false;
       }
       time += route.actionSeconds * actions;
       gold += (route.actionCash || 0) * actions;
       work.set(route.node, (work.get(route.node) || 0) + actions);
+      if (deterministic && actions * route.qty > missing) {
+        stock.set(id, (stock.get(id) || 0) + actions * route.qty - missing);
+      }
       return true;
     }
     for (const step of steps) {
@@ -85,7 +91,7 @@ function upgradeTrainingSnapshot(save, analysis, skill) {
   const level = profile.levelFor(skill);
   const record = publicNode('Skill', skill);
   if (!record || !level) return null;
-  const actions = readerCandidates(skill).filter(row => row.level <= level && profile.eligible(guideV2Node(row), skill));
+  const actions = readerCandidates(skill).map(action => ({action, node:guideV2Node(action)})).filter(({node}) => node);
   const equipped = save.toolbelts.get(skill) || new Map();
   const equippedIds = new Set([...equipped.values()].map(item => item.id));
   const pool = readerBoosterPool(record);
@@ -100,6 +106,7 @@ function upgradeTrainingSnapshot(save, analysis, skill) {
     if (node.type === 'Pet') return profile.petIds.has(node.id);
     return node.type === 'MasteryGuildBonus' && profile.eligible(node, skill);
   });
+  const baselineSetup = {sources:active, equipped, purchases:new Set()};
   const upgrades = [];
   for (const source of pool) {
     const {node} = source;
@@ -107,8 +114,20 @@ function upgradeTrainingSnapshot(save, analysis, skill) {
       const steps = upgradeShopChain(save, profile, node);
       if (steps?.length) {
         const grant = new Set(steps.map(step => step.node.id));
-        upgrades.push({node, steps, sources: [...active, ...pool.filter(row => grant.has(row.node.id))]});
+        upgrades.push({node, steps, equipped, purchases:grant, sources:[...active, ...pool.filter(row => grant.has(row.node.id))]});
       }
+      continue;
+    }
+    if (node.type === 'AstrologyNode' && !profile.nodes.has(node.id)) {
+      const parent = astrologyNodeParent(node);
+      if (!parent || !profile.eligible(parent, 'Astrology') || !profile.eligible(node, 'Astrology')) continue;
+      const progress = save.astrology.get(parent.id);
+      const minor = progress?.minor.length ?? 0, major = progress?.major.length ?? 0;
+      const {MinorNodeUnlockKnowledge, MinorNodesPerMajorNode} = parent.data;
+      const canClaim = node.data.NodeType === 'Minor'
+        ? progress?.knowledge >= MinorNodeUnlockKnowledge?.[minor]
+        : MinorNodesPerMajorNode > 0 && Math.floor(minor / MinorNodesPerMajorNode) > major;
+      if (canClaim) upgrades.push({node, steps:[{node,seconds:1}], equipped, purchases:new Set(), sources:[...active,source]});
       continue;
     }
     const tool = node.type === 'Item' && permanentItem(node);
@@ -119,18 +138,50 @@ function upgradeTrainingSnapshot(save, analysis, skill) {
       const old = equipped.get(slot.id)?.id;
       // Replacing a finite-charge supply changes the baseline assumptions.
       if (old && !permanentItem(publicNode('Item', old) || {data:{}})) continue;
-      upgrades.push({node, replaces:old && publicNode('Item', old), steps:[{item:node, seconds:1}],
-        sources:[...active.filter(row => row.node.id !== old), source]});
+      const updated = new Map(equipped);
+      updated.set(slot.id, {id:node.id, quantity:1});
+      const replaces = old && publicNode('Item', old);
+      const stillEquipped = [...updated.values()].some(item => item.id === old);
+      upgrades.push({node, replaces, steps:[{item:node, seconds:1}], equipped:updated, purchases:new Set(),
+        sources:[...active.filter(row => row.node.id !== old || stillEquipped), source]});
     }
   }
   const gpRate = analysis.gold[0]?.rate || model.gpPerSecond * 3600;
   const acquire = upgradeResources(save, profile, model, gpRate);
   const miningSources = skill === 'Mining' ? new Map(miningBoosterSources().pool.map(row => [row.node.id,row])) : null;
-  function strongest(sources) {
-    const modifiers = sources.flatMap(row => row.mods);
+  function eligible(node, actionLevel, setup, atLevel) {
+    if (actionLevel > atLevel) return false;
+    const area = [
+      ['FishingLocation',node.data.Location], ['HuntingLocation',node.data.Location],
+      ['AgilityLocation',node.data.Location], ['ThievingLocation',node.data.Category],
+    ].map(([type,id]) => publicNode(type,id)).find(Boolean);
+    return [node, area].filter(Boolean).every(record => [
+      guideV2ReqList(record), record.data.SecondaryRequirements || [], record.data.DisplayRequirements || [],
+    ].every(gates => {
+      const groups = [];
+      for (const gate of gates) {
+        const d = gate.Data || {}, type = bare(gate.Type);
+        let passes;
+        if (type === 'Level' && bare(d.Component?.Entity) === skill) passes = atLevel >= d.Level;
+        else if (type === 'ShopPurchase' && (d.Amount ?? 1) === 1 && setup.purchases.has(d.ShopPurchase)) passes = true;
+        else if (type === 'ToolbeltItemEquipped' && bare(d.Component?.Entity || skill) === skill) {
+          passes = [...setup.equipped.values()].some(item => item.id === d.Item && Math.max(1,item.quantity) >= (d.Quantity ?? 1));
+        } else passes = profile.test(gate, {...record,skill});
+        if (d.IsOr && groups.length) groups[groups.length-1] ||= passes;
+        else groups.push(passes);
+      }
+      return groups.every(Boolean);
+    }));
+  }
+  const cycles = new Map();
+  function strongest(setup, atLevel) {
+    if (!cycles.has(setup)) cycles.set(setup, new Map());
+    const cached = cycles.get(setup);
+    if (cached.has(atLevel)) return cached.get(atLevel);
+    const modifiers = setup.sources.flatMap(row => row.mods);
     let best = null;
-    for (const action of actions) {
-      const node = guideV2Node(action);
+    for (const {action,node} of actions) {
+      if (!eligible(node, action.level, setup, atLevel)) continue;
       const input = moneyRecurringInputs(node);
       const cash = node.data.Ingredients?.Currencies || [];
       if (!input || cash.some(cost => bare(cost.Currency) !== 'GoldPieces')) continue;
@@ -139,21 +190,23 @@ function upgradeTrainingSnapshot(save, analysis, skill) {
       let activeSeconds, cycleXp, thieving = null;
       if (miningSources) {
         const values = {};
-        for (const {node:boost} of sources) for (const {mod,key} of miningSources.get(boost.id)?.mods || []) {
+        for (const {node:boost} of setup.sources) for (const {mod,key} of miningSources.get(boost.id)?.mods || []) {
           const ctx = mod.LocalContext || {};
-          if (mod.Scaling || ['Recipe','Category','Subcategory'].some(field => ctx[field] &&
+          const levelScale = bare(mod.Scaling?.Type) === 'Level' ? bare(mod.Scaling.Data?.Experience?.Entity) : '';
+          if (mod.Scaling && !levelScale || ['Recipe','Category','Subcategory'].some(field => ctx[field] &&
               ctx[field] !== (field === 'Recipe' ? node.id : node.data[field]))) continue;
-          values[key] = (values[key] || 0) + mod.Value;
+          const multiplier = levelScale === skill ? atLevel : levelScale ? profile.levelFor(levelScale) : 1;
+          values[key] = (values[key] || 0) + mod.Value * multiplier;
         }
         const cycle = miningCycle(node, values);
         activeSeconds = cycle?.active;
         cycleXp = cycle?.xp;
       } else {
-        const cycle = readerBoostedRate(action, level, skill, modifiers, true);
+        const cycle = readerBoostedRate(action, atLevel, skill, modifiers, true);
         activeSeconds = cycle?.seconds;
         cycleXp = cycle?.xp;
         if (skill === 'Thieving' && cycle) thieving = thievingFood(node,
-          thievingTiming(node, level, cycle.values), cycle.values, () => model);
+          thievingTiming(node, atLevel, cycle.values), cycle.values, () => model);
       }
       if (!(activeSeconds > 0) || !(cycleXp > 0) || (skill === 'Thieving' && !thieving)) continue;
       paths.push(...(thieving?.inputs || []));
@@ -163,16 +216,48 @@ function upgradeTrainingSnapshot(save, analysis, skill) {
       const rate = 3600 * cycleXp / (activeSeconds + prep);
       if (!best || rate > best.rate) best = {node, rate, activeSeconds, prep};
     }
+    cached.set(atLevel, best);
     return best;
   }
-  const baseline = strongest(active);
+  const baseline = strongest(baselineSetup, level);
   if (!baseline) return null;
-  const alternatives = upgrades.flatMap(upgrade => {
-    const after = strongest(upgrade.sources);
-    if (!after || after.rate <= baseline.rate * 1.000001) return [];
-    return [{...upgrade, after, acquisition:acquire(upgrade.steps)}];
-  });
-  return {baseline, alternatives, level, xp:save.skills.get(skill)};
+  const acquisition = new Map(upgrades.map(setup => [setup,acquire(setup.steps)]));
+  const xp = save.skills.get(skill);
+  function compare(goal) {
+    const intervals = [];
+    for (let at = level; at < goal; at++) {
+      const current = strongest(baselineSetup, at);
+      if (!current) return null;
+      const needed = trainingXP(at+1) - Math.max(xp,trainingXP(at));
+      intervals.push({at, needed, current, time:needed*3600/current.rate});
+    }
+    const without = intervals.reduce((total,interval) => total + interval.time,0);
+    const alternatives = [];
+    for (const setup of upgrades) {
+      const cost = acquisition.get(setup);
+      let elapsed = 0, training = 0, breakEven = null, started;
+      let valid = true;
+      for (const interval of intervals) {
+        const row = strongest(setup, interval.at);
+        if (!row) { valid = false; break; }
+        started ||= row;
+        const time = interval.needed*3600/row.rate;
+        const remaining = cost ? cost.seconds + training - elapsed : Infinity;
+        const gain = interval.time - time;
+        if (breakEven === null && gain > 0 && remaining >= 0 && gain >= remaining) {
+          breakEven = elapsed + interval.time * remaining / gain;
+        }
+        elapsed += interval.time;
+        training += time;
+      }
+      if (!valid || !started || training >= without) continue;
+      const withUpgrade = cost ? training + cost.seconds : null;
+      alternatives.push({...setup, after:started, acquisition:cost,
+        roi:cost ? {without, withUpgrade, saved:without-withUpgrade, breakEven} : null});
+    }
+    return {without, alternatives};
+  }
+  return {baseline, compare, level, xp};
 }
 
 function upgradeRateCell(rate) {
@@ -180,7 +265,7 @@ function upgradeRateCell(rate) {
 }
 
 function upgradeDurationCell(seconds) {
-  return Number.isFinite(seconds) ? sortValue(wikiSaveDuration(seconds), seconds, true) : '—';
+  return typeof seconds === 'number' && Number.isFinite(seconds) ? sortValue(wikiSaveDuration(seconds), seconds, true) : '—';
 }
 
 function upgradeAcquisitionDetails(acquisition, linkFor) {
@@ -192,16 +277,16 @@ function upgradeAcquisitionDetails(acquisition, linkFor) {
   return '<details><summary>Acquisition steps</summary>' + tasks + cost + '</details>';
 }
 
-function upgradeTable(baseline, candidates, xp, linkFor) {
+function upgradeTable(baseline, candidates, xp, linkFor, baselineTime = xp * 3600 / baseline) {
   const measured = candidates.filter(row => row.acquisition).map(row => ({
-    ...row, roi: upgradePayback(xp, baseline, row.after.rate, row.acquisition.seconds),
+    ...row, roi: row.roi || upgradePayback(xp, baseline, row.after.rate, row.acquisition.seconds),
   })).filter(row => row.roi).sort((a,b) => b.roi.saved - a.roi.saved);
   const unknown = candidates.filter(row => !row.acquisition).sort((a,b) => b.after.rate - a.after.rate);
   const winner = measured.find(row => row.roi.saved > 0);
-  const summary = '<p><strong>Keep current setup:</strong> ' + wikiSaveDuration(xp * 3600 / baseline) +
+  const summary = '<p><strong>Keep current setup:</strong> ' + wikiSaveDuration(baselineTime) +
     (winner ? ' · <strong>Best measured upgrade:</strong> ' + linkFor(winner.node) + ' saves ' + wikiSaveDuration(winner.roi.saved) :
       ' · No priced upgrade in this comparison saves time before the goal.') + '</p>';
-  const ranked = measured.length ? table(['Upgrade','Training action','XP/h','Setup time','Break-even','Time to goal','Time saved'], measured.map(row => [
+  const ranked = measured.length ? table(['Upgrade','Starting action','Starting XP/h','Setup time','Break-even','Time to goal','Time saved'], measured.map(row => [
     linkFor(row.node) + (row.replaces ? '<br><small>Replaces ' + linkFor(row.replaces) + '</small>' : '') +
       upgradeAcquisitionDetails(row.acquisition, linkFor),
     row.after.node ? linkFor(row.after.node) : 'Selected fight',
@@ -221,16 +306,19 @@ function upgradeSaveAdvisor(save, analysis, container) {
     container.textContent = 'No unfinished skill has a training rate this calculator can compare.';
     return;
   }
-  container.innerHTML = '<p>Compare permanent shop boosts and toolbelt changes against training now. The goal uses your exact saved XP.</p>' +
+  container.innerHTML = '<p>Compare permanent shop boosts, toolbelt changes and Astrology choices you can claim. The goal uses your exact saved XP.</p>' +
     '<form class="combat-reference-controls"><label>Skill <select name="skill">' +
     skills.map(id => '<option value="' + escape(id) + '"' + (id === active ? ' selected' : '') + '>' + escape(id) + '</option>').join('') +
-    '</select></label><label>Goal level <input type="number" name="level" min="2" max="99" value="99" required></label>' +
+    '</select></label><label>Goal level <input type="number" name="level" min="2" max="99" required></label>' +
     '<button type="submit">Compare upgrades</button></form><div aria-live="polite"></div>' +
-    '<p>Rates use currently available actions and modeled supply replacement. The comparison holds levels fixed, excludes XP gained during setup and ranks each upgrade separately. Banked materials and gold reduce setup time.</p>' +
+    '<p>Compares actions again at each level as you train. Other skill levels and quest progress stay as in your save. Rate estimates include modeled supply replacement. Setup time uses banked materials and gold before gathering more, and excludes XP earned while preparing.</p>' +
     '<p>For combat gear, open <a href="#/save?view=combat">Combat Planner</a>, simulate a target and choose <strong>Compare upgrade payback</strong>.</p>';
   const form = container.querySelector('form'), output = form.nextElementSibling;
   const cache = new Map();
-  const linkFor = node => link(node, false);
+  const linkFor = node => {
+    const constellation = node.type === 'AstrologyNode' && astrologyNodeParent(node);
+    return (constellation ? link(constellation, false) + ' · ' : '') + link(node, false);
+  };
   const render = () => {
     const id = form.elements.skill.value;
     if (!cache.has(id)) cache.set(id, upgradeTrainingSnapshot(save, analysis, id));
@@ -245,11 +333,32 @@ function upgradeSaveAdvisor(save, analysis, container) {
       output.textContent = 'You have already reached this level. Choose a higher goal.';
       return;
     }
+    const plan = snapshot.compare(goal);
+    if (!plan) {
+      output.textContent = 'The modeled route does not reach the selected goal. Try a lower level.';
+      return;
+    }
     output.innerHTML = '<p><strong>' + number(xp) + ' XP left</strong> · Current action: ' + linkFor(snapshot.baseline.node) +
-      ' · ' + number(snapshot.baseline.rate) + ' XP/h</p>' + upgradeTable(snapshot.baseline.rate, snapshot.alternatives, xp, linkFor);
+      ' · ' + number(snapshot.baseline.rate) + ' XP/h</p>' +
+      upgradeTable(snapshot.baseline.rate, plan.alternatives, xp, linkFor, plan.without);
   };
-  form.addEventListener('submit', event => {event.preventDefault(); render();});
-  render();
+  const setGoal = () => {
+    const level = analysis.profile.levelFor(form.elements.skill.value);
+    form.elements.level.min = level+1;
+    form.elements.level.value = Math.min(level+5,99);
+  };
+  let revision = 0;
+  const schedule = () => {
+    const request = ++revision;
+    output.textContent = 'Comparing training routes…';
+    requestAnimationFrame(() => {
+      if (output.isConnected && request === revision) render();
+    });
+  };
+  form.elements.skill.addEventListener('change', () => {setGoal(); schedule();});
+  form.addEventListener('submit', event => {event.preventDefault(); schedule();});
+  setGoal();
+  schedule();
 }
 
 function combatUpgradeSustainedRate(result, build, skill, model) {
@@ -275,6 +384,7 @@ function combatUpgradeComparison(target, current, skill, context) {
   const profile = context.profile;
   const save = context.save;
   if (Object.entries(current.input.levels).some(([id, value]) => value !== context.levels[id])) return null;
+  if (current.input.equipment.some(item => !context.stock.has(item.id))) return null;
   profile.mining ||= wikiSaveMining(save, profile);
   context.upgradeModel ||= moneySourceModel(null, null, null, false, profile);
   const model = context.upgradeModel;
@@ -282,6 +392,7 @@ function combatUpgradeComparison(target, current, skill, context) {
   const baselineResult = combatPlannerFight(target.node, target.area, current, 192, 26886380);
   const baseline = combatUpgradeSustainedRate(baselineResult, current, skill, model);
   if (!baseline) return null;
+  const farmScale = combatPlannerRate(baselineResult, current, skill).xp / baseline;
   const input = current.input, candidates = [];
   const equipGates = (node, slots) => profile.eligible(node, null, {slots, stock:context.stock, style:current.style});
   if (!equipGates(target.node, input.slots) || target.area && !equipGates(target.area, input.slots)) return null;
@@ -313,7 +424,7 @@ function combatUpgradeComparison(target, current, skill, context) {
       const path = acquire([{item, seconds:1}]);
       const p = 1 - (baselineResult.reward.drops.get(item.id)?.miss ?? 1);
       // A direct drop is estimated by rolls to the first copy, not by average stack size.
-      const lootTime = p > 0 ? 1 + baselineResult.time / (baselineResult.kills * p) : Infinity;
+      const lootTime = p > 0 ? 1 + farmScale * baselineResult.time / (baselineResult.kills * p) : Infinity;
       const loot = lootTime < (path?.seconds ?? Infinity)
         ? {seconds:lootTime, gold:0, work:new Map([[target.node,1/p]])} : null;
       candidates.push({node:item, replaces, after:{rate:improved}, acquisition:loot || path});
@@ -359,7 +470,7 @@ function combatUpgradePanel(container, target, initial, comparison, A, B, skill,
         result.push('<h3>Single-slot upgrades from your save</h3>' + (evaluated
           ? '<p>Uses your bank, currently eligible equipment and recipes, or drops from this fight. XP/h includes modeled food, ammo and runes. Consumable preservation is excluded. Results use 192 trials per setup.</p>' +
             upgradeTable(evaluated.baseline, evaluated.candidates, xp, linkFor)
-          : '<p>There is no supported, repeatable baseline for this target and setup. Check the combat model, your supplies or active prayers.</p>'));
+          : '<p>There is no supported, repeatable baseline for this target and setup. Use the saved levels and owned equipment in Setup A, and check your supplies or active prayers.</p>'));
       }
       output.innerHTML = result.join('') || (base
         ? '<p>Import a save to rank gear by acquisition time, or enable a valid Setup B to enter preparation time yourself.</p>'

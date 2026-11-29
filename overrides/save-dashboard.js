@@ -268,12 +268,12 @@ function wikiSaveStats(save) {
   return values?wikiSaveSection('save-stats','Recorded statistics','<p>Lifetime counters read from the save. Units follow the game counter.</p>'+values):'';
 }
 
-function wikiSaveReport(save) {
-  const analysis=wikiSaveAdvice(save);
+function wikiSaveReport(save, analysis=wikiSaveAdvice(save)) {
   const activeSkill=publicNode('Skill',save.activeSkill);
   const active = [activeSkill?link(activeSkill,true):'',save.activeAction?escape(human(saveShort(save.activeAction))):''].filter(Boolean).join(' · ');
   const balances=[...save.wallet].filter(([id,qty])=>qty!==0n&&id!=='GoldPieces'&&id!=='SlayerCoins');
   const sections=[
+    wikiSaveSection('save-next-upgrade','What’s My Next Best Upgrade?','<div data-save-upgrade-advisor></div>'),
     wikiSaveTraining(save,analysis),wikiSaveMoney(analysis),wikiSaveCombatHistory(save),wikiSaveThievingHistory(save),wikiSaveLuck(save,analysis),
     wikiSaveTimeHistory(save),wikiSaveInventory(save,analysis.profile),wikiSaveProgress(save,analysis.profile),wikiSaveStats(save)
   ].filter(Boolean);
@@ -412,12 +412,22 @@ function wikiSavePage(params,legacyCombat=false) {
       const bytes=await wikiSaveInflate(file);
       if(current!==attempt||!report.isConnected) return;
       const save=wikiSaveParse(bytes);
+      const analysis=wikiSaveAdvice(save);
       const template = document.createElement('template');
-      template.innerHTML=wikiSaveReport(save);
+      template.innerHTML=wikiSaveReport(save,analysis);
       // Even a request for item art would reveal which records the save contains.
       for (const image of template.content.querySelectorAll('img')) image.remove();
       report.replaceChildren(template.content);
       activeSave=save;
+      const upgrade=report.querySelector('[data-save-upgrade-advisor]');
+      requestAnimationFrame(() => {
+        if (!upgrade?.isConnected || current!==attempt) return;
+        try { upgradeSaveAdvisor(save,analysis,upgrade); }
+        catch (error) {
+          upgrade.textContent='Could not compare upgrade payback for this save.';
+          console.error('Upgrade comparison failed',error);
+        }
+      });
       combat?.loadSave(save);
       const date=new Date(Number((save.ticks-621355968000000000n)/10000n));
       savedAt.replaceChildren('In-game save date ');

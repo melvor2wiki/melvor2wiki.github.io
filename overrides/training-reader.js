@@ -126,15 +126,15 @@ function readerBoosterRequirements(n) {
   }
   return req;
 }
-function readerBoostedRate(r,level,id,modifiers) {
+function readerBoostedRate(r,level,id,modifiers,details=false) {
   const n=guideV2Node(r),d=n.data,values={};
   const relevant=/XP|Interval|MaxHealth|DoubleDamage|InstantCut|WeakSpot|SkipStep|Break|Shatter|Stealth|Perception|Stage|StunAvoidance|Proficiency|Success/i;
   for(const m of modifiers){
     let name=m.Stat?.Name||m.StatGroup;
-    if(!relevant.test(name))continue;
+    if(!relevant.test(name)&&!(details&&id==='Thieving'&&/^(?:DamageAvoidanceChance|PercentCommonLootChance|PercentRareLootChance)$/.test(name)))continue;
     if(m.Condition||m.Scaling||m.FromContext)return null;
     const context=m.LocalContext||{};
-    let match=true;for(const [k,v]of Object.entries(context))if(k!=='Component'&&v){if(k==='Recipe'||k==='Constellation')match&&=v===r.id;else if(k==='Category'||k==='RecipeType')match&&=v===d[k];else return null;}
+    let match=true;for(const [k,v]of Object.entries(context))if(k!=='Component'&&v){if(k==='Recipe'||k==='Constellation')match&&=v===r.id;else if(k==='Category'||k==='RecipeType'||(details&&(k==='Subcategory'||k==='Location')))match&&=v===d[k];else return null;}
     if(!match)continue;
     name=({GlobalPercentXpGained:'PercentXPGained',GlobalPercentActionInterval:'PercentInterval',GlobalFlatActionInterval:'FlatInterval'})[name]||name;
     values[name]=(values[name]||0)+m.Value;
@@ -149,7 +149,18 @@ function readerBoostedRate(r,level,id,modifiers) {
     seconds=e[hp]*(d.BaseInterval*(1+v('PercentInterval'))+v('FlatInterval'))/1000;
   }else if(id==='Thieving'){
     ['FlatStealth','PercentStealth','FlatPerception','PercentPerception','FlatStages','SkipStageChance','StunAvoidanceChance','FlatStunInterval','PercentStunInterval'].forEach(x=>known.add(x));
+    if(details) ['DamageAvoidanceChance','PercentCommonLootChance','PercentRareLootChance'].forEach(x=>known.add(x));
     seconds=thievingTiming(n,level,values).seconds;success=1;
+  }else if(details&&id==='Fishing'){
+    const interval = key => {
+      known.add('Flat'+key+'Interval');
+      known.add('Percent'+key+'Interval');
+      return Math.max(250,Math.floor((d['Base'+key+'Interval']+v('Flat'+key+'Interval')+v('FlatInterval')) *
+        (1+v('Percent'+key+'Interval')+v('PercentInterval'))));
+    };
+    const min=interval('Min'), max=interval('Max');
+    seconds=(min+Math.max(min,max))/2000;
+    success=1;
   }else if(id==='Herblore'){
     seconds=0;for(const phase of ['Preparing','Heating','Stirring','Bottling']){known.add('Flat'+phase+'Interval');known.add('Percent'+phase+'Interval');seconds+=(phase==='Bottling'?10:1)*(d['Base'+phase+'Interval']*(1+v('Percent'+phase+'Interval'))+v('Flat'+phase+'Interval'))/1000;}
     if(v('PercentInterval')||v('FlatInterval'))return null;
@@ -161,7 +172,7 @@ function readerBoostedRate(r,level,id,modifiers) {
     if(id==='Cooking')success=Math.min(1,(69+level)/(69+d.Difficulty));
   }
   if(Object.keys(values).some(k=>!known.has(k)))return null;
-  return seconds>0?xp*success/seconds:null;
+  return seconds>0?(details?{seconds,xp:xp*success,values}:xp*success/seconds):null;
 }
 function publicGuides(id) {
   if(!id){main.innerHTML='<h1>Skill Training Guides</h1>'+table(['Skill','Training guide'],(byType.get('Skill')||[]).map(s=>[link(s,true),'<a href="'+route('guide',{id:bare(s.id)})+'">'+escape(s.name)+'/Training</a>']),true);return;}
