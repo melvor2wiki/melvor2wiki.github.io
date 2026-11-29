@@ -255,6 +255,26 @@ function combatStatsTriggerLabel(trigger) {
   })[trigger?.Data?.Type] || entityV2Trigger(trigger);
 }
 
+function combatStatsEntityInteractions(node) {
+  const d = node.data;
+  if (node.type === 'Attack') {
+    const rows = [...(d.PreHitEffects || []).map(row => entityV2AppliedEffect(row, 'Before hit')),
+      ...(d.OnHitEffects || []).map(row => entityV2AppliedEffect(row, 'On hit'))];
+    return rows.length ? wikiSection('attack-effects', 'Effects', '<ul>' + rows.join('') + '</ul>') : '';
+  }
+  if (!['CombatArea', 'Dungeon'].includes(node.type)) return '';
+  const darkness = d.Darkness > 0 ? '<p>' + combatStatsTopicLink('Darkness') + ' ' + number(d.Darkness) +
+    ' · ' + combatStatsTopicLink('Light') + '</p>' : '';
+  const modifiers = d.Effect?.Modifiers;
+  const bonuses = modifiers ? wikiAllBonusText(modifiers, node) : '—';
+  const effects = (modifiers?.CombatEffect || []).map(({Modifier:m, Chance, Character}) =>
+    entityV2AppliedEffect({...m, Chance}, [human(Character?.Component), combatStatsTriggerLabel(m.Trigger)].filter(Boolean).join(' · ')));
+  const passives = (d.Passives || []).map(id => publicNode('CombatPassive', id)).filter(Boolean).map(entityV2Passive).join('');
+  const description = darkness + (bonuses !== '—' ? '<p>' + bonuses + '</p>' : '') +
+    (effects.length ? '<ul>' + effects.join('') + '</ul>' : '') + passives;
+  return description ? wikiSection('area-effects', 'Area Effects', description) : '';
+}
+
 function combatStatsSourceKind(node) {
   if (node.type === 'Item') {
     const cap = node.data.Capabilities;

@@ -217,6 +217,8 @@ app+='\n'+(root/'overrides/combat-stats-effects.js').read_text(encoding='utf-8')
 effect_label = "(e?' · '+escape(e.name):'')"
 assert app.count(effect_label) == 1, 'Unexpected standalone combat effect markup'
 app = app.replace(effect_label, "(e?' · '+combatStatsTopicLink(e.id,e.name):'')")
+assert app.count('  if(d.Enemies?.length)out+=') == 1, 'Unexpected combat area detail markup'
+app = app.replace('  if(d.Enemies?.length)out+=', '  out+=combatStatsEntityInteractions(n);\n  if(d.Enemies?.length)out+=')
 # Serve the reproducible fresh-character route only to readers who open the walkthrough.
 with zipfile.ZipFile(root / 'release/completion-default.zip') as compiled:
     prepared_raw=compiled.read('completion-default.json')
