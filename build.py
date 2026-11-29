@@ -270,6 +270,7 @@ markup = markup.replace(placeholder,
     '  <link rel="apple-touch-icon" href="favicon.png">')
 markup = markup.replace('<title>Melvor 2 Wiki</title>',
     '<title>Melvor 2 Wiki</title>\n'
+    '  <meta name="google-adsense-account" content="ca-pub-9764347514663410">\n'
     '  <link rel="canonical" href="https://melvor2wiki.github.io/">\n'
     '  <meta property="og:site_name" content="Melvor 2 Wiki">')
 markup = markup.replace("script-src 'self';", "script-src 'self' 'wasm-unsafe-eval';")
