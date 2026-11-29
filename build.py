@@ -109,6 +109,21 @@ app=app.replace('const results = catalogUnique(matches, screen === "cerca" && !t
     'const results = screen === "famiglia" ? matches : catalogUnique(matches, screen === "cerca" && !type);')
 app=app.replace('dataRows(results.slice((page - 1) * pageSize, page * pageSize))',
     'dataRows(results.slice((page - 1) * pageSize, page * pageSize), screen === "famiglia")')
+app=app.replace('escape(typeName(node.type)), [...(owners.get(node.key) || [])].map(owner => link(owner)).join(" · ") || "—",',
+    'escape(typeName(node.type)), catalogSystems(node).map(owner => link(owner)).join(" · ") || "—",')
+app=app.replace('  const ordering = params.get("ordine") || "nome";',
+    '  const itemIndex = screen === "categoria" && params.get("id") === "items";\n'
+    '  const requestedOrder = params.get("ordine");\n'
+    '  const ordering = itemIndex && ["tipo", "tempo", "xp"].includes(requestedOrder) ? "nome" : requestedOrder || "nome";')
+app=app.replace('sistema: n => [...(owners.get(n.key) || [])].map(owner => owner.name).join(" · "),',
+    'sistema: n => catalogSystems(n).map(owner => owner.name).join(" · "),')
+app=app.replace('[["nome", "Name"], ["tipo", "Type"], ["sistema", "Skill / System"],\n'
+    '      ["prezzo", "Sell Price"], ["tempo", "Time"], ["xp", "XP"]], ordering)',
+    '[["nome", "Name"], ...(types.length > 1 ? [["tipo", "Type"]] : []), ["sistema", "Skill / System"],\n'
+    '      ["prezzo", "Sell Price"], ...(itemIndex ? [] : [["tempo", "Time"], ["xp", "XP"]])], ordering)')
+app=app.replace('table(listHeaders, dataRows(results.slice((page - 1) * pageSize, page * pageSize), screen === "famiglia"), true)',
+    'table(itemIndex ? listHeaders.slice(0, 4) : listHeaders, dataRows(results.slice((page - 1) * pageSize, page * pageSize), screen === "famiglia")'
+    '.map(row => itemIndex ? row.slice(0, 4) : row), true)')
 app=app.replace("n.type === 'Enemy' || actionTypes.has(n.type) ||", "n.type === 'Enemy' || actionTypes.has(n.type) || catalogFeatured(n.type) ||",1)
 app=app.replace('if (name === "Magic") sections.push(...wikiSpellSections());',
     'if (name === "Magic") sections.push(...wikiSpellSections(), ["imbuements", "Magic Imbuements", catalogImbuements(false)]);')
@@ -159,6 +174,15 @@ app = app.replace('numericCell(p.Quantity), numericCell(p.Chance * 100, "%")',
     'numericCell(p.Quantity), lootChanceCell(p.Chance)')
 app = app.replace('numericCell(d.BaseCurrencyLootChance * 100, "%")', 'lootChanceCell(d.BaseCurrencyLootChance)')
 app = app.replace('numericCell(n.data.BaseProductChance * 100, "%")', 'lootChanceCell(n.data.BaseProductChance)')
+app = app.replace('function time(node) {\n  const data = node.data;',
+    'function time(node) {\n  const data = node.data;\n'
+    '  if (node.type === "FarmingRecipe" && Number.isFinite(data.BaseInterval)) return farmingDuration(data.BaseInterval / 1000);')
+app = app.replace('const label = node.type === "ArtisanRecipe" && node.data.Steps > 1',
+    'const label = node.type === "FarmingRecipe" ? "Growth time" :\n      node.type === "ArtisanRecipe" && node.data.Steps > 1')
+app = app.replace('numericCell(n.data.BaseInterval / 1000, " s"), numericCell(n.data.BaseExperience),\n      wikiCountedItems',
+    'sortValue(farmingDuration(n.data.BaseInterval / 1000), n.data.BaseInterval, true), numericCell(n.data.BaseExperience),\n      wikiCountedItems')
+app = app.replace('numericCell(n.data.Regrows),',
+    'n.data.Regrows > 0 ? sortValue(number(n.data.Regrows) + " × " + farmingDuration(n.data.RegrowInterval / 1000), n.data.Regrows, true) : numericCell(n.data.Regrows),')
 app = app.replace('"Base Product Chance"', '"Early Break Chance"')
 app = app.replace('numericCell(n.data.FishChance * 100, "%")', 'lootChanceCell(n.data.FishChance)')
 app = app.replace('link(n) + " · " + number(n.data.FishChance * 100) + "%"',
@@ -177,6 +201,8 @@ detail = detail.replace('let out=publicHead(n);', 'let out="";')
 detail = re.sub(r"  const req=requirements\(n\);[^\n]*\n\s*if\(d\.BaseExperience[^\n]*\n", '', detail, count=1)
 detail = detail.replace("if(properties.length && n.type!=='MasteryGuildRank')",
     "if(properties.length && !['MasteryGuildRank','ThievingRecipe'].includes(n.type))")
+detail = detail.replace("/Interval/.test(k)?number(v/1000)+' s':number(v)",
+    "/Interval/.test(k)?(n.type==='FarmingRecipe'?farmingDuration(v/1000):number(v/1000)+' s'):number(v)")
 detail = detail.replace('main.innerHTML=out;return true;', '''const facts = entityV2RecordFacts(n);
   if (facts.length) {
     const description = d.Description ? '<p>' + escape(clean(displayText(d.Description))) + '</p>' : '';
@@ -207,6 +233,7 @@ app+='\n'+(root/'overrides/idle-calculator.js').read_text(encoding='utf-8')
 app+='\n'+(root/'overrides/drop-odds.js').read_text(encoding='utf-8')
 app+='\n'+(root/'overrides/drop-calculator.js').read_text(encoding='utf-8')
 app+='\n'+(root/'overrides/training-route.js').read_text(encoding='utf-8')
+app+='\n'+(root/'overrides/farming-training.js').read_text(encoding='utf-8')
 app+='\n'+(root/'overrides/mining-training.js').read_text(encoding='utf-8')
 for module in ['save-reader','save-analysis','save-dashboard','combat-model','combat-optimizer','combat-planner','upgrade-advisor','completion-route','completion-guide','patch-current']:
     app+='\n'+(root/'overrides'/f'{module}.js').read_text(encoding='utf-8')

@@ -106,7 +106,7 @@ function dropEstimateMethod(ref) {
   }
   const timed = root === 'TimedCompletionRewards' ? d[root][path[1]].TimeInMS : null;
   return {node,p,min:Number.isFinite(min) && min>0 ? min : null,max:Number.isFinite(max) && max>0 ? max : null,timed,
-    success,stages,name,roll,trigger,low,high,rate,
+    success,stages,name,roll,trigger,low,high,rate,property:root,itemId:path.reduce((value,key)=>value?.[key],d),
     specialId:node.type === 'FishingRecipe' && root === 'SpecialProducts' ? parent?.Item : null,
     limit:node.type === 'ShopPurchase' ? d.DefaultBuyLimit : null};
 }
@@ -157,19 +157,24 @@ function dropRollChance(rolls) {
     probabilities.reduce((sum,p) => sum + Math.log1p(-p),0));
 }
 
-function dropAdjustedRolls(method, rates) {
+function dropAdjustedRolls(method, rates, modifierFor) {
   return method.rolls.map(entries => {
     const specialId = entries[0]?.specialId;
     if (specialId) {
-      const products = (method.node.data.SpecialProducts || []).map(row=>({
-        ...row, chance:Math.min(1,Math.max(0,row.Chance*(1+rates.specialRelative)+rates.specialFlat))
-      })).sort((a,b)=>a.chance-b.chance);
-      let remaining = 1, picked = 0;
+      const products = (method.node.data.SpecialProducts || []).map(row=>{
+        const {flat,relative,quantity}=modifierFor?.(row.Item)||
+          {flat:rates.specialFlat,relative:rates.specialRelative,quantity:0};
+        return {...row,chance:Math.min(1,Math.max(0,row.Chance*(1+relative)+flat)),
+          quantity:Math.max(0,(row.Quantity??1)+Math.trunc(quantity))};
+      }).sort((a,b)=>a.chance-b.chance);
+      let remaining = 1, picked = 0, quantity = entries[0].low;
       for (const row of products) {
-        if (row.Item === specialId) picked += remaining*row.chance;
+        if (row.Item === specialId) {
+          if (row.quantity>0) picked += remaining*row.chance;
+          quantity=row.quantity;
+        }
         remaining *= 1-row.chance;
       }
-      const quantity = entries[0].low;
       const secondTarget = rates.secondSpecial*picked;
       return [
         {p:picked*(1-secondTarget)+Math.max(0,1-remaining-picked)*secondTarget,low:quantity,high:quantity},
@@ -266,142 +271,628 @@ function dropQuantityStats(rolls, target, success, probability, confidences) {
   return {mean:mean[target],counts};
 }
 
-function dropEstimateMarkup(sources, xpFactor = 0) {
-  const field = (name,label,min,max,step='any') => '<label>' + label + ' <input type="number" inputmode="' +
-    (step === 1 ? 'numeric' : 'decimal') + '" name="' + name + '" min="' + min + '" max="' + max + '" step="' + step + '"></label>';
-  const source = xpFactor ? '' : '<label>Source <select name="source">' +
-    sources.map(({node,name},i) => moneyOption(i,node.name+' · '+name,0)).join('') +
-    moneyOption('custom','Custom rates',sources.length ? 0 : 'custom') + '</select></label>';
-  const inputs = xpFactor ? '' : Object.entries(dropRateLabels()).map(([name,label]) =>
-    field(name,label,name==='specialFlat'||name==='specialRelative' ? -100 : 0,name==='specialRelative' ? 100000 : 100)).join('');
-  return '<form class="drop-estimate-form">' + source + '<div class="drop-estimate-fields">' +
-    field('min','Action time (s)',0,1000000000) +
-    field('max','Maximum time (s)',0,1000000000) +
-    field('success','Action success (%)',0,100) +
-    (xpFactor ? field('xp','XP per gain',0,1000000000) : field('chance','Drop chance (%)',0,100) +
-      field('perDrop','Items per drop',1,1000000,1) + field('quantity','Quantity wanted',1,250,1)) +
-    inputs + '</div></form><p class="drop-estimate-basis"></p><div class="drop-estimate-result" aria-live="polite"></div>';
+function dropClamp(value) {
+  return Math.max(0,Math.min(1,value));
 }
 
-function dropEstimateBind(sources, xpFactor = 0) {
-  const section = main.querySelector('#drop-calculator');
-  const form = section.querySelector('form'), result = section.querySelector('.drop-estimate-result');
-  const basis = section.querySelector('.drop-estimate-basis');
-  const source = form.elements.namedItem('source');
-  const names = ['min','max','success','chance','xp','perDrop','quantity',...Object.keys(dropRateLabels())];
-  const fields = Object.fromEntries(names.map(name=>[name,form.elements.namedItem(name)]));
-  const read = name => !fields[name] || fields[name].value === '' ? null : Number(fields[name].value);
-  const confidences = [.5,.9,.95,.99];
-  let method, hasRange, usesSuccess, maxFollowsMin;
-  let lastKey, lastStats;
+function dropSkillFor(node) {
+  const [skill] = publicOwner(node);
+  return bare(skill?.id || node.data.Requirements?.find(row=>bare(row.Type)==='Level')?.Data.Component?.Entity ||
+    ({ThievingRecipe:'Thieving',FishingRecipe:'Fishing',MiningRecipe:'Mining',CookingRecipe:'Cooking',
+      WoodcuttingRecipe:'Woodcutting',FiremakingRecipe:'Firemaking',FarmingRecipe:'Farming',
+      HuntingAnimal:'Hunting',RanchingAnimal:'Ranching'})[node.type] || '');
+}
+
+function dropSkillContext(save,profile,skill) {
+  const slots = new Map(save.toolbelts.get(skill) || []);
+  const capFor = (node,name) => node?.data.Capabilities?.[namespaced(name)];
+  const worn = [...save.equipment.slots.values()].map(row=>publicNode('Item',row.id)).filter(Boolean);
+  const passives = [...(byType.get('ShopPurchase')||[]),...(byType.get('MasteryGuildBonus')||[]),
+    ...[...profile.petIds].map(id=>publicNode('Pet',id)),...[...profile.nodes].map(id=>publicNode('AstrologyNode',id))]
+    .filter(node=>node&&(node.type!=='ShopPurchase'||save.shop.get(node.id)>0)&&
+      (node.type!=='MasteryGuildBonus'||profile.eligible(node,skill)))
+    .map(node=>({node,bonuses:node.data.Bonuses||node.data.Provides?.Bonuses||node.data.Rewards?.Bonuses}));
+  passives.push(...worn.filter(node=>!capFor(node,'Equipment')?.ConsumesOn?.length)
+    .map(node=>({node,bonuses:capFor(node,'Equipment')?.Bonuses})));
+  for (const set of combatEquipmentSets(worn)) {
+    const count = new Set(worn.filter(item=>set.data.Items.includes(item.id)).map(item=>item.id)).size;
+    for (const tier of set.data.Bonuses || []) if (tier.ItemCount <= count) passives.push({node:set,bonuses:tier.Modifiers});
+  }
+  const slotNodes = (game.EntityConfig[namespaced(skill)]?.ToolbeltSlots || [])
+    .map(row=>publicNode('ToolbeltSlot',row.Id)).filter(node=>node&&profile.eligible(node,skill));
+  const stock = new Map(profile.stock);
+  for (const entry of slots.values()) stock.set(entry.id,(stock.get(entry.id)||0)+Math.max(1,entry.quantity));
+  const choices = [];
+  for (const id of stock.keys()) {
+    const item = publicNode('Item',id), cap = capFor(item,'Toolbelt');
+    if (!cap || cap.ConsumesOn?.length || !profile.eligible(item,skill)) continue;
+    choices.push({item,cap});
+  }
+  return {slots,slotNodes,choices,stock,passives,capFor};
+}
+
+function dropSkillBonuses(node,skill,slots,context) {
+  const pos = {Recipe:node.id,Category:node.data.Category,Subcategory:node.data.Subcategory,Location:node.data.Location,
+    RecipeType:node.data.RecipeType,Constellation:node.id};
+  const aliases = {GlobalPercentXpGained:'PercentXPGained',GlobalFlatXpGained:'FlatXPGained',
+    GlobalPercentActionInterval:'PercentInterval',GlobalFlatActionInterval:'FlatInterval'};
+  const records = context.passives.concat([...slots.values()].flatMap(entry=>{
+    const item = publicNode('Item',entry.id), cap = context.capFor(item,'Toolbelt');
+    return cap && !cap.ConsumesOn?.length ? [{node:item,bonuses:cap.Bonuses}] : [];
+  }));
+  const mods = [];
+  for (const {bonuses} of records) {
+    const component=Array.isArray(bonuses?.Component)?bonuses.Component:[];
+    const global=Array.isArray(bonuses?.Global)?bonuses.Global:[];
+    for (const m of [...component,...global]) {
+      const scope=m.LocalContext||{};
+      const name=m.Stat?.Name||m.StatGroup;
+      if (!name||!Number.isFinite(m.Value)||m.Condition||m.Scaling||m.FromContext) continue;
+      if (scope.Component?.Entity && bare(scope.Component.Entity)!==skill) continue;
+      if (Object.entries(scope).some(([key,value])=>value&&key!=='Component'&&key!=='Item'&&value!==pos[key])) continue;
+      mods.push({name:aliases[name]||name,item:scope.Item,value:m.Value});
+    }
+  }
+  return (key,item) => mods.reduce((sum,m)=>sum+(m.name===key&&(!m.item||m.item===item)?m.value:0),0);
+}
+
+function dropSkillModel(method,recipe,skill,level,values,overrides,xpFactor=0) {
+  const node=method?.node||guideV2Node(recipe);
+  const d=node.data, v=values||(()=>0);
+  const timeMod=(ms,flat=v('FlatInterval'),percent=v('PercentInterval'))=>
+    Math.max(.25,Math.floor((ms+flat)*(1+percent))/1000);
+  const rates={...method?.rates};
+  const property=method?.property;
+  let seconds=method?.min&&!method.tiers ? (method.min+(method.max||method.min))/2 : recipe?.seconds;
+  let success=1, xp=recipe?.xp, mining, eligibleRoll=true;
+  if (skill==='Thieving') {
+    const mods=Object.fromEntries(['FlatStealth','PercentStealth','FlatPerception','PercentPerception','FlatInterval',
+      'PercentInterval','FlatStunInterval','PercentStunInterval','FlatStages','SkipStageChance','StunAvoidanceChance']
+      .map(key=>[key,v(key)]));
+    const model=thievingTiming(node,level,mods);
+    const thieving=method?.trigger==='stage';
+    const p=overrides.success == null ? model.chance : overrides.success;
+    const duration=timeMod(d.BaseInterval)+(1-p)*(1-dropClamp(v('StunAvoidanceChance')))*
+      Math.max(0,Math.floor((2000+v('FlatStunInterval'))*(1+v('PercentStunInterval'))))/1000;
+    seconds=thieving ? duration : duration*model.wins/p;
+    success=thieving ? p : 1;
+    eligibleRoll=p>0;
+    for (const [field,key] of [['common','PercentCommonLootChance'],['rare','PercentRareLootChance']]) {
+      if (rates[field]!=null) rates[field]=dropClamp(rates[field]*(1+v(key)));
+    }
+  } else if (skill==='Mining') {
+    const mods=Object.fromEntries(miningValueKeys().map(key=>[key,v(key)]));
+    mining=miningCycle(node,mods);
+    if (mining) {
+      seconds=method?.name==='per hit' ? mining.interval : mining.active;
+      xp=mining.xp;
+    }
+    if (rates.itemRate != null) {
+      const key=({BarItem:'BarItemChance',StoneItem:'StoneItemChance',EssenceItem:'EssenceItemChance'})[property];
+      if (key) rates.itemRate=dropClamp(v(key));
+      else rates.itemRate=dropClamp((rates.itemRate+v('FlatOnHitItemChance',method.itemId))*(1+v('PercentOnHitItemChance',method.itemId)));
+    }
+  } else if (skill==='Fishing') {
+    const interval=side=>timeMod(d['Base'+side+'Interval'],v('Flat'+side+'Interval')+v('FlatInterval'),
+      v('Percent'+side+'Interval')+v('PercentInterval'));
+    const min=interval('Min');
+    seconds=(min+Math.max(min,interval('Max')))/2;
+    if (rates.fish!=null) {
+      const base=dropClamp((rates.fish+v('FlatFishChance'))*(1+v('IncreasedFishChance')));
+      rates.fish=base+(1-base)*dropClamp(v('JunkRerollChance'));
+    }
+    if (rates.secondSpecial!=null) {
+      rates.specialFlat=v('FlatSpecialProductChance',method.itemId);
+      rates.specialRelative=v('IncreasedSpecialProductChance',method.itemId);
+      rates.secondSpecial=dropClamp(v('SecondSpecialItemChance'));
+    }
+  } else if (skill==='Cooking') {
+    success=overrides.success ?? moneySuccess({skill,n:node},level);
+    if (seconds>0) seconds=timeMod(seconds*1000);
+  } else if (node.type==='WoodcuttingRecipe' && method?.name==='per hit') {
+    seconds=timeMod(d.BaseInterval);
+  } else if (seconds>0 && ['WoodcuttingRecipe','ArtisanRecipe','FiremakingRecipe','AstrologyConstellation','HerbloreRecipe'].includes(node.type)) {
+    const names=['FlatInterval','PercentInterval','FlatMaxHealth','PercentMaxHealth','DoubleDamageChance','InstantCutChance',
+      'WeakSpotChance','SkipStepChance'];
+    const modifiers=names.filter(name=>v(name)).map(name=>({Stat:{Name:name},Value:v(name)}));
+    if (node.type==='HerbloreRecipe') {
+      seconds=['Preparing','Heating','Stirring','Bottling'].reduce((sum,phase)=>
+        sum+(phase==='Bottling'?10:1)*timeMod(d['Base'+phase+'Interval'],v('Flat'+phase+'Interval')+v('FlatInterval'),
+          v('Percent'+phase+'Interval')+v('PercentInterval')),0);
+    } else {
+      const row=recipe||{id:node.id,type:node.type,seconds,xp:1,successChance:1};
+      seconds=readerBoostedRate(row,level,skill,modifiers,true)?.seconds;
+    }
+  }
+  if (xpFactor) {
+    const gain=mining ? xp : Math.max(0,(xp+v('FlatXPGained'))*(1+v('PercentXPGained')));
+    // Mining awards one XP gain per break. Shatter pays twice that XP on its break.
+    const p=mining ? (1-mining.shatter)*dropClamp(gain/(1+mining.shatter)/xpFactor)+
+      mining.shatter*dropClamp(2*gain/(1+mining.shatter)/xpFactor) : dropClamp(gain/xpFactor);
+    return {p,seconds:success>0?seconds/success:null,xp:gain,node,rates,success};
+  }
+  Object.assign(rates,Object.fromEntries(Object.entries(overrides).filter(([name])=>name in rates)));
+  let rolls=method.tiers ? method.tiers.find(tier=>seconds*1000<=tier.time)?.rolls : dropAdjustedRolls(method,rates);
+  if (rates.secondSpecial!=null && values) {
+    rolls=dropAdjustedRolls(method,rates,item=>({
+      flat:overrides.specialFlat??v('FlatSpecialProductChance',item),
+      relative:overrides.specialRelative??v('IncreasedSpecialProductChance',item),
+      quantity:v('FlatSpecialProductQuantity',item)
+    }));
+  }
+  const p=eligibleRoll && rolls ? dropRollChance(rolls)*success : 0;
+  return {p,seconds,xp,node,rates,success};
+}
+
+function dropSuppliesAvailable(node,profile,save) {
+  const ingredients = moneyRecurringInputs(node);
+  return ingredients && ingredients.every(row=>(profile.stock.get(row.Item)||0)>=row.Quantity) &&
+    (node.data.Ingredients?.Currencies||[]).every(row=>{
+      const id=bare(row.Currency);
+      return (save.wallet.get(id)??(id==='GoldPieces'?save.gold:0))>=row.Quantity;
+    });
+}
+
+function dropOwnedSkillSetups(method,recipes,skill,save,profile,overrides,xpFactor) {
+  const context=dropSkillContext(save,profile,skill), {slots:current,slotNodes,choices,stock}=context;
+  const level=profile.levelFor(skill), result=[], score=row=>row.seconds>0&&row.p>0?row.p/row.seconds:0;
+  for (const recipe of recipes) {
+    const node=method?.node||guideV2Node(recipe);
+    if (!node || !(level>0) || (recipe?.level??0)>level) continue;
+    const supply=dropSuppliesAvailable(node,profile,save);
+    const eligible=profile.eligible(node,skill);
+    const evaluate=slots=>{
+      const values=dropSkillBonuses(node,skill,slots,context);
+      return {...dropSkillModel(method,recipe,skill,level,values,overrides,xpFactor),slots,supply};
+    };
+    const baseline=eligible?evaluate(current):null;
+    let best=baseline&&supply&&score(baseline)>0?baseline:null;
+    if (supply) {
+      // Keep the saved configuration as a candidate and test legal permanent tools in each unlocked slot.
+      // Start each recipe from the same equipment, so its rate cannot depend on browsing order.
+      let slots = new Map(current);
+      const gates=completionRouteGates(node);
+      const checksTools=gates.some(group=>group.some(g=>bare(g.Type)==='ToolbeltItemEquipped'));
+      const passes=slots=>{
+        if (eligible&&!checksTools) return true;
+        if (!checksTools) return false;
+        const toolbelts=new Map(save.toolbelts).set(skill,slots);
+        return wikiSaveProfile({...save,toolbelts}).eligible(node,skill);
+      };
+      for (let pass=0;pass<2;pass++) for (const slot of slotNodes) {
+        const key=slots.has(slot.id)||!slots.has(bare(slot.id))?slot.id:bare(slot.id);
+        const same=slots.get(key);
+        const tryItems=choices.filter(({cap,item})=>cap.FitsInSlot===slot.data.FitsType&&item.id!==same?.id);
+        let preferred=passes(slots)?evaluate(slots):null;
+        for (const {item} of tryItems) {
+          const used=[...slots].reduce((sum,[other,entry])=>sum+
+            (other!==key&&entry.id===item.id?Math.max(1,entry.quantity):0),0);
+          if (used>=(stock.get(item.id)||0)) continue;
+          const candidate=new Map(slots).set(key,{id:item.id,quantity:1});
+          if (!passes(candidate)) continue;
+          const row=evaluate(candidate);
+          if (!preferred||score(row)>score(preferred)) preferred=row;
+        }
+        if (preferred) slots=preferred.slots;
+      }
+      if (passes(slots)) {
+        const winner=evaluate(slots);
+        if (score(winner)>score(best||{})) best=winner;
+      }
+    }
+    if (baseline||best) result.push({baseline,best,node});
+  }
+  return result;
+}
+
+
+function dropSavedCombatBuild(context) {
+  const {save,levels,passives,tier}=context, slots=new Map();
+  for (const [slot,row] of save.equipment.slots) {
+    const item=publicNode('Item',row.id);
+    if (combatEquipCap(item)) slots.set(namespaced(bare(slot)),item);
+  }
+  const weapon=slots.get(namespaced('Weapon')), cap=weapon?.data.Capabilities?.[namespaced('Weapon')];
+  const stances=publicNode('WeaponType',cap?.Type)?.data.Stances||[];
+  const eligible=stances.map(id=>publicNode('AttackStance',id)).filter(node=>node&&context.profile.eligible(node));
+  const savedStance=eligible.find(node=>node.id===save.combatStances?.get(cap.Type));
+  const stance=savedStance||eligible[0];
+  if (!stance) return null;
+  const [prayer,prayer2]=(save.combatPrayers||[]).map(id=>publicNode('Prayer',id)).filter(Boolean);
+  const magic=publicNode('CombatStyle',stance.data.CombatStyle)?.data.UsesSpells;
+  return combatPlannerBuild({levels,slots,equipment:[...slots.values()],weapon,stance,tier,passives,
+    food:publicNode('Item',save.combatFood),spell:magic?publicNode('MagicSpell',save.magic[0]):null,
+    imbuement:magic?publicNode('Imbuement',save.magic[1]):null,prayer,prayer2,
+    assumedStance:!savedStance,assumedPrayers:!save.combatPrayers,
+    simulateCrits:true,simulateDarkness:true,breakableArmourBenchmark:true});
+}
+
+function dropCombatTargets(method,skill) {
+  const targets=combatPlannerTargets();
+  if (method) return targets.filter(target=>target.node.id===method.node.id&&
+    (method.node.type==='Dungeon'||target.area&&target.area.data.EnemiesDropLoot!==false));
+  if (skill==='Slayer') return targets.filter(target=>target.kind==='slayer');
+  // One entry per farmable enemy in the selector. A saved area is preferred when available.
+  const enemies=targets.filter(target=>!target.kind&&target.area);
+  return [...new Map(enemies.slice().reverse().map(target=>[target.node.id,target])).values()];
+}
+
+function dropCombatCandidate(entry,player,context,method,skill,xpFactor,trials) {
+  if (!player||player.invalid.length||entry.incomplete) return null;
+  const configuration={slots:player.input.slots,style:player.style,stock:context.stock};
+  const allowed=node=>context.profile.eligible(node,null,configuration);
+  if (entry.gates.some(node=>!allowed(node)) ||
+      [...player.input.equipment,player.input.spell,player.input.imbuement,player.input.prayer,player.input.prayer2]
+        .filter(Boolean).some(node=>!allowed(node))) return null;
+  if (player.runes.some(row=>(context.stock.get(row.Item)||0)<row.Quantity)) return null;
+  const points=player.input.prayer?.data.Cost?.Currency;
+  const pointCost=[player.input.prayer,player.input.prayer2].reduce((sum,node)=>sum+(node?.data.Cost?.Quantity||0),0);
+  if (pointCost>(context.save.wallet.get(bare(points||''))||0)) return null;
+  const target=entry.fightTarget, result=combatPlannerRun(target,player,new Map(),trials);
+  const rate=combatPlannerRate(result,player,skill);
+  if (!(rate?.kills>0)) return null;
+  const seconds=3600/rate.kills, xp=skill?rate.xp/rate.kills:null;
+  const p=method ? method.p : -Math.expm1(-xp/xpFactor);
+  if (!(p>0)) return null;
+  const parts=(result.parts||[{row:result}]).map(({row})=>row);
+  const advanced=[...new Set(parts.flatMap(row=>row.advanced||[]))];
+  return {p,seconds,xp,player,target,node:target.node,advanced,deaths:parts.some(row=>row.deaths>0),
+    sampled:parts.every(row=>row.trials>0)};
+}
+
+async function dropOwnedCombatSetups(targets,context,baseline,method,skill,xpFactor,progress,active) {
+  const areas=new Map(idleData().areas.map(area=>[area.node.id,area]));
+  const entries=targets.map(target=>combatOptimizeEncounter(target,context,areas)).filter(Boolean);
+  const score=row=>row ? row.p/row.seconds : 0;
+  const current=entries.map(entry=>dropCombatCandidate(entry,baseline,context,method,skill,xpFactor,96))
+    .filter(Boolean).sort((a,b)=>score(b)-score(a))[0]||null;
+  progress(current,'Searching owned combat gear…');
+  if (!entries.length) return {baseline:current,best:null};
+  const scoreDarkness=Math.max(0,...entries.map(({target})=>target.area?.data.Darkness||0));
+  const {players}=await combatOptimizeBuilds(context,skill||null,message=>progress(current,message),active,
+    {simulateCrits:true,simulateDarkness:true,breakableArmourBenchmark:true,scoreDarkness});
+  if (!active()) return null;
+  const ranked=[];
+  for (const [i,player] of players.entries()) {
+    if (!active()) return null;
+    if (i%16===0) {
+      progress(current,'Comparing combat rates…');
+      await new Promise(resolve=>setTimeout(resolve,0));
+    }
+    for (const entry of entries) {
+      const row=dropCombatCandidate(entry,player,context,method,skill,xpFactor,0);
+      if (row) ranked.push({row,entry});
+    }
+  }
+  ranked.sort((a,b)=>score(b.row)-score(a.row));
+  const modeled=ranked.filter(({row})=>!row.advanced.length).slice(0,6);
+  const advanced=ranked.find(({row})=>row.advanced.length);
+  const sampled=modeled.map(({row,entry})=>dropCombatCandidate(entry,row.player,context,method,skill,xpFactor,96)).filter(Boolean);
+  const candidates=[current,...sampled,advanced?.row].filter(Boolean);
+  const surviving=candidates.filter(row=>row.sampled&&!row.deaths);
+  const best=(surviving.length?surviving:candidates).sort((a,b)=>score(b)-score(a))[0]||null;
+  return {baseline:current,best};
+}
+
+function dropEstimateMarkup(sources, {pet, guide=false} = {}) {
+  const field=(name,label,min,max)=>'<label hidden>'+escape(label)+' <input type="number" inputmode="decimal" name="'+name+
+    '" min="'+min+'" max="'+max+'" step="any" disabled></label>';
+  const selector=(name,label,options,hidden=false)=>'<label'+(hidden?' hidden':'')+'>'+escape(label)+' <select name="'+name+'">'+options+'</select></label>';
+  const itemSource=pet||guide ? '' : selector('source','Source',
+    sources.map(({node,name},i)=>moneyOption(i,node.name+' · '+name,0)).join('')+
+    moneyOption('custom','Custom rates',sources.length?0:'custom'));
+  const petSource=guide ? selector('pet','Pet',dropXPPets().map((node,i)=>moneyOption(node.id,node.name,i===0?node.id:'')).join('')) : '';
+  return '<form class="drop-estimate-form">'+itemSource+petSource+
+    (pet||guide ? selector('action','Combat target','',true) : '')+
+    '<div class="drop-estimate-fields">'+field('chance','Drop chance (%)',0,100)+
+    field('success','Action success (%)',0,100)+field('xp','XP gained per roll',0,1000000000)+
+    Object.entries(dropRateLabels()).map(([name,label])=>field(name,label,
+      name==='specialFlat'||name==='specialRelative'?-100:0,name==='specialRelative'?100000:100)).join('')+
+    '</div></form><details class="drop-estimate-save" open><summary>Use your save</summary>'+
+    '<p>Your file is read on this device. This browser remembers the latest import.</p>'+
+    '<div class="save-controls"><label><span data-drop-upload>Upload save file</span> <input type="file" accept=".sav,.bak,application/octet-stream"></label>'+
+    '<button type="button" data-drop-clear hidden>Clear save</button></div>'+
+    '<details class="drop-estimate-folder"><summary>Where is my save?</summary>'+wikiSaveFolderHelp()+'</details></details>'+
+    '<p class="drop-estimate-status" role="status" hidden></p><p class="drop-estimate-basis"></p>'+
+    '<div class="drop-estimate-layout"><div class="drop-estimate-result" aria-live="polite"></div>'+
+    '<aside class="drop-estimate-setup" aria-label="Best owned setup"></aside></div>';
+}
+
+function dropXPPets() {
+  return (byType.get('Pet')||[]).filter(node=>bare(node.data.Trigger?.Type)==='ChancePerExperience'&&node.data.Trigger.Data.ScaleFactor>0)
+    .sort((a,b)=>collator.compare(a.name,b.name));
+}
+
+function dropSetupLink(node) {
+  // Keep saved inventory choices out of image requests.
+  return node ? link(node) : '—';
+}
+
+function dropBestSetupMarkup(row, baseline, skill, profile, job, method) {
+  const heading='<h3>Best owned setup</h3>';
+  if (!profile) return heading+'<p>Import your save to compare gear you own.</p>';
+  if (job) return heading+'<p role="status">'+escape(job)+'</p>';
+  if (!row) return heading+'<p>No timed setup available for this source with the data in your save.</p>';
+  const data=[];
+  const add=(label,node)=>{if (node) data.push([label,node]);};
+  if (row.player) {
+    const {input}=row.player;
+    add('Area',row.target.area);
+    add('Stance',input.stance);
+    for (const [id,item] of input.slots) add(publicNode('EquipmentSlot',id)?.name||human(id),item);
+    add('Spell',input.spell);add('Imbuement',input.imbuement);
+    add('Prayer',input.prayer);add('Second prayer',input.prayer2);add('Food',input.food);
+  } else {
+    for (const [id,item] of row.slots) add(publicNode('ToolbeltSlot',id)?.name||human(id),publicNode('Item',item.id));
+  }
+  const same=row.player ? baseline?.player===row.player&&baseline.target===row.target :
+    baseline?.node===row.node&&[...row.slots].every(([id,entry])=>baseline.slots.get(id)?.id===entry.id)&&baseline.slots.size===row.slots.size;
+  return heading+'<p>'+dropSetupLink(row.node)+(same?' · Keep your saved equipment':'')+'</p>'+
+    (data.length?'<dl>'+data.map(([slot,item])=>'<dt>'+escape(slot)+'</dt><dd>'+dropSetupLink(item)+'</dd>').join('')+'</dl>':'')+
+    (row.player?'<p class="wiki-note">'+
+      (row.advanced.length?'Combat benchmark. Unmodeled effects include '+escape(row.advanced.join(', '))+'. ':
+        'Seeded Combat Planner trials include respawn. ')+
+      (row.deaths?'Deaths occurred in the trials. Restart time is excluded. ':'')+
+      (baseline?.deaths&&row.sampled&&!row.deaths?'Preferred a setup with no sampled deaths. ':'')+
+      (method?'Combat loot bonuses can double stack size. The first-drop chance uses the base loot tables. ':
+        'Combat pet chances per encounter are approximated from modeled XP. ')+
+      'Food, ammunition, runes and prayer-point replenishment are excluded.</p>'+
+      '<p><a href="'+escape(route('save',{view:'combat',q:row.node.name}))+'">Open Combat Planner</a></p>':
+      '<p class="wiki-note">Compares supported bonuses on owned permanent tools. Replenishment and conditional effects are excluded.'+
+      (skill==='Fishing'?' Uses ordinary casts. Priority catches and bait are excluded.':'')+
+      (skill==='Thieving'?' Bring food for failures. Same-area pickpockets are excluded.':'')+'</p>');
+}
+
+function dropEstimateBind(sources, {pet,guide=false} = {}) {
+  const section=main.querySelector('#drop-calculator');
+  const form=section.querySelector('form'), result=section.querySelector('.drop-estimate-result');
+  const basis=section.querySelector('.drop-estimate-basis'), panel=section.querySelector('.drop-estimate-setup');
+  const source=form.elements.namedItem('source'), petSelect=form.elements.namedItem('pet'), action=form.elements.namedItem('action');
+  const names=['chance','success','xp',...Object.keys(dropRateLabels())];
+  const fields=Object.fromEntries(names.map(name=>[name,form.elements.namedItem(name)]));
+  const storage=section.querySelector('.drop-estimate-save'), input=storage.querySelector('input[type=file]');
+  const clear=storage.querySelector('[data-drop-clear]'), upload=storage.querySelector('[data-drop-upload]');
+  const status=section.querySelector('.drop-estimate-status');
+  const confidences=[.5,.9,.95,.99], edits=new Map();
+  let save,profile,combatContext,combatBuild,run=0,importAttempt=0;
+  let method,skill,xpFactor,currentPet,baseline,best,job,usingCombat,cacheRequested=false;
+
+  function showStatus(message) {
+    status.textContent=message;
+    status.hidden=!message;
+  }
+
+  function setDefault(name,value,visible) {
+    const field=fields[name];
+    field.disabled=field.parentElement.hidden=!visible;
+    if (!edits.has(name)) field.value=Number.isFinite(value)?Number(value.toPrecision(10)):'';
+  }
 
   function render() {
-    const visible = names.map(name=>fields[name]).filter(field=>field && !field.disabled);
-    if (visible.some(field=>!field.validity.valid)) {
-      result.innerHTML = '<p>Check the input values. Quantity wanted must be a whole number from 1 to 250.</p>';
+    const xp=edits.get('xp');
+    const p=currentPet ? (xp!=null ? dropClamp(xp/xpFactor) : baseline?.p) :
+      method ? baseline?.p ?? (method.tiers ? null : method.p) : dropClamp((edits.get('chance')??0)*(edits.get('success')??1));
+    const shownProbability=p>0;
+    const rollLabel=currentPet ? usingCombat&&baseline?.target&&xp==null ? (baseline.target.kind==='slayer'?'Slayer kills':'Kills') : 'XP gains' :
+      ({Enemy:'Kills',Dungeon:'Clears',AgilityCourse:'Clears',Item:'Openings',ShopPurchase:'Purchases',
+        ItemUpgrade:'Upgrades',FarmingRecipe:'Harvests',RanchingAnimal:'Production cycles'})[method?.node.type] ||
+      (method?.trigger==='completion'?'Completed targets':'Attempts');
+    const timeSet=(row,confidence)=>row?.seconds>0&&row.p>0&&!(currentPet&&xp!=null) ?
+      dropEstimateTime((dropEstimateAttempts(row.p,confidence)??Infinity)*row.seconds) : '—';
+    const rows=confidences.map(c=>{
+      const count=dropEstimateAttempts(p,c);
+      return [Math.round(c*100)+'%',shownProbability ? (count==null?'Beyond calculation range':number(count)) : '—',
+        timeSet(baseline,c),timeSet(best,c)];
+    });
+    const label=currentPet ? 'Chance per '+(usingCombat&&baseline?.target&&xp==null ?
+      baseline.target.kind==='slayer'?'Slayer kill':'kill':'XP gain') :
+      'Chance '+(method?.trigger==='stage'?'per attempt':method?.name||'per attempt');
+    let note='';
+    if(!shownProbability) {
+      if (currentPet&&!baseline) note='Enter the XP awarded by one eligible gain to calculate its odds.';
+      else if (!method&&!edits.has('chance')) note='Enter the final chance of receiving the item in one attempt.';
+      else if(method?.tiers&&!baseline?.seconds) note='The reward tier depends on clear time. A verified clear-time model is unavailable.';
+      else if(currentPet&&p==null) note='A timed XP model is unavailable for this action.';
+      else note='With these rates the item cannot drop.';
+    }
+    if ([...Object.values(fields)].some(field=>!field.disabled&&!field.validity.valid)) {
+      result.innerHTML='<p>Check the input values.</p>';
       return;
     }
-    const duration = read('min'), end = hasRange ? read('max') : null;
-    const success = usesSuccess ? read('success') : 100;
-    const target = xpFactor ? 1 : read('quantity');
-    const perDrop = method || xpFactor ? 1 : read('perDrop');
-    if (method?.tiers && duration == null) {
-      result.innerHTML = '<p>Enter your clear time to find the reward chance.</p>';
-      return;
-    }
-    const tier = method?.tiers?.find(tier=>tier.time/1000>=duration);
-    const rateFields = Object.keys(method?.rates || {});
-    const rates = Object.fromEntries(rateFields.map(name=>[name,(read(name) ?? method.rates[name]*100)/100]));
-    const rolls = method?.tiers ? tier?.rolls : rateFields.length ? dropAdjustedRolls(method,rates) : method?.rolls;
-    const q = method ? (rolls ? dropRollChance(rolls) : 0) :
-      xpFactor ? Math.min(1,read('xp')/xpFactor) : (read('chance') ?? 0)/100;
-    if (success == null || target == null || perDrop == null || (!method && !q && read(xpFactor?'xp':'chance') == null)) {
-      result.innerHTML = '<p>Enter ' + (xpFactor ? 'the XP gained per roll' : 'the missing rates and quantity') + ' to calculate the odds.</p>';
-      return;
-    }
-    if (success === 0 || q === 0) {
-      result.innerHTML = '<p>With these rates the item cannot drop.</p>';
-      return;
-    }
-    if (method?.limit && target > method.limit * method.high) {
-      result.innerHTML = '<p>The base limit is '+number(method.limit)+' purchases. Choose another source for a larger quantity.</p>';
-      return;
-    }
-    if ((duration != null && duration <= 0) || (end != null && (duration == null || end < duration))) {
-      result.innerHTML = '<p>Enter a positive action time. Maximum time must be at least that long.</p>';
-      return;
-    }
-    const stages = method?.stages ?? 1, s = success/100;
-    const successPerRoll = stages === 1 ? s : 1;
-    const stun = method?.node.type === 'ThievingRecipe' ? duration : 0;
-    const actionTime = duration == null ? null : (duration+(end ?? duration))/2;
-    const average = actionTime == null ? null : (actionTime+(1-s)*stun) * (stages === 1 ? 1 : stages/s);
-    const probability = q*successPerRoll;
-    const key = [source?.value,q,s,target,perDrop,tier?.time,...Object.values(rates)].join('/');
-    if (lastKey !== key) {
-      lastStats = dropQuantityStats(rolls ?? [[{p:q,low:perDrop,high:perDrop}]],target,successPerRoll,probability,confidences);
-      lastKey = key;
-    }
-    const {counts,mean} = lastStats;
-    const rows = counts.map((count,i)=>[Math.round(confidences[i]*100)+'%',
-      count == null ? 'Beyond calculation range' : number(count),
-      ...(average == null ? [] : [count == null ? '—' : dropEstimateTime(count*average)])]);
-    const goal = xpFactor ? 'unlock' : 'get '+number(target)+(target>1?' items':' item');
-    const chanceLabel = stages > 1 ? 'Chance per completed target' : usesSuccess ? 'Chance per attempt' :
-      'Chance '+(method?.name ?? (xpFactor ? 'per XP gain' : 'per action'));
-    const rollLabel = stages > 1 ? 'Completed targets' : ({Enemy:'Kills',Dungeon:'Clears',AgilityCourse:'Clears',Item:'Openings',
-      ShopPurchase:'Purchases',ItemUpgrade:'Upgrades',FarmingRecipe:'Harvests',RanchingAnimal:'Production cycles'})[method?.node.type] ??
-      (xpFactor ? 'XP gains' : 'Attempts');
-    result.innerHTML = '<p>' + escape(chanceLabel) + ': <strong>' + publicChanceDisplay(probability) + '</strong></p>' +
-      (average == null ? '' : '<p>Average time to ' + goal + ' <strong>' + dropEstimateTime(mean*average) + '</strong></p>') +
-      table([xpFactor ? 'Chance to unlock' : 'Chance to get at least '+number(target),rollLabel,
-        ...(average == null ? [] : ['Estimated time'])],rows) +
-      '<p class="wiki-note">Counts give the minimum independent rolls for each chance.' +
-      (average != null && ((end != null && end !== duration) || (s < 1 && (stun || stages > 1)))
-        ? ' Time estimates use the average duration of those rolls.' : '') +
-      (average == null && !fields.min.disabled ? ' Add an action time to estimate duration.' : '') + '</p>';
+    result.innerHTML=(shownProbability?'<p>'+escape(label)+' <strong>'+publicChanceDisplay(p)+'</strong></p>':
+      note?'<p>'+escape(note)+'</p>':'')+
+      formatV2OriginalTable([currentPet?'Chance to unlock':'Chance of first drop',rollLabel,'Est time','Best est time'],rows)+
+      '<p class="wiki-note">Counts are the minimum independent rolls for each chance.'+
+      (best&&baseline&&Math.abs(best.p-baseline.p)>1e-10?' Best times use that setup’s own probability.':'')+
+      (baseline?.sampled===false?' Current combat time is a benchmark.':'')+
+      (baseline?.deaths?' Current trials include deaths and exclude time to restart.':'')+
+      (baseline&&baseline.supply===false?' The saved bank cannot fund this action.':'')+
+      (currentPet&&xp!=null?' Timed estimates use modeled XP. Clear the manual XP field to restore them.':'')+'</p>';
+    panel.innerHTML=dropBestSetupMarkup(best,baseline,skill,profile,job,method);
+    upload.textContent=save?'Update save file':'Upload save file';
+    clear.hidden=!save;
+    storage.querySelector('summary').textContent=save?'Update or clear your save':'Use your save';
   }
 
-  function useSource() {
-    method = !source || source.value === 'custom' ? null : sources[Number(source.value)];
-    const type = method?.node.type;
-    const untimed = type === 'ShopPurchase' || type === 'ItemUpgrade';
-    hasRange = type === 'FishingRecipe' || (!method && !xpFactor);
-    usesSuccess = method ? method.success == null : !xpFactor;
-    const average = method?.min == null ? null : (method.min+(method.max ?? method.min))/2;
-    const values = {min:average,max:average,success:method ? method.success : 100,quantity:read('quantity') ?? 1,perDrop:1};
-    const enabled = {min:!untimed,max:hasRange,success:usesSuccess,chance:!method,perDrop:!method,xp:true,quantity:true};
-    for (const [name,rate] of Object.entries(method?.rates || {})) {
-      enabled[name] = true;
-      values[name] = Number((rate*100).toPrecision(12));
+  function loadInputs() {
+    const manualXP=currentPet&&!usingCombat;
+    setDefault('xp',baseline?.xp,Boolean(manualXP || currentPet&&!baseline));
+    setDefault('chance',null,!method&&!currentPet);
+    setDefault('success',!method?100:100*(baseline?.success??1),!currentPet&&(!method||method.success==null&&method.trigger!=='completion'));
+    for (const name of Object.keys(dropRateLabels())) {
+      setDefault(name,100*(baseline?.rates?.[name]??method?.rates?.[name]),name in (method?.rates||{}));
     }
-    for (const name of names) {
-      const field = fields[name];
-      if (!field) continue;
-      field.disabled = field.parentElement.hidden = !enabled[name];
-      field.value = values[name] ?? '';
+  }
+
+  function refresh() {
+    const current=++run;
+    const active=()=>current===run&&section.isConnected;
+    currentPet=petSelect ? publicNode('Pet',petSelect.value) : pet;
+    xpFactor=currentPet?.data.Trigger?.Data?.ScaleFactor||0;
+    method=source&&source.value!=='custom'?sources[Number(source.value)]:null;
+    skill=currentPet ? bare(currentPet.data.Trigger?.Data?.Component?.Entity||'') : method ? dropSkillFor(method.node) : '';
+    usingCombat=['Enemy','Dungeon'].includes(method?.node.type)||
+      Boolean(currentPet&&['Attack','Strength','Defence','Hitpoints','Ranged','Magic','Prayer','Slayer'].includes(skill));
+    const rates=Object.fromEntries([...edits].filter(([name])=>name!=='xp'));
+    let detail=method ? 'Source '+link(method.node)+'.' : currentPet ?
+      'Each eligible XP gain rolls at XP divided by '+number(xpFactor)+'.' :
+      'Custom rates use the item chance after loot-table activation.';
+    baseline=best=null;
+    job='';
+    if (action) action.parentElement.hidden=!(profile&&usingCombat);
+    if (!usingCombat&&method) {
+      const level=profile?.levelFor(skill)||Math.max(1,guideV2Level(method.node,skill));
+      baseline=dropSkillModel(method,null,skill,level,null,rates);
+      if (profile && skill) {
+        const [row]=dropOwnedSkillSetups(method,[null],skill,save,profile,rates,0);
+        baseline=row?.baseline||{...baseline,seconds:null};
+        best=row?.best||null;
+        if (baseline.supply===false) baseline={...baseline,seconds:null};
+        if (!row) detail+=' The save could not verify access to this source.';
+      } else if (baseline.seconds>0) detail+=' Uses base timing'+(method.success==null?' at the source’s unlock level.':'.');
+    } else if (currentPet&&profile&&!usingCombat) {
+      const recipes=readerCandidates(skill).filter(row=>row.level<=profile.levelFor(skill));
+      const rows=dropOwnedSkillSetups(null,recipes,skill,save,profile,{},xpFactor);
+      const usable=row=>row?.seconds>0&&row.p>0&&row.supply;
+      const score=row=>row.p/row.seconds;
+      const original=rows.filter(row=>usable(row.baseline));
+      const activeRecipe=original.find(({node})=>String(save.activeAction).toLowerCase()===node.name.toLowerCase()||
+        node.id===namespaced(save.activeAction));
+      baseline=activeRecipe?.baseline||original.map(row=>row.baseline).sort((a,b)=>score(b)-score(a))[0];
+      best=rows.map(row=>row.best).filter(usable).sort((a,b)=>score(b)-score(a))[0];
+      if (baseline) detail+=' Current setup modeled at '+link(baseline.node)+'.';
+    } else if (usingCombat&&profile) {
+      if (!combatContext) {
+        combatContext=combatOwnedContext(save);
+        combatBuild=dropSavedCombatBuild(combatContext);
+      }
+      let targets=dropCombatTargets(method,skill);
+      if (action) {
+        const old=action.value;
+        const eligible=target=>profile.eligible(target.node,null,{deferLoadout:true})&&
+          (!target.area||profile.eligible(target.area,null,{deferLoadout:true}));
+        targets=targets.filter(eligible).sort((a,b)=>collator.compare(a.node.name,b.node.name));
+        const activeTarget=targets.find(target=>target.node.name===save.activeAction)?.node.id;
+        const selected=targets.some(target=>target.node.id===old)?old:activeTarget||
+          targets.find(target=>bare(target.node.id)==='Golbin')?.node.id||targets[0]?.node.id;
+        action.innerHTML=targets.map(target=>moneyOption(target.node.id,target.node.name,selected)).join('');
+        targets=targets.filter(target=>target.node.id===action.value);
+      }
+      if (combatBuild) {
+        detail+=' Current time uses your saved combat setup.'+
+          (combatBuild.input?.assumedStance?' Stance unavailable in the save. Uses '+dropSetupLink(combatBuild.input.stance)+'.':'')+
+          (combatBuild.input?.assumedPrayers?' Prayer slots unavailable in the save. Uses no prayers.':'');
+      }
+      if (currentPet) detail+=' Combat XP is modeled per encounter.';
+      job='Reading saved combat setup…';
+      dropOwnedCombatSetups(targets,combatContext,combatBuild,method,currentPet?skill:'',xpFactor,(current,message)=>{
+        if (!active()) return;
+        baseline=current;
+        job=message;
+        loadInputs();
+        render();
+      },active).then(comparison=>{
+        if (!active()||!comparison) return;
+        ({baseline,best}=comparison);
+        job='';
+        loadInputs();
+        render();
+      }).catch(()=>{
+        if (!active()) return;
+        job='Could not compare combat setups for this source.';
+        render();
+      });
     }
-    maxFollowsMin = true;
-    basis.innerHTML = xpFactor ? 'Enter the XP actually awarded per eligible gain. The chance is XP divided by '+number(xpFactor)+'.'
-      : method ? 'Source: '+link(method.node,true)+'.'+
-        (method.stages > 1 ? ' One roll after '+number(method.stages)+' successful stages.' : '')+
-        (type === 'ThievingRecipe' ? ' This estimate adds one action’s worth of stun time per failure. In game, base stun is 2 s before modifiers.' : '')+
-        (type === 'FishingRecipe' && method.max !== method.min ? ' Both times start at the base average of '+number(average)+' s.' : '')+
-        (method.tiers ? ' Enter a representative clear time to select the reward tier.' : '')+
-        (untimed ? ' Counts transactions using base stack sizes. Time to gather the cost depends on your setup.' : ' Uses the recorded base stack sizes.')+
-        (method.rates?.common != null || method.rates?.rare != null ? ' Enter the loot-table chance after bonuses. Item odds within each table are applied automatically.' : '')+
-        (method.rates?.fish != null ? ' Enter the effective fish chance, including any junk reroll.' : '')+
-        (method.rates?.secondSpecial != null ? ' The second special roll can happen only if the first yields a special item.' : '')
-      : 'For a source with no modeled rate, enter the final drop chance after any loot-table activation and the items awarded per drop.';
+    if (currentPet&&profile?.petIds.has(currentPet.id)) detail+=' This pet is already unlocked in your save.';
+    basis.innerHTML=detail;
+    loadInputs();
     render();
   }
-  source?.addEventListener('change',useSource);
-  form.addEventListener('input', event => {
-    if (event.target === source) return;
-    if (event.target === fields.max) maxFollowsMin = fields.max.value === '' || fields.max.value === fields.min.value;
-    if (event.target === fields.min && maxFollowsMin && hasRange) fields.max.value = fields.min.value;
-    render();
+
+  source?.addEventListener('change',()=>{edits.clear();refresh();loadCached();});
+  petSelect?.addEventListener('change',()=>{edits.clear();refresh();loadCached();});
+  action?.addEventListener('change',()=>{edits.delete('xp');refresh();});
+  form.addEventListener('input',event=>{
+    const {name,value}=event.target;
+    if (!names.includes(name)) return;
+    if (value==='') edits.delete(name);
+    else edits.set(name,Number(value)/(name==='xp'?1:100));
+    if (name==='xp'||usingCombat||!method) render();
+    else refresh();
   });
-  form.addEventListener('submit', event => event.preventDefault());
-  useSource();
+  form.addEventListener('submit',event=>event.preventDefault());
+
+  async function load(file,current,remember) {
+    if (file.size<16||file.size>8*1024*1024) {
+      showStatus('Choose a Melvor Idle 2 .sav or .bak file under 8 MB.');
+      return;
+    }
+    if (location.protocol==='file:') {
+      showStatus('Open the wiki over HTTP to read a save.');
+      return;
+    }
+    showStatus('Reading save…');
+    try {
+      const parsed=wikiSaveParse(await wikiSaveInflate(file));
+      if (current!==importAttempt||!section.isConnected) return;
+      const decoded=wikiSaveProfile(parsed);
+      if (remember) {
+        const written=wikiSaveCache('write',file.slice()).catch(()=>false);
+        showStatus('Save loaded.');
+        written.then(ok=>{
+          if(ok===false&&current===importAttempt&&section.isConnected) showStatus('Save loaded. Browser storage is unavailable.');
+        });
+      } else showStatus('Using the latest save remembered by this browser.');
+      save=parsed;
+      profile=decoded;
+      combatContext=combatBuild=null;
+      refresh();
+    } catch(error) {
+      if (current!==importAttempt||!section.isConnected) return;
+      showStatus(error?.message==='Unsupported save version'?
+        'This calculator supports Melvor Idle 2 save versions 31 and 32.':
+        'Could not read this save. Choose a complete Melvor Idle 2 .sav or .bak file.');
+    }
+  }
+
+  wikiBindSaveFolderHelp(storage);
+  input.addEventListener('change',()=>{
+    const file=input.files[0];
+    input.value='';
+    if (file) load(file,++importAttempt,true);
+  });
+  clear.addEventListener('click',async ()=>{
+    const current=++importAttempt;
+    save=profile=combatContext=combatBuild=null;
+    showStatus('');
+    refresh();
+    try {await wikiSaveCache('remove');}
+    catch {
+      if (current===importAttempt&&section.isConnected) {
+        showStatus('Could not clear the remembered save. Try again or clear this site’s browser data.');
+        clear.hidden=false;
+      }
+    }
+  });
+  function loadCached() {
+    if (cacheRequested || importAttempt || !section.isConnected || location.protocol==='file:') return;
+    cacheRequested=true;
+    wikiSaveCache('read').then(file=>{
+      if (file&&importAttempt===0&&section.isConnected) load(file,++importAttempt,false);
+    }).catch(()=>{});
+  }
+
+  refresh();
+  dropEstimateBind.observer?.disconnect();
+  if (typeof IntersectionObserver==='function'&&location.protocol!=='file:') {
+    const observer=new IntersectionObserver(entries=>{
+      if (!section.isConnected||entries.some(entry=>entry.isIntersecting)) {
+        observer.disconnect();
+        loadCached();
+      }
+    },{rootMargin:'700px'});
+    dropEstimateBind.observer=observer;
+    observer.observe(section);
+  } else loadCached();
+  section.addEventListener('focusin',loadCached,{once:true});
 }

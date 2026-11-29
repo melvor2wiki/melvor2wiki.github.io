@@ -32,10 +32,14 @@ function completionRouteData() {
     thresholds:Array.from({length:100},(_,i)=>trainingXP(i))};
 }
 
+const completionGateCache=new WeakMap();
+
 function completionRouteGates(node) {
+  const cached=completionGateCache.get(node);
+  if(cached)return cached;
   const areas=[['Location','HuntingLocation'],['Location','FishingLocation'],['Location','AgilityLocation'],['Category','ThievingLocation']];
   const gates=n=>[...guideV2ReqList(n),...(n.data.DisplayRequirements||[]),...(n.data.SecondaryRequirements||[])];
-  return [node,...areas.map(([field,type])=>publicNode(type,node.data[field])).filter(Boolean)].flatMap(n=>{
+  const groups=[node,...areas.map(([field,type])=>publicNode(type,node.data[field])).filter(Boolean)].flatMap(n=>{
     const groups=[];
     for (const req of gates(n)) {
       if (req.Data?.IsOr&&groups.length) groups.at(-1).push(req);
@@ -43,6 +47,8 @@ function completionRouteGates(node) {
     }
     return groups;
   });
+  completionGateCache.set(node,groups);
+  return groups;
 }
 
 function* completionRoutePlan(save,profile,done,priority) {

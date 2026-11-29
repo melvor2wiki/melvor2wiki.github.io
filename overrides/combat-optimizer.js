@@ -96,8 +96,10 @@ function combatBuildSignature(build) {
 
 function combatOptimizerDiverse(rows, xpSkill, width) {
   const unique=[...new Map(rows.map(row=>[combatBuildSignature(row),row])).values()];
-  const damage=row=>(row.max+row.min)*Math.sqrt(row.accuracy)*Math.sqrt(row.power)*(1+row.offenceMod)/row.interval;
-  const training=row=>xpSkill==='Prayer'?row.prayerXp((row.max+row.min)/2)*Math.sqrt(row.accuracy)/row.interval:
+  const accuracy=row=>Math.max(1,row.accuracy*(row.visibility?.(row.input.scoreDarkness||0)??1));
+  const damage=row=>(row.max+row.min)*(1+(row.critChance||0)*((row.critMultiplier||1)-1))*Math.sqrt(accuracy(row))*
+    Math.sqrt(row.power)*(1+row.offenceMod)/row.interval;
+  const training=row=>xpSkill==='Prayer'?row.prayerXp((row.max+row.min)/2)*Math.sqrt(accuracy(row))/row.interval:
     damage(row)*(xpSkill&&xpSkill!=='Slayer'?(row.xp[xpSkill]||0):Object.values(row.xp).reduce((a,b)=>a+b,0));
   const defence=row=>row.hp*row.threshold*(1+Math.min(2,row.protection('MelvorBase:Normal')/180))/
     Math.max(.1,1+row.defenceMod)+row.armour*.2;
@@ -110,7 +112,7 @@ function combatOptimizerDiverse(rows, xpSkill, width) {
   return [...picked];
 }
 
-async function combatOptimizeBuilds(context,xpSkill,progress,active) {
+async function combatOptimizeBuilds(context,xpSkill,progress,active,modelOptions={}) {
   const {equipment,levels,tier,passives,food,spells,prayers,imbuements,stock,profile}=context;
   const slots=(byType.get('EquipmentSlot')||[]).filter(slot=>profile.eligible(slot));
   const weaponSlot=slots.find(slot=>bare(slot.id)==='Weapon');
@@ -118,7 +120,7 @@ async function combatOptimizeBuilds(context,xpSkill,progress,active) {
   if (!weaponSlot) return {players:[],count:0};
   let count=0;
   const build=(base,changes={})=>{
-    const input={...base,...changes};
+    const input={...modelOptions,...base,...changes};
     count++;
     return combatPlannerBuild({...input,equipment:[...input.slots.values()]});
   };

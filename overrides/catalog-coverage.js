@@ -1,3 +1,26 @@
+function catalogSystems(node) {
+  const cache=catalogSystems.cache ||= new WeakMap();
+  const cached=cache.get(node);
+  if(cached)return cached;
+  const systems=new Set(owners.get(node.key)||[]);
+  if(node.type==='Item'&&![...systems].some(owner=>owner.type==='Skill')){
+    for(const ref of incoming.get(node.key)||[]){
+      if(ref.role!=='source')continue;
+      for(const owner of publicOwner(ref.from))systems.add(owner);
+    }
+    if(![...systems].some(owner=>owner.type==='Skill')){
+      for(const requirement of guideV2ReqList(node)){
+        if(bare(requirement.Type)!=='Level')continue;
+        const skill=publicNode('Skill',requirement.Data?.Component?.Entity);
+        if(skill)systems.add(skill);
+      }
+    }
+  }
+  const result=[...systems].sort((a,b)=>collator.compare(a.name,b.name));
+  cache.set(node,result);
+  return result;
+}
+
 function catalogSkillTypes() {
   return catalogSkillTypes.cached ??= {
     Magic:['MagicSpell','Imbuement','SpellBook','Element','ElementalBonus'],
@@ -123,6 +146,7 @@ function catalogMagicPage(node) {
 
 function catalogRecord(node, full = false) {
   const facts = [['Type',escape(typeName(node.type))]];
+  if (node.type === 'FarmingPlot') facts.push(['Plot type',escape(farmingPlotLabel(node))]);
   if (entityV2HasRequirements(node)) facts.push(['Requirements',entityV2Requirements(node)]);
   const sections = [];
   const costs = node.data.Costs || node.data.EntryCost;

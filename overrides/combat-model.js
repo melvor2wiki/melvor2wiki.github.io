@@ -66,6 +66,15 @@ function combatPlannerBuild(input) {
     'FlatAttackInterval','PercentAttackInterval','PercentDamageDealt','PercentDamageTaken','FlatMaxHitpoints','PercentMaxHitpoints',
     'FlatEvasionRating','PercentEvasionRating','MinHitBasedOnMaxHit','FlatProtectionRating','PercentProtectionRating',
     'FlatPowerRating','PercentPowerRating','FlatResistance','FlatSpawnInterval','PercentSpawnInterval','FlatHealing','PercentHealing','GlobalPercentXpGained','GlobalFlatAutoEatEfficiency','GlobalFlatAutoEatThreshold','GlobalFlatAutoEatLimit']);
+  if(input.simulateCrits){
+    supported.add('FlatCriticalHitChance');
+    supported.add('FlatCriticalHitMultiplier');
+  }
+  if(input.simulateDarkness){
+    supported.add('PercentDarkness');
+    supported.add('FlatDarkness');
+    supported.add('FlatLight');
+  }
   for (const {label,bonuses} of sources.filter(x=>x.bonuses)) {
     for (const effect of bonuses.CombatEffect||[]) {
       const condition=effect.Condition?.Data, mod=effect.Modifier, data=mod?.Effect?.Data, id=bare(data?.Effect||'');
@@ -168,6 +177,10 @@ function combatPlannerBuild(input) {
     evasion:incoming=>Math.max(1,Math.floor(Math.floor((levelsFor(publicNode('CombatStyle',incoming.CombatStyle).data.EvasionLevels)+9)*
       (64+rating(incoming.EvasionStat)))*(1+v('PercentEvasionRating'))+v('FlatEvasionRating'))),
     defenceMod:v('PercentDamageTaken'),offenceMod:v('PercentDamageDealt'),
+    critChance:input.simulateCrits?idleClamp(v('FlatCriticalHitChance'),1):0,
+    critMultiplier:Math.max(1,1.5+v('FlatCriticalHitMultiplier')),
+    visibility:areaDarkness=>input.simulateDarkness?
+      combatDarknessFactor(areaDarkness,v('PercentDarkness'),v('FlatDarkness'),v('FlatLight')):1,
     threshold:input.tier?idleClamp(idleAutoEatRates()[input.tier]+v('GlobalFlatAutoEatThreshold'),1):0,
     eatLimit:idleClamp(1+v('GlobalFlatAutoEatLimit'),1),
     heal:input.tier&&food?Math.max(1,Math.floor(Math.max(1,Math.floor(food.BaseHealing*(1+v('PercentHealing'))+v('FlatHealing')))*(1+(input.tier-1)*.05+v('GlobalFlatAutoEatEfficiency')))):0,
@@ -178,6 +191,10 @@ function combatPlannerBuild(input) {
 
 function combatHitProbability(accuracy,evasion) {
   return accuracy>=evasion ? 1-evasion/(2*accuracy) : accuracy/(2*evasion);
+}
+
+function combatDarknessFactor(areaDarkness,percent,flat,light) {
+  return 1-.05*idleClamp(Math.trunc(areaDarkness*(1+percent)+flat-light),20);
 }
 
 function combatRandom(seed) {
@@ -222,19 +239,22 @@ function combatFightEncounter(target,area) {
   return cache.get(key);
 }
 
-function combatBreakableArmourHits(hp,min,max,factor,armour) {
+function combatBreakableArmourHits(hp,min,max,factor,armour,critChance=0,critMultiplier=1) {
   const spread=max-min+1;
   const samples=Math.min(spread,128);
   let armoured=0, exposed=0;
   for(let i=0;i<samples;i++){
-    const damage=(min+Math.floor((i+.5)*spread/samples))*factor;
-    armoured+=Math.max(1,Math.floor(damage-armour));
-    exposed+=Math.max(1,Math.floor(damage));
+    const roll=min+Math.floor((i+.5)*spread/samples);
+    const normal=roll*factor, critical=Math.floor(roll*critMultiplier)*factor;
+    armoured+=(1-critChance)*Math.max(1,Math.floor(normal-armour))+critChance*Math.max(1,Math.floor(critical-armour));
+    exposed+=(1-critChance)*Math.max(1,Math.floor(normal))+critChance*Math.max(1,Math.floor(critical));
   }
   armoured/=samples;
   exposed/=samples;
   const firstBreaking=armour<=1?min:Math.ceil(2*armour/factor);
-  const chance=Math.max(0,max-Math.max(min,firstBreaking)+1)/spread;
+  const criticalBreaking=Math.ceil(firstBreaking/critMultiplier);
+  const odds=minimum=>Math.max(0,max-Math.max(min,minimum)+1)/spread;
+  const chance=(1-critChance)*odds(firstBreaking)+critChance*odds(criticalBreaking);
   const untilDead=hp/armoured;
   const untilBreak=chance>0?-Math.expm1(untilDead*Math.log1p(-chance))/chance:untilDead;
   return Math.max(1,untilBreak+Math.max(0,hp-untilBreak*armoured)/exposed);
@@ -254,9 +274,11 @@ function combatPlannerFight(target, area, player, trials, seed) {
   }).reduce((sum,m)=>sum+m.Value,0);
   const enemyEvasion=Math.max(1,Math.floor(Math.floor((enemy.level(publicNode('CombatStyle',stance.CombatStyle).data.EvasionLevels)+9)*
     (64+enemy.stat(stance.EvasionStat)))*(1+evasionMod)));
-  const probability=combatHitProbability(player.accuracy,enemyEvasion);
-  const chainedChance=combatHitProbability(player.accuracyWithChain,enemyEvasion);
-  const incoming=combatHitProbability(Math.max(1,Math.floor((enemy.level(enemyStyle.AccuracyRatingLevels)+9)*(64+enemy.stat(enemyStance.AccuracyStat)))),player.evasion(enemyStance));
+  const visibility=player.visibility?.(area?.data.Darkness||0)??1;
+  const visible=rating=>Math.max(1,Math.trunc(rating*visibility));
+  const probability=combatHitProbability(visible(player.accuracy),enemyEvasion);
+  const chainedChance=combatHitProbability(visible(player.accuracyWithChain),enemyEvasion);
+  const incoming=combatHitProbability(Math.max(1,Math.floor((enemy.level(enemyStyle.AccuracyRatingLevels)+9)*(64+enemy.stat(enemyStance.AccuracyStat)))),visible(player.evasion(enemyStance)));
   const triangle=idleData().data('CombatTriangleBonus',player.style+'Vs'+bare(enemyStance.CombatStyle));
   const forSide=(name,side)=>triangle?.Bonuses?.Component?.find(x=>x.Stat?.Name===name&&bare(x.LocalContext?.Component?.Component)===side)?.Value||0;
   const resistance=(prot,power,side)=>idleClamp(idleClamp(prot/Math.max(1,power+prot)+(side==='Player'?player.resistance:0),.7)*(1+forSide('ResistanceCombatTriangle',side)),1);
@@ -268,12 +290,16 @@ function combatPlannerFight(target, area, player, trials, seed) {
   const playerMin=player.minimum(playerMax);
   const enemyMax=Math.max(1,Math.floor(stats.maxHits[0].maxHit*(1+forSide('MaxHitCombatTriangle','Enemy'))));
   const advanced = [...player.unsupported];
-  if (raw.Attacks?.length||raw.Passives?.length||area?.data.Passives?.length||area?.data.Effect||area?.data.Darkness||stats.ward||battle.unresolved.size) advanced.push('Enemy or area has additional mechanics');
+  if (raw.Attacks?.length||raw.Passives?.length||area?.data.Passives?.length||area?.data.Effect||
+    (area?.data.Darkness&&!player.input.simulateDarkness)||stats.ward||battle.unresolved.size) advanced.push('Enemy or area has additional mechanics');
   const reward=combatPlannerLoot(target);
-  const expectedHit=Math.max(1,(playerMax+playerMin)/2*outFactor-stats.armour);
+  const average=(playerMax+playerMin)/2;
+  const critChance=player.critChance||0, critMultiplier=player.critMultiplier||1;
+  const expectedHit=(1-critChance)*Math.max(1,average*outFactor-stats.armour)+
+    critChance*Math.max(1,average*critMultiplier*outFactor-stats.armour);
   if (advanced.length || !trials) {
     const breakHits=player.input.breakableArmourBenchmark&&stats.armour>0&&outFactor>0?
-      combatBreakableArmourHits(stats.hitpoints,playerMin,playerMax,outFactor,stats.armour):null;
+      combatBreakableArmourHits(stats.hitpoints,playerMin,playerMax,outFactor,stats.armour,critChance,critMultiplier):null;
     const hits=breakHits??stats.hitpoints/expectedHit;
     return {node:target,area,advanced,reward,probability,incoming,benchmark:true,
       time:hits/probability*player.interval+player.spawn,
@@ -299,7 +325,9 @@ function combatPlannerFight(target, area, player, trials, seed) {
           continue;
         }
         if (player.chaining&&!charged) chain+=player.chaining.gain;
-        const hit=damageOf(roll(charged?player.minimum(playerMax,player.chaining.min):playerMin,playerMax),outFactor,ea);
+        let baseHit=roll(charged?player.minimum(playerMax,player.chaining.min):playerMin,playerMax);
+        if(critChance>0&&random()<critChance)baseHit=Math.floor(baseHit*critMultiplier);
+        const hit=damageOf(baseHit,outFactor,ea);
         const effective=Math.min(targetHP,hit);
         damage+=effective;
         prayerXP+=player.prayerXp(effective);

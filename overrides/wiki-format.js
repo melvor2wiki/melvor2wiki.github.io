@@ -147,7 +147,9 @@ function formatV2Pets() {
   const pets = byType.get('Pet') || [];
   main.innerHTML = '<h1>Pets</h1><p>Pets provide permanent bonuses once unlocked. Their effects remain active without equipping them.</p>' +
     wikiSection('drop-rates', 'Drop Rates', '<p>For pets earned through skill XP, each XP gain gives a separate roll. Divide the XP from that gain by the pet’s scale factor to find its chance. Most skill pets use <strong>13,034,431</strong>.</p><p>For example, a 100 XP gain gives about <strong>' + publicChanceDisplay(100 / 13034431) + '</strong> per roll. A 1,000 XP gain gives about <strong>' + publicChanceDisplay(1000 / 13034431) + '</strong>. Larger XP gains improve each roll; faster actions give more rolls.</p><p>Every roll is independent. A long dry streak does not improve the next roll, and reaching 13 million total XP does not guarantee a pet. With 100 XP per action and a scale factor of 13,034,431, at least ' + number(dropEstimateAttempts(100/13034431,.5)) + ' actions give a 50% chance of finding it at least once.</p><p>Some pets instead require a task or a specific event. Their own pages list those conditions.</p>') +
+    wikiSection('drop-calculator', 'Drop Rate Calculator', dropEstimateMarkup([],{guide:true})) +
     wikiSection('pet-list', 'Pet List', table(['Pet', 'Unlock Conditions', 'Effect'], pets.map(p => [link(p, true), wikiPetChance(p), wikiAllBonusText(p.data.Bonuses, p)]), true));
+  dropEstimateBind([],{guide:true});
 }
 function publicRoute(screen, params) {
   if (screen === 'famiglie') {
@@ -173,6 +175,7 @@ function publicRoute(screen, params) {
   if (screen === 'guides') {publicGuides();return true;}
   if (screen === 'guide') {publicGuides(params.get('id'));return true;}
   if (screen === 'suggest') {publicSuggest(params);return true;}
+  if (screen === 'categoria' && params.get('id') === 'shops' && params.has('category')) return shopPurchaseDirectory(params);
   if ((screen === 'categoria' && params.get('id') === 'enemies') || (screen === 'famiglia' && params.get('id') === 'Enemy')) {publicMonsterList();return true;}
   return false;
 }

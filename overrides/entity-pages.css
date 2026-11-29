@@ -6,3 +6,20 @@
 .drop-estimate-form select { max-inline-size:100%; }
 .entity-v2 #drop-calculator { clear: both; }
 .drop-estimate-form label[hidden] { display:none; }
+.drop-estimate-form > label { margin-inline-end:.75rem; }
+.drop-estimate-fields:empty, .drop-estimate-fields:not(:has(label:not([hidden]))) { display:none; }
+.drop-estimate-save { margin-top:1rem; }
+.drop-estimate-save > p { margin:.4rem 0; }
+.drop-estimate-folder { margin-top:.55rem; }
+.drop-estimate-layout { display:grid; grid-template-columns:minmax(0, 2fr) minmax(14rem, 1fr); gap:1rem; align-items:start; }
+.drop-estimate-result { min-width:0; }
+.drop-estimate-result table { min-width:0; width:100%; }
+.drop-estimate-result th, .drop-estimate-result td { white-space:normal; }
+.drop-estimate-setup { border:1px solid var(--line); padding:.65rem .85rem; overflow-wrap:anywhere; }
+.drop-estimate-setup h3 { margin:0 0 .5rem; }
+.drop-estimate-setup dl { display:grid; grid-template-columns:minmax(5rem, 1fr) minmax(0, 2fr); gap:.3rem .55rem; }
+.drop-estimate-setup dt { font-weight:600; }
+.drop-estimate-setup dd { margin:0; }
+@media(max-width:850px) {
+  .drop-estimate-layout { grid-template-columns:minmax(0, 1fr); }
+}

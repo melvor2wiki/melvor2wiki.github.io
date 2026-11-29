@@ -10,8 +10,9 @@ function combatStatsStatIcon(id) {
   const artwork = {
     AttackInterval:'TimeInterval_48', SpawnInterval:'TimeInterval_48',
     Armour:'Assets/Icons/Defence_64.png', ProtectionRating:'Assets/Icons/Defence_64.png',
-    Resistance:'Assets/Icons/Defence_64.png', MaximumWard:'Assets/Skills/Prayer/Ward.png',
-    WardDamage:'Assets/Skills/Prayer/Ward.png', AreaEffectResistance:'Assets/Skills/Prayer/Protect.png',
+    // The game's character_ward_label scene displays Assets/Items/WardingShield.png.
+    Resistance:'Assets/Icons/Defence_64.png', MaximumWard:'WardingShield',
+    WardDamage:'WardingShield', AreaEffectResistance:'Assets/Skills/Prayer/Protect.png',
     Light:'Assets/Items/GlowstoneRing.png', Darkness:'Assets/Icons/TimeOfDay/Night.png',
     Lifesteal:'Lifesteal', Healing:'HealSplat', Hitpoints:'Assets/Icons/Hitpoints.png',
     AutoEatThreshold:'Assets/Icons/Cooking.png', AutoEatEfficiency:'Assets/Icons/Cooking.png',

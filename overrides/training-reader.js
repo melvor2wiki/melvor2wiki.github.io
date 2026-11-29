@@ -15,7 +15,7 @@ function readerNotes(id) {
     Astrology:['Study the best XP constellation you have unlocked. Change earlier if another constellation has a bonus you need now.','Unlock useful nodes for the skill you plan to train next. Their long-term benefit can be worth more than a small Astrology XP lead.','Study speed and XP help training directly. Event and knowledge bonuses serve different goals.'],
     Thieving:['Higher-level targets can be slower once you count failed attempts, stuns and food. Compare the whole cycle before switching.','Bring enough food for the session. If damage forces you to stop, use an easier target even when its listed XP/s is lower.','Stealth improves success until it reaches 100%. After that, more stealth does not speed up that target.'],
     Hunting:['Choose an animal for the materials you need, then shorten the slower part of its hunt.','Use its matching tool and trap. Add the preferred bait when you can replace it cheaply.','A faster trap does little if most of the hunt is spent tracking. Improve the phase that takes longest.'],
-    Farming:['Keep every unlocked plot growing. Pick crops by both XP and the supplies your other skills need.','Reserve seeds for the next planting. Grow herbs for [Skill:Herblore] and food or feed alongside your XP crops.','Plots work in parallel. Treat the crop table as a per-harvest comparison, not a single active-action XP/s ranking.'],
+    Farming:['Grow crops in parallel and compare the time needed to replace your seeds.','Reserve seeds for the next planting. Grow herbs for [Skill:Herblore] and food or feed alongside your XP crops.','Farming XP boosts apply at harvest. Shorter growth and regrowth timers let you harvest more often.'],
     Ranching:['Start with animals you can keep fed, then fill more space as your supply grows.','Keep enough produce for feed and treats before selling the surplus. A larger herd is useful only if you can maintain it.','Compare maturity, production time and upkeep together; the purchase price alone does not tell you the best animal.'],
     Agility:['Practise the techniques your next useful course needs, then move to that course when you meet its requirements.','Keep food available for failed obstacles. Use a simpler course when failures make a harder one slow or costly.','Shorter obstacles help, but technique level and difficulty decide how reliably you finish them.'],
     Attack:['Use a stance that awards Attack XP and a weapon that hits your target reliably.','Start with [Enemy:Golbin], then move to sustainable Slayer targets or enemies with useful drops.','Compare damage dealt per second, not maximum hit alone. A stronger weapon can lose time through misses.'],
@@ -51,13 +51,14 @@ function readerExtraRequirements(n,id) {
 }
 function readerUnlockTraining(id) {
   if(['Attack','Strength','Defence','Hitpoints','Ranged'].includes(id))return readerCombatTraining(id);
+  if(id==='Farming')return farmingTrainingSection();
   const nodes=guideV2UnlockNodes(id),ranges=guideV2UnlockRanges(id,nodes);
   let html='<p>'+readerText(readerNotes(id)[0])+'</p>';
   if(id==='Hunting')return html+table(['Level','Hunt','Tool','Trap','Bait'],ranges.map(r=>[guideV2RangeLabel(r),r.nodes.map(n=>link(n,true)).join('<br>')||'Keep your current hunt',r.nodes.map(n=>guideV2Ref('HuntingTool',n.data.Tool)).join('<br>'),r.nodes.map(n=>guideV2Ref('HuntingTrapType',n.data.TrapType)).join('<br>'),r.nodes.map(n=>guideV2Ref('Item',n.data.PreferredBait)).join('<br>')]),true)+'<p>'+readerText(readerNotes(id)[1])+'</p><p>A failed trap can add more tracking steps. Animal discovery, journal levels and trap failure bonuses change the cycle, so these are supply choices by unlock level rather than a claimed fastest XP route.</p>';
-  if(id==='Farming'||id==='Ranching'){
+  if(id==='Ranching'){
     html+='<p>'+readerText(readerNotes(id)[1])+'</p>';
-    const rows=nodes.slice().sort((a,b)=>guideV2Level(a,id)-guideV2Level(b,id)).map(n=>[numericCell(guideV2Level(n,id)),link(n,true),numericCell(n.data.BaseExperience),numericCell((id==='Farming'?n.data.BaseInterval:n.data.ProductInterval)/1000,' s'),publicItems(id==='Farming'?n.data.Ingredients?.Items:n.data.Eats,n),publicItems(n.data.Products||(n.data.Product?[n.data.Product]:[]),n)]);
-    return html+table(['Level',id==='Farming'?'Crop':'Animal','XP',id==='Farming'?'Growth time':'Production time',id==='Farming'?'Seeds':'Feed','Products'],rows,true)+'<p>'+(id==='Farming'?'XP is per base harvest. Grow crops in parallel; care, pests and regrowth change the full cycle.':'XP is the configured animal value. Maturity, satisfaction and lifespan affect the full return; this is not a sustained XP/s ranking.')+'</p>';
+    const rows=nodes.slice().sort((a,b)=>guideV2Level(a,id)-guideV2Level(b,id)).map(n=>[numericCell(guideV2Level(n,id)),link(n,true),numericCell(n.data.BaseExperience),numericCell(n.data.ProductInterval/1000,' s'),publicItems(n.data.Eats,n),publicItems(n.data.Products||(n.data.Product?[n.data.Product]:[]),n)]);
+    return html+table(['Level','Animal','XP','Production time','Feed','Products'],rows,true)+'<p>XP is the configured animal value. Maturity, satisfaction and lifespan affect the full return; this is not a sustained XP/s ranking.</p>';
   }
   return html+table(['Level','Next options','Other requirements'],ranges.map(r=>[guideV2RangeLabel(r),r.nodes.map(n=>link(n,true)).join('<br>')||'Keep your current action',r.nodes.map(n=>readerExtraRequirements(n,id)||'—').join('<br>')]),true)+'<p>'+readerText(readerNotes(id)[1])+'</p>';
 }
@@ -181,13 +182,14 @@ function publicGuides(id) {
   const trainingTitle='Training (1–99)';
   const sections=[[rates?'fastest-route':'leveling',trainingTitle],['boosters','Boosters']];
   main.innerHTML='<article class="training-guide-v2 reader-guide"><h1>'+escape(skill.name)+'/Training</h1><p class="guide-back">&lt; '+link(skill,true)+'</p>'+
-    wikiContents(sections)+wikiSection(sections[0][0],trainingTitle,rates?trainingPlanSection(id):trainingManualSection()+readerUnlockTraining(id))+
+    wikiContents(sections)+wikiSection(sections[0][0],trainingTitle,rates?trainingPlanSection(id):(id==='Farming'?'':trainingManualSection())+readerUnlockTraining(id))+
     wikiSection('boosters','Boosters','<p>'+readerText(notes[2])+'</p>'+readerBoosters(skill))+
     '<details class="guide-calculation"><summary>How the rates are calculated</summary>'+
-      (id==='Thieving'?'<p>The route includes successful and failed attempts, every stage, the base 2-second stun and food supply time where modeled. Base Stealth equals Thieving level. Check <a href="#/save">Save Analyzer</a> to compare your equipped tools.</p>':guideV2Method(id))+
+      (id==='Thieving'?'<p>The route includes successful and failed attempts, every stage, the base 2-second stun and food supply time where modeled. Base Stealth equals Thieving level. Check <a href="#/save">Save Analyzer</a> to compare your equipped tools.</p>':id==='Farming'?farmingTrainingAssumptions():guideV2Method(id))+
     '</details></article>';
   trainingStartPlanner(id);
   trainingStartManual(id);
+  if(id==='Farming')farmingStartTraining();
   const anchor=main.querySelector('.wiki-toc a[data-jump="boosters"]');
   if(anchor){const list=document.createElement('ol');for(const heading of main.querySelectorAll('#boosters > h3')){const li=document.createElement('li'),a=document.createElement('a');a.href='#'+heading.id;a.dataset.jump=heading.id;a.textContent=heading.textContent;li.append(a);list.append(li);}anchor.closest('li').append(list);}
 }

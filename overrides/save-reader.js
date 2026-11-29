@@ -171,6 +171,40 @@ function wikiSaveAstrology(reader) {
   });
 }
 
+function wikiSaveCombatStances(row) {
+  // Player writes GlobalHealth, Character state, then selected and loadout stances.
+  row.region();
+  row.region(); // Ward
+  row.region(); // Turn timer
+  const turn=row.i32();
+  row.bool(); // Is executing
+  if(turn===1){
+    row.str(); // Attack
+    row.bool(); // Hit timer auto-restart
+    row.take(3*4+4*4); // Timer integers and hit counters
+  }else if(turn===2){
+    row.str(); // Stun effect
+    row.i32(); // Turns left
+  }else if(turn!==0)throw new Error('Unknown combat turn');
+  row.i32(); // Last damage
+  row.i64(); // Current tick
+  row.list(reader=>reader.str()); // Stances used in this fight
+  row.bool(); // Armour broken
+  return row.entries(reader=>[reader.str(),reader.str()]);
+}
+
+function wikiSaveCombatPrayers(row) {
+  return row.list(reader=>{
+    reader.str(); // Prayer slot
+    const slot=reader.region();
+    slot.optional(); // Selected prayer
+    if(!slot.bool())return '';
+    const state=slot.i32();
+    const prayer=slot.str();
+    return state===1||state===2?prayer:'';
+  }).filter(Boolean);
+}
+
 function wikiSaveParse(bytes) {
   const r = new WikiSaveReader(bytes), version = r.i32();
   if (version !== 31 && version !== 32) throw new Error('Unsupported save version');
@@ -230,6 +264,8 @@ function wikiSaveParse(bytes) {
   }),new Map());
   save.techniques = component('Agility','Techniques',row => row.entries(r => [r.str(),r.region().f64()]),new Map());
   save.magic = component('Combat','MagicSpells',row => [row.optional(),row.optional()],[]);
+  save.combatStances = component('Combat','Player',wikiSaveCombatStances,new Map());
+  save.combatPrayers = component('Combat','Prayer',wikiSaveCombatPrayers,null);
   save.combatFood = component('Combat','Food',row => row.optional(),'');
   save.thievingFood = component('Thieving','Food',row => row.optional(),'');
   save.agilityFood = component('Agility','Food',row => row.optional(),'');

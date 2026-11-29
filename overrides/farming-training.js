@@ -1,0 +1,235 @@
+function farmingPlotLabel(node) {
+  const category=node?.data?.Category;
+  return category&&(node.type==='FarmingRecipe'||node.type==='FarmingPlot')
+    ? publicNode('FarmingCategory',category)?.name||human(category) : '';
+}
+
+function farmingDuration(seconds) {
+  if(!Number.isFinite(seconds))return 'Unavailable';
+  const [unit,scale]=seconds>=86400?['d',86400]:['h',3600];
+  return number(seconds/scale)+' '+unit;
+}
+
+function farmingSeedMethods(item) {
+  farmingSeedMethods.cache ||= new Map();
+  if(!farmingSeedMethods.cache.has(item.key)){
+    const refs=(incoming.get(item.key)||[]).filter(r=>r.role==='source');
+    farmingSeedMethods.cache.set(item.key,{refs,methods:dropEstimateSources(refs)});
+  }
+  return farmingSeedMethods.cache.get(item.key);
+}
+
+function farmingSeedModel(support) {
+  const memo=new Map();
+  let money;
+  function acquire(item,level,parents=new Set()){
+    if(!item||parents.has(item.key))return null;
+    const key=level+'/'+item.key;
+    if(!parents.size&&memo.has(key))return memo.get(key);
+    const levelFor=skill=>skill==='Farming'?level:support;
+    const ancestry=new Set([...parents,item.key]);
+    let best=null;
+    for(const method of farmingSeedMethods(item).methods){
+      const {node,rolls}=method;
+      if(!trainingEligible(node,levelFor,true)||!rolls?.length)continue;
+      const d=node.data;
+      const yields=rolls.flat().reduce((sum,row)=>sum+row.p*(row.low+row.high)/2,0);
+      if(!(yields>0))continue;
+      let duration,inputs=[],currencies=[];
+      if(node.type==='Item'){
+        duration=0;
+        inputs=[{Item:node.id,Quantity:1}];
+      }else if(node.type==='ShopPurchase'){
+        if(d.DefaultBuyLimit>0)continue;
+        duration=0;
+        inputs=d.Costs?.Items||[];
+        currencies=d.Costs?.Currencies||[];
+      }else if(node.type==='ThievingRecipe'){
+        const timing=thievingTiming(node,support);
+        duration=method.trigger==='completion'?timing.seconds:timing.seconds/timing.wins;
+      }else if(['WoodcuttingRecipe','FishingRecipe','MiningRecipe','FiremakingRecipe','ArtisanRecipe'].includes(node.type)){
+        duration=method.min?(method.min+(method.max||method.min))/2:null;
+        inputs=moneyRecurringInputs(node);
+        currencies=d.Ingredients?.Currencies||[];
+      }
+      if(!Number.isFinite(duration)||!inputs||currencies.some(c=>bare(c.Currency)!=='GoldPieces'))continue;
+      const upstream=inputs.map(input=>({input,source:acquire(publicNode('Item',input.Item),level,ancestry)}));
+      if(upstream.some(row=>!row.source))continue;
+      const cash=currencies.reduce((sum,entry)=>sum+entry.Quantity,0);
+      if(cash){
+        money ||= moneySourceModel(support);
+        if(!(money.gpPerSecond>0))continue;
+        duration+=cash/money.gpPerSecond;
+      }
+      duration+=upstream.reduce((sum,row)=>sum+row.source.seconds*row.input.Quantity,0);
+      const seconds=duration/yields;
+      if(!best||seconds<best.seconds)best={method,seconds,upstream};
+    }
+    // A nested visit may rule out a circular source specific to its caller.
+    if(!parents.size)memo.set(key,best);
+    return best;
+  }
+  return acquire;
+}
+
+function farmingTrainingChoices(crops,level,profile,acquire) {
+  const levelFor=skill=>skill==='Farming'?level:profile.support;
+  const eligible=node=>trainingEligible(node,levelFor,true);
+  const available=new Map();
+  for(const plot of byType.get('FarmingPlot')||[]){
+    if(!eligible(plot))continue;
+    const category=plot.data.Category;
+    if(!available.has(category))available.set(category,[]);
+    available.get(category).push(plot);
+  }
+  const options=new Map();
+  for(const node of crops){
+    const data=node.data,category=data.Category,plots=available.get(category);
+    const categoryNode=publicNode('FarmingCategory',category);
+    if(!plots||!eligible(node)||(categoryNode&&!eligible(categoryNode)))continue;
+    const growth=data.BaseInterval/1000,regrowth=(data.RegrowInterval||0)/1000;
+    const regrows=regrowth>0?Math.max(0,data.Regrows||0):0,harvestXP=data.BaseExperience;
+    if(!(harvestXP>0)||!(growth>0))continue;
+    const supplies=data.Ingredients?.Items||[];
+    const sources=profile.banked?[]:supplies.map(input=>acquire(publicNode('Item',input.Item),level));
+    if(!profile.banked&&(sources.some(source=>!source)||data.Ingredients?.Currencies?.length))continue;
+    const prep=sources.reduce((sum,source,index)=>sum+source.seconds*supplies[index].Quantity,0);
+    const cycle=growth+regrows*regrowth,xp=harvestXP*(1+regrows)*plots.length;
+    const choice={node,plots,growth,regrowth,regrows,harvestXP,prep,passiveRate:xp/cycle,load:prep*plots.length/cycle};
+    if(!options.has(category))options.set(category,[]);
+    options.get(category).push(choice);
+  }
+  const selected=[];
+  let passive=0,load=0;
+  // Rank parallel categories with shared supply effort. The timeline below
+  // also allows gathering to overlap growth on other plots.
+  while(options.size){
+    const best=[...options.values()].flat().reduce((previous,choice)=>{
+      const rate=(passive+choice.passiveRate)/(1+load+choice.load);
+      return rate>(previous?.rate||passive/(1+load))?{choice,rate}:previous;
+    },null)?.choice;
+    if(!best)break;
+    selected.push(best);
+    passive+=best.passiveRate;
+    load+=best.load;
+    options.delete(best.node.data.Category);
+  }
+  return selected;
+}
+
+function farmingTrainingPlan(crops,profile,acquire) {
+  const target=trainingXP(profile.to),growing=new Map(),stages=[];
+  let xp=profile.currentXP,elapsed=0,supplyEnd=0,level=profile.from,choices=[],stage=null;
+  let nextThreshold=trainingXP(level+1);
+  function choose() {
+    choices=farmingTrainingChoices(crops,level,profile,acquire);
+    const key=choices.map(c=>c.node.key+'/'+c.plots.length).sort().join('|');
+    if(stage?.key!==key){
+      stage={key,from:level,to:level,choices,start:elapsed,end:elapsed,prep:0};
+      stages.push(stage);
+    }
+  }
+  if(xp<target)choose();
+  while(xp<target){
+    for(const choice of choices){
+      for(const plot of choice.plots){
+        if(growing.has(plot.key))continue;
+        supplyEnd=Math.max(elapsed,supplyEnd)+choice.prep;
+        growing.set(plot.key,{choice,at:supplyEnd+choice.growth,remaining:choice.regrows});
+      }
+    }
+    if(!growing.size)break;
+    const nextHarvest=Math.min(...[...growing.values()].map(plot=>plot.at));
+    stage.prep+=Math.max(0,Math.min(nextHarvest,supplyEnd)-elapsed);
+    elapsed=nextHarvest;
+    for(const [key,plot] of growing){
+      if(plot.at!==elapsed)continue;
+      xp+=plot.choice.harvestXP;
+      if(plot.remaining>0){
+        plot.remaining--;
+        plot.at+=plot.choice.regrowth;
+      }else growing.delete(key);
+    }
+    stage.end=elapsed;
+    if(xp>=nextThreshold){
+      while(level<profile.to&&xp>=nextThreshold){
+        level++;
+        nextThreshold=trainingXP(level+1);
+      }
+      stage.to=level;
+      if(xp<target)choose();
+    }
+  }
+  return {stages,elapsed,reached:level};
+}
+
+function farmingSourceName(method) {
+  const {node}=method;
+  const skill=({Enemy:'Combat',Dungeon:'Combat',ThievingRecipe:'Thieving',WoodcuttingRecipe:'Woodcutting',
+    HuntingAnimal:'Hunting',ShopPurchase:'Shop',Item:'Open',FarmingRecipe:'Farming',
+    FishingRecipe:'Fishing',MiningRecipe:'Mining',FiremakingRecipe:'Firemaking'})[node.type];
+  return (skill?escape(skill)+' · ':'')+link(node);
+}
+
+function farmingSourceLine(item,source) {
+  if(!item)return 'Source unavailable';
+  if(source){
+    const chain=source.upstream.map(({source})=>farmingSourceName(source.method)).join(', ');
+    return farmingSourceName(source.method)+' · '+publicChanceDisplay(source.method.p)+' '+escape(source.method.name)+
+      (chain?' · via '+chain:'')+' · ~'+trainingTime(source.seconds)+'/unit';
+  }
+  const {refs,methods}=farmingSeedMethods(item);
+  const method=methods.slice().sort((a,b)=>b.p-a.p)[0];
+  return (method?farmingSourceName(method)+' · '+publicChanceDisplay(method.p)+' '+escape(method.name)+' · ':
+    refs.length?link(refs[0].from)+' · ':'')+'Timing unavailable';
+}
+
+function farmingTrainingSection() {
+  return '<p>'+readerText(readerNotes('Farming')[0])+'</p>'+
+    '<form id="farming-training">'+trainingTargetFields()+
+    '<label>Other skills at level <input name="support" type="number" min="1" max="99" value="99" required></label> '+
+    '<label>Effective XP/hour <input name="rate" type="number" min="0" step="any" placeholder="Optional"></label> '+
+    '<label><input name="banked" type="checkbox"> Use banked planting supplies</label></form>'+
+    '<div id="farming-training-result" aria-live="polite"></div>'+
+    '<h3>Planting supplies</h3><p>Obtained from shows one source per input. Open a seed or material for all sources.</p>'+
+    '<div id="farming-training-sources"></div>';
+}
+
+function farmingStartTraining() {
+  const form=main.querySelector('#farming-training');
+  if(!form)return;
+  const crops=guideV2UnlockNodes('Farming').slice().sort(wikiByLevel);
+  const result=main.querySelector('#farming-training-result'),sources=main.querySelector('#farming-training-sources');
+  const render=()=>{
+    const profile={...trainingTargetValues(form),support:form.elements.support.valueAsNumber,banked:form.elements.banked.checked};
+    const acquire=farmingSeedModel(profile.support),plan=farmingTrainingPlan(crops,profile,acquire);
+    const remaining=Math.max(0,trainingXP(profile.to)-profile.currentXP),measuredRate=form.elements.rate.valueAsNumber;
+    result.innerHTML='<p><strong>'+number(remaining)+' XP left to level '+profile.to+'</strong>'+
+      (plan.reached>=profile.to&&remaining?' · Estimated elapsed time <strong>'+farmingDuration(plan.elapsed)+'</strong>':'')+
+      (measuredRate>0&&remaining?' · At your measured rate <strong>'+farmingDuration(remaining*3600/measuredRate)+'</strong>':'')+'</p>'+
+      (plan.reached<profile.to?'<p>The timed route ends at level '+plan.reached+'. Check seed sources or select banked planting supplies.</p>':'')+
+      (plan.stages.some(stage=>stage.choices.length)?table(['Levels','Plant by plot type','Supply work','Elapsed time'],
+        plan.stages.filter(stage=>stage.choices.length).map(stage=>[
+          sortValue(stage.from+' → '+stage.to,stage.from,true),
+          stage.choices.map(c=>escape(farmingPlotLabel(c.node))+' ×'+number(c.plots.length)+' · '+link(c.node)+
+            (c.regrows?' ('+number(c.regrows)+' regrowths)':'')).join('<br>'),
+          stage.prep?trainingTime(stage.prep):'—',
+          sortValue(farmingDuration(stage.end-stage.start),stage.end-stage.start,true)
+        ]),true):'');
+    sources.innerHTML=table(['Level','Crop','Plot type','Planting supplies','Obtained from'],crops.map(node=>{
+      const level=guideV2Level(node,'Farming');
+      const inputs=(node.data.Ingredients?.Items||[]).map(input=>publicNode('Item',input.Item));
+      return [numericCell(level),link(node,true),escape(farmingPlotLabel(node)),guideV2Quantity(node.data.Ingredients?.Items),
+        inputs.map(item=>farmingSourceLine(item,acquire(item,Math.max(level,profile.from)))).join('<br>')||'—'];
+    }),true);
+  };
+  trainingTargetEvents(form,'Farming',render);
+}
+
+function farmingTrainingAssumptions() {
+  return '<p>The estimate starts with empty plots, assumes level-eligible plots are purchased and other unlocks are met.'+
+    ' It credits base XP when crops are harvested, keeps regrowing crops planted and gathers supplies while other plots grow.</p>'+
+    '<p>Supply work uses expected items per roll at base rates, including drop probability and quantity. Thieving timing includes failures and stuns.'+
+    ' One supply activity runs at a time. Routes with unavailable timing or finite shop stock stay outside the repeating estimate.'+
+    ' Crop care, food, delays, bonuses and plot purchase time are outside the estimate.</p>';
+}

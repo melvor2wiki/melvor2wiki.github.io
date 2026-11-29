@@ -16,6 +16,52 @@ function entityV2Money(q, id) {
   const currency = publicNode('Currency', id || 'MelvorBase:GoldPieces');
   return '<span class="entity-money">' + (currency ? icon(currency) : '') + number(q) + '</span>';
 }
+function shopPurchaseLocation(n) {
+  const section = publicNode('ShopSubcategory', n.data.Subcategory);
+  const category = publicNode('ShopCategory', section?.data.Category);
+  if (!category) return '';
+  const directory = route('categoria', {id:'shops'});
+  const categoryUrl = route('categoria', {id:'shops', category:category.id});
+  const sectionUrl = route('categoria', {id:'shops', category:category.id, section:section.id});
+  return '<a href="' + directory + '">Shop</a> › <a href="' + escape(categoryUrl) + '">' + escape(category.name) +
+    '</a> › <a href="' + escape(sectionUrl) + '">' + escape(section.name) + '</a>';
+}
+function shopPurchaseDirectory(params) {
+  const category = publicNode('ShopCategory', params.get('category'));
+  const section = publicNode('ShopSubcategory', params.get('section'));
+  if (!category || params.has('section') && section?.data.Category !== category.id) return false;
+  const sections = section ? [section] : (byType.get('ShopSubcategory') || []).filter(n => n.data.Category === category.id);
+  const purchases = byType.get('ShopPurchase') || [];
+  const categoryUrl = route('categoria', {id:'shops', category:category.id});
+  const parent = '<p><a href="#/categoria?id=shops">Shop and Upgrades</a>' +
+    (section ? ' › <a href="' + escape(categoryUrl) + '">' + escape(category.name) + '</a>' : '') + '</p>';
+  const body = sections.map(s => {
+    const records = purchases.filter(n => n.data.Subcategory === s.id);
+    const sectionUrl = route('categoria', {id:'shops', category:category.id, section:s.id});
+    return (section ? '' : '<h2><a href="' + escape(sectionUrl) + '">' + escape(s.name) + '</a></h2>') +
+      (records.length ? table(['Purchase','Requirements','Cost','Items received'],records.map(n => [
+        link(n,true), requirements(n), wikiCosts(n.data.Costs,n), wikiCosts(n.data.Provides,n)
+      ]),true) : '<p>No purchases in this section.</p>');
+  }).join('');
+  main.innerHTML = '<article class="entity-v2"><header class="page-head"><h1>' + escape((section || category).name) +
+    '</h1></header>' + parent + body + '</article>';
+  return true;
+}
+function entityV2RanchingEnclosures(animal) {
+  const enclosures = (byType.get('RanchingEnclosure') || []).filter(n => n.data.Animals?.includes(animal.id));
+  const upgrades = new Set(enclosures.map(n => n.data.UpgradesTo));
+  return enclosures.filter(n => !upgrades.has(n.id)).map(n => link(n,true)).join('<br>');
+}
+function entityV2RanchingTreat(treat) {
+  return number(treat.Quantity) + ' × ' + entityV2Named('Item',treat.Item) +
+    ' · +' + number(treat.Satisfaction * 100) + ' percentage points satisfaction';
+}
+function entityV2RanchingProducts(animal) {
+  return (animal.data.Products || []).map(p => number(p.Quantity) + ' × ' + entityV2Named('Item',p.Item)).join('<br>') || '—';
+}
+function entityV2RanchingInterval(animal) {
+  return Number.isFinite(animal.data.ProductInterval) ? farmingDuration(animal.data.ProductInterval / 1000) : '—';
+}
 function entityV2Infobox(n, rows) {
   const artwork = n.data.CoverBackground || n.image;
   const src = /missing_artwork|placeholder/i.test(artwork || '') ? '' : imageSource(artwork);
@@ -25,6 +71,8 @@ function entityV2Infobox(n, rows) {
 }
 function entityV2RecordFacts(n) {
   const d = n.data, rows = [];
+  if (n.type === 'ShopPurchase') rows.push(['Shop location', shopPurchaseLocation(n)]);
+  if (n.type === 'FarmingRecipe') rows.push(['Plot type', escape(farmingPlotLabel(n))]);
   if (n.type === 'ThievingRecipe' && d.Category) {
     const location = publicNode('ThievingLocation', d.Category);
     if (location) rows.push(['Area', link(location, true)]);
@@ -32,7 +80,13 @@ function entityV2RecordFacts(n) {
   const req = entityV2Requirements(n);
   if (req && req !== '—') rows.push(['Requirements', req]);
   for (const [label, info] of metrics(n)) {
-    if (label !== 'Required Level') rows.push([label === 'Base XP' ? 'XP' : label, escape(info)]);
+    if (label !== 'Required Level') rows.push([label === 'Base XP' ? 'XP' : label,
+      escape(label === 'Base Production Interval' ? entityV2RanchingInterval(n) : info)]);
+  }
+  if (n.type === 'RanchingAnimal') {
+    rows.push(['Starter enclosure', entityV2RanchingEnclosures(n)], ['Purchase cost', wikiCosts(d.PurchaseCosts,n)]);
+    if (d.Eats?.length) rows.push(['Food', publicItems(d.Eats,n)]);
+    if (d.Treats?.length) rows.push(['Treats', d.Treats.map(entityV2RanchingTreat).join('<br>')]);
   }
   if (n.type === 'ThievingRecipe') {
     if (Number.isFinite(d.Stages)) rows.push(['Stages', number(d.Stages)]);
@@ -185,8 +239,11 @@ function entityV2ItemEffects(n) {
 function publicItem(n) {
   const refs = incoming.get(n.key) || [], cap = n.data.Capabilities || {}, sections = [];
   const sources = entityV2Unique(refs.filter(r => r.role === 'source' && publicLinkable(r.from) && !/Task|Quest/.test(r.from.type)));
-  const creation = sources.filter(r => ['ArtisanRecipe','CookingRecipe','HerbloreRecipe','GrainMillRecipe','FarmingRecipe'].includes(r.from.type));
-  const loot = sources.filter(r => !creation.includes(r));
+  const creationTypes = new Set(['ArtisanRecipe','CookingRecipe','HerbloreRecipe','GrainMillRecipe','FarmingRecipe']);
+  const creation = sources.filter(r => creationTypes.has(r.from.type));
+  const ranching = sources.filter(r => r.from.type === 'RanchingAnimal');
+  const purchases = sources.filter(r => r.from.type === 'ShopPurchase');
+  const loot = sources.filter(r => !creationTypes.has(r.from.type) && !['RanchingAnimal','ShopPurchase'].includes(r.from.type));
   const uses = entityV2Unique(refs.filter(r => r.role === 'use' && publicLinkable(r.from) && !/Task|Quest/.test(r.from.type)));
   const info = [['Category', 'Item'], ['Type', Object.keys(cap).length ? Object.keys(cap).map(k => escape(human(k))).join('<br>') : 'Resource'],
     ['Sells For', publicPrice(n) == null ? 'Not sellable' : entityV2Money(publicPrice(n), n.data.SellsFor?.Currency)]];
@@ -202,22 +259,50 @@ function publicItem(n) {
   if (sets) sections.push(sets);
   const sourceChildren = [], sourceBody = [];
   if (creation.length) {
+    const showPlot = creation.some(({from})=>from.type==='FarmingRecipe');
+    const timeLabel = creation.every(({from})=>from.type==='FarmingRecipe')?'Growth time':'Time';
     sourceChildren.push({id:'creation', title:'Creation'});
-    sourceBody.push('<h3 id="creation">Creation</h3>' + table(['Product','Skill','Requirements','Ingredients','XP','Creation Time'], creation.map(r => {
+    sourceBody.push('<h3 id="creation">Creation</h3>' + table(['Product','Activity',...(showPlot?['Plot type']:[]),'Skill','Requirements','Ingredients','XP',timeLabel], creation.map(r => {
       const a = r.from, d = a.data;
       const time = d.BaseInterval != null ? d.BaseInterval * (d.Steps || 1) / 1000 : d.BaseGrowthTime != null ? d.BaseGrowthTime / 1000 : null;
-      return [itemEntry({...(r.parent || {}),Item:n.id},a), publicSkills(a), requirements(a), wikiCosts(d.Ingredients || d.Costs,a), numericCell(d.BaseExperience), numericCell(time,' s')];
+      const plot = a.type === 'FarmingRecipe' ? farmingPlotLabel(a) : '';
+      const duration = a.type === 'FarmingRecipe' && time != null ? sortValue(escape(farmingDuration(time)),time,true) : numericCell(time,' s');
+      return [itemEntry({...(r.parent || {}),Item:n.id},a), link(a,true), ...(showPlot?[escape(plot)||'—']:[]),
+        publicSkills(a), requirements(a), wikiCosts(d.Ingredients || d.Costs,a), numericCell(d.BaseExperience), duration];
     }),true));
+  }
+  if (ranching.length) {
+    sourceChildren.push({id:'ranching', title:'Ranching'});
+    sourceBody.push('<h3 id="ranching">Ranching</h3><p class="wiki-note">Keep animals fed and their enclosures maintained. Actual output scales with happiness.</p>' +
+      table(['Animal','Requirements','Starter enclosure','Food','Base output per animal','Base production interval'],ranching.map(({from:a}) => [
+        link(a,true), requirements(a), entityV2RanchingEnclosures(a) || '—', publicItems(a.data.Eats,a),
+        entityV2RanchingProducts(a), escape(entityV2RanchingInterval(a))
+      ]),true));
+  }
+  if (purchases.length) {
+    sourceChildren.push({id:'shop', title:'Shop'});
+    sourceBody.push('<h3 id="shop">Shop</h3>' + table(['Purchase','Shop location','Quantity received','Cost','Requirements'],purchases.map(r => [
+      link(r.from,true), shopPurchaseLocation(r.from) || '—', numericCell(r.parent?.Quantity),
+      wikiCosts(r.from.data.Costs,r.from), requirements(r.from)
+    ]),true));
   }
   if (loot.length) {
     sourceChildren.push({id:'loot', title:'Loot'});
     sourceBody.push('<h3 id="loot">Loot</h3>' + polishLootSources(loot,n));
   }
   if (sourceBody.length) sections.push({id:'sources',title:'Item Sources',children:sourceChildren,body:sourceBody.join('')});
-  if (uses.length) sections.push({id:'uses',title:'Uses',body:table(['Product / Action','Skill','Requirements','XP','Ingredients / Cost'],uses.map(r => {
-    const a=r.from,d=a.data, products=d.Products || (d.Product ? [typeof d.Product === 'string' ? {Item:d.Product}:d.Product]:[]);
-    return [products.length?publicItems(products,a):link(a,true),publicSkills(a),requirements(a),numericCell(d.BaseExperience),
-      wikiCosts(d.Ingredients || d.Costs || {Items:d.RuneCosts || [r.parent]},a)];
+  const showUsePlot = uses.some(({from})=>from.type==='FarmingRecipe');
+  if (uses.length) sections.push({id:'uses',title:'Uses',body:table(['Activity',...(showUsePlot?['Plot type']:[]),'Skill / shop','Requirements','Ingredients / cost','Products','XP'],uses.map(r => {
+    const a = r.from, d = a.data;
+    const products = d.Products || d.Provides?.Items || (d.Product ? [d.Product] : d.UpgradedItem ? [d.UpgradedItem] : []);
+    const ranchingUse = a.type === 'RanchingAnimal' && ['Eats','Treats'].includes(r.path[0]);
+    const plot = a.type === 'FarmingRecipe' ? farmingPlotLabel(a) : '';
+    const context = ranchingUse ? (r.path[0] === 'Treats' ? 'Treat (consumed automatically)' : 'Animal feed') : '';
+    const activity = link(a,true) + (context ? '<br>' + escape(context) : '');
+    const cost = ranchingUse ? (r.path[0] === 'Treats' ? entityV2RanchingTreat(r.parent) : number(r.parent.Quantity) + ' × ' + entityV2Named('Item',n.id)) :
+      wikiCosts(d.Ingredients || d.Costs || {Items:d.RuneCosts || [r.parent]},a);
+    const output = ranchingUse ? entityV2RanchingProducts(a) + '<br>Base output per animal every ' + escape(entityV2RanchingInterval(a)) : publicItems(products,a);
+    return [activity,...(showUsePlot?[escape(plot)||'—']:[]),a.type === 'ShopPurchase' ? shopPurchaseLocation(a) || 'Shop' : publicSkills(a),requirements(a),cost,output,numericCell(d.BaseExperience)];
   }),true)});
   const open=cap['MelvorBase:Openable'];
   if (open && (open.AlwaysDrops?.length || open.DropTable?.length)) sections.push({id:'contents',title:'Contents',body:
@@ -267,8 +352,8 @@ function wikiPetPage(n) {
   sections.push({id:'pet-unlock',title:'Unlock',body:'<p>'+unlock+'</p>'});
   const effect=wikiAllBonusText(n.data.Bonuses,n);
   if(effect && effect!=='—')sections.push({id:'pet-effect',title:'Effect',body:'<p>'+effect+'</p>'});
-  const xpFactor=bare(n.data.Trigger?.Type||'')==='ChancePerExperience' ? d.ScaleFactor : 0;
-  sections.push({id:'drop-calculator',title:'Drop Rate Calculator',body:dropEstimateMarkup([],xpFactor)});
+  const xpDrop=bare(n.data.Trigger?.Type||'')==='ChancePerExperience' && d.ScaleFactor>0;
+  if (xpDrop) sections.push({id:'drop-calculator',title:'Drop Rate Calculator',body:dropEstimateMarkup([],{pet:n})});
   entityV2Render(n,[['Category','Pet'],['Skill',skillLabel]],sections,n.data.Description?'<p>'+escape(clean(displayText(n.data.Description)))+'</p>':'');
-  dropEstimateBind([],xpFactor);
+  if (xpDrop) dropEstimateBind([],{pet:n});
 }
