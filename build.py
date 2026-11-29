@@ -207,7 +207,6 @@ app+='\n'+(root/'overrides/idle-calculator.js').read_text(encoding='utf-8')
 app+='\n'+(root/'overrides/drop-odds.js').read_text(encoding='utf-8')
 app+='\n'+(root/'overrides/drop-calculator.js').read_text(encoding='utf-8')
 app+='\n'+(root/'overrides/training-route.js').read_text(encoding='utf-8')
-app+='\n'+(root/'overrides/farming-training.js').read_text(encoding='utf-8')
 app+='\n'+(root/'overrides/mining-training.js').read_text(encoding='utf-8')
 for module in ['save-reader','save-analysis','save-dashboard','combat-model','combat-optimizer','combat-planner','upgrade-advisor','completion-route','completion-guide','patch-current']:
     app+='\n'+(root/'overrides'/f'{module}.js').read_text(encoding='utf-8')
