@@ -386,12 +386,8 @@ function combatStatsEffectsPage(params) {
         numericCell(entry.sources.size),
       ]), true));
     }).join('');
-    const common = ['Sting', 'Poison', 'Lifesteal', 'Light', 'ProtectionRating'].map(id => {
-      const topic = topics.get(id);
-      return combatStatsEffectsLink(id, topic?.label || human(id), topic?.definition ? icon(topic.definition) : '');
-    }).join(' · ');
-    main.innerHTML = '<h1>' + combatStatsArt('Assets/Icons/sleep.png') + 'Stats and Effects</h1><p>Find equipment, consumables, prayers, monsters and other sources by the combat stat or effect they use.</p>' +
-      '<p>' + common + '</p><div class="combat-reference-controls"><label>Find a stat or effect <input type="search" data-combat-reference-query></label></div>' +
+    main.innerHTML = '<h1>Stats and Effects</h1><p>Find equipment, consumables, prayers, monsters and other sources by the combat stat or effect they use.</p>' +
+      '<div class="combat-reference-controls"><label>Find a stat or effect <input type="search" data-combat-reference-query></label></div>' +
       '<p data-combat-reference-empty hidden>No stats or effects match.</p>' + groups;
     const filter = main.querySelector('[data-combat-reference-query]');
     filter.addEventListener('input', () => {
