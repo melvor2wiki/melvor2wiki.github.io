@@ -47,7 +47,10 @@ function completionRouteGates(node) {
 
 function* completionRoutePlan(save,profile,done,priority) {
   const {byGroup,places,sources,byproducts,rankings,times,types,owners,thresholds}=completionRouteData();
-  const quoteSources=priority==='source-aware'||priority==='rare-first';
+  const armourFocus=priority==='armour-focus';
+  const quoteSources=armourFocus||priority==='source-aware'||priority==='rare-first';
+  const armourBenchmark=enemy=>armourFocus&&/^Dracolith(Ravager|Spitfire|Tyrant)$/.test(bare(enemy.id));
+  let quotingHunt=false;
   const steps=[], xp=new Map(save?.skills||[]), stock=new Map(profile?.stock||[]), found=new Set(), finished=new Set(), planted=new Map(),
     running=new Set(), levels=new Map(), purchased=new Map(save?.shop||[]), kills=new Map(), dungeonClears=new Map(),
     goalProgress=new Map(), guildGoalProgress=new Map(), modeledXP=new Map(), itemGains=new Map(), study=new Map(), guildPoints=new Map(), techniqueLevel=new Map(), assignments=new Map(), observations=new Map(), herd=new Map(), animalTime=new Map(), equipped=new Set(profile?.equipped||[]);
@@ -636,8 +639,10 @@ function* completionRoutePlan(save,profile,done,priority) {
         const styleLevel=Math.max(level('Attack'),level('Ranged'),level('Magic'));
         const dps=Math.max(1,4*Math.pow(styleLevel,.7));
         const fightTime=target=>3+hp(target)/dps;
-        const known=node.type==='Dungeon'||quoteSources||quoteParents.size?quotedCombatTime(node):null;
-        if(quoteParents.size&&!known)return null;
+        const breakable=node.type==='Enemy'&&armourBenchmark(node);
+        if(breakable&&quotingHunt)return null;
+        const known=node.type==='Dungeon'||quoteSources||quoteParents.size?quotedCombatTime(node,breakable?repeat:0):null;
+        if((breakable||quoteParents.size)&&!known)return null;
         baseCost=known||(node.type==='Enemy'?fightTime(node.id):
           (node.data.Enemies||[]).reduce((sum,wave)=>sum+wave.Count*
             wave.Enemies.reduce((weighted,row)=>weighted+row.Weight*fightTime(row.Enemy),0)/
@@ -869,13 +874,20 @@ function* completionRoutePlan(save,profile,done,priority) {
     running.delete(key);
   }
   const combatQuotes=new Map();
-  function quotedCombatTime(node){
+  function quotedCombatTime(node,count=0){
     const unlocked=target=>completionRouteGates(target).every(group=>group.some(req=>test(req,target)));
     const dungeon=node.type==='Dungeon';
     const area=dungeon?node:(places.get(node.id)||[]).find(candidate=>candidate.type==='CombatArea'&&unlocked(candidate));
     if(!area||!unlocked(node))return null;
     const first=dungeon?publicNode('Enemy',node.data.Enemies?.flatMap(wave=>wave.Enemies).find(row=>row.Weight>0)?.Enemy):node;
     if(!first)return null;
+    if(count>0){
+      quotingHunt=true;
+      try{
+        const plan=setupFor(first,area,null,null,null,true,count);
+        return plan?plan.result.time+huntSupplies(plan,count).seconds/count:null;
+      }finally{quotingHunt=false;}
+    }
     const available=[...new Set([...stock.keys(),...equipped])].filter(id=>{
       if(qty(stock,id)<=0&&!equipped.has(id))return false;
       const caps=publicNode('Item',id)?.data.Capabilities;
@@ -890,7 +902,7 @@ function* completionRoutePlan(save,profile,done,priority) {
     }
     return combatQuotes.get(key);
   }
-  function setupFor(enemy,area,style,requiredStance,extraWeapon=null,previewOnly=false) {
+  function setupFor(enemy,area,style,requiredStance,extraWeapon=null,previewOnly=false,supplyCount=0) {
     const stored=[...new Set([...stock.keys(),...equipped])].filter(id=>qty(stock,id)>0||equipped.has(id))
       .map(id=>publicNode('Item',id)).filter(Boolean);
     if(extraWeapon)stored.push(extraWeapon);
@@ -933,23 +945,29 @@ function* completionRoutePlan(save,profile,done,priority) {
         if(styleId==='Magic'){
           spells=(byType.get('MagicSpell')||[]).filter(node=>completionRouteGates(node).every(g=>g.some(r=>test(r,node)))&&
             (node.data.RuneCosts||[]).every(r=>qty(stock,r.Item)>=r.Quantity));
-          if(priority==='rare-first'){
+          if(priority==='rare-first'||armourBenchmark(enemy)){
             const maxHit=node=>node.data.Stats?.Stats?.find(row=>bare(row.Stat)==='SpellMaxHit')?.Value||0;
             spells.sort((a,b)=>maxHit(b)-maxHit(a));
           }
-          spells=spells.slice(0,priority==='rare-first'?3:1);
+          spells=spells.slice(0,priority==='rare-first'||armourBenchmark(enemy)?3:1);
         }
         for(const spell of spells){
-          const player=combatPlannerBuild({levels:combatLevels,equipment:[...slots.values()],slots,weapon,stance,spell,food,tier});
+          const player=combatPlannerBuild({levels:combatLevels,equipment:[...slots.values()],slots,weapon,stance,spell,food,tier,
+            breakableArmourBenchmark:armourBenchmark(enemy)});
           if(!player.invalid.length)candidates.push(player);
         }
       }
     }
     const score=p=>(p.max+p.min)*Math.sqrt(p.accuracy)*Math.sqrt(p.power)/p.interval;
     candidates.sort((a,b)=>score(b)-score(a));
-    const tested=priority==='rare-first'?[...Map.groupBy(candidates,p=>p.style).values()].flatMap(rows=>rows.slice(0,8)):candidates.slice(0,8);
-    const previews=tested.map(player=>({player,preview:combatPlannerFight(enemy,area,player,0,48172)}))
-      .filter(r=>Number.isFinite(r.preview?.time)).sort((a,b)=>a.preview.time-b.preview.time);
+    const tested=priority==='rare-first'||armourBenchmark(enemy)?
+      [...Map.groupBy(candidates,p=>p.style).values()].flatMap(rows=>rows.slice(0,8)):candidates.slice(0,8);
+    const previews=tested.flatMap(player=>{
+      const preview=combatPlannerFight(enemy,area,player,0,48172);
+      if(!Number.isFinite(preview?.time))return [];
+      const supplies=supplyCount?huntSupplies({player,result:preview},supplyCount):null;
+      return !supplyCount||supplies?[{player,preview,seconds:preview.time+(supplies?.seconds||0)/Math.max(1,supplyCount)}]:[];
+    }).sort((a,b)=>a.seconds-b.seconds);
     if(previewOnly)return previews[0]?{player:previews[0].player,result:previews[0].preview}:null;
     const shortlist=previews.filter(r=>!r.preview.advanced.length&&r.preview.time<240);
     const results=shortlist.slice(0,4).map(({player})=>{
@@ -961,10 +979,69 @@ function* completionRoutePlan(save,profile,done,priority) {
       (previews[0]?{player:previews[0].player,result:previews[0].preview}:null);
   }
   const weaponItems=(byType.get('Item')||[]).filter(n=>n.data.Capabilities?.['MelvorBase:Weapon']);
+  function huntSupplies(model,count){
+    if(!model||!Number.isFinite(model.result.swings))return null;
+    const costs=combatInputs(model,count);
+    const items=[];
+    let seconds=0;
+    for(const [id,amount] of costs){
+      const shortage=Math.max(0,amount-qty(stock,id));
+      items.push({Item:id,Quantity:amount});
+      if(!shortage)continue;
+      const node=publicNode('Item',id);
+      const source=node&&itemOption(node,shortage);
+      if(source?.seconds==null||source.node.type==='Quest')return null;
+      seconds+=source.weight;
+    }
+    return {items,seconds};
+  }
+  function dragonruneUpgradeQuote(){
+    const weapon=publicNode('Item','DragonruneGreatsword');
+    const swordRecipe=publicNode('ArtisanRecipe','DragonruneGreatsword');
+    const barRecipe=publicNode('ArtisanRecipe','DragonruneBar');
+    const major=byGroup.get('astrology').find(row=>bare(row.node.id)==='IridanMajor2');
+    if(!weapon||!swordRecipe||!barRecipe||!major||qty(stock,weapon.id)||equipped.has(weapon.id))return null;
+    const isUnlocked=node=>completionRouteGates(node).every(group=>group.some(req=>test(req,node)));
+    if(![weapon,swordRecipe,major.parent].every(isUnlocked))return null;
+    const barGates=completionRouteGates(barRecipe);
+    if(!barGates.every(group=>group.some(req=>test(req,barRecipe)||req.Data?.MajorNode===major.node.id)))return null;
+    const bar=swordRecipe.data.Ingredients?.Items?.find(i=>bare(i.Item)==='DragonruneBar');
+    if(!bar)return null;
+    const missingBars=Math.max(0,bar.Quantity-qty(stock,bar.Item));
+    let prep=1+actionStats(swordRecipe).seconds;
+    let unlock=[];
+    if(missingBars&&!memo('astrology',major)){
+      const {parent}=major;
+      const rows=byGroup.get('astrology').filter(row=>row.parent===parent);
+      const minors=rows.filter(row=>row.node.data.NodeType==='Minor');
+      const already=rows.filter(row=>row.node.data.NodeType==='Major'&&memo('astrology',row)).length;
+      const needed=(already+1)*(parent.data.MinorNodesPerMajorNode||4)-minors.filter(row=>memo('astrology',row)).length;
+      const minorOptions=minors.filter(row=>!memo('astrology',row)&&isUnlocked(row.node)).map(row=>({
+        row,knowledge:parent.data.MinorNodeUnlockKnowledge?.[parent.data.MinorNodes.indexOf(row.node.id)]
+      })).filter(x=>Number.isFinite(x.knowledge)).sort((a,b)=>a.knowledge-b.knowledge);
+      if(needed>minorOptions.length||!(parent.data.BaseKnowledge>0)||!(parent.data.BaseInterval>0)||!isUnlocked(major.node))return null;
+      const selected=minorOptions.slice(0,Math.max(0,needed));
+      const current=study.get(parent.id)??save?.astrology.get(parent.id)?.knowledge??0;
+      const remaining=Math.max(0,(selected.at(-1)?.knowledge||0)-current);
+      prep+=Math.ceil(remaining/parent.data.BaseKnowledge)*parent.data.BaseInterval/1000+selected.length+1;
+      unlock=[...selected.map(x=>x.row),major];
+    }
+    prep+=missingBars*actionStats(barRecipe).seconds;
+    for(const ingredient of barRecipe.data.Ingredients?.Items||[]){
+      const shortage=Math.max(0,missingBars*ingredient.Quantity-qty(stock,ingredient.Item));
+      if(!shortage)continue;
+      const item=publicNode('Item',ingredient.Item);
+      const source=item&&itemOption(item,shortage,null,new Set([swordRecipe.key,barRecipe.key]));
+      if(!source||!Number.isFinite(source.weight)||source.node.type==='Quest')return null;
+      prep+=source.weight;
+    }
+    return Number.isFinite(prep)?{weapon,prep,unlock}:null;
+  }
   function buyCombatUpgrade(enemy,area,style,stance,baseline,count){
     if(count<10||!baseline?.result.time)return null;
     const supply=rateModel();
-    const options=weaponItems.flatMap(weapon=>{
+    const armourHunt=armourBenchmark(enemy)&&payload.monsters.enemies[bare(enemy.id)]?.armour>0&&baseline.result.time>60;
+    const candidates=weaponItems.flatMap(weapon=>{
       if(qty(stock,weapon.id)||equipped.has(weapon.id)||!completionRouteGates(weapon).every(group=>group.some(req=>test(req,weapon))))return [];
       const path=supply.paths.get(weapon.id);
       if(path?.node.type!=='ArtisanRecipe')return [];
@@ -973,17 +1050,32 @@ function* completionRoutePlan(save,profile,done,priority) {
       const stances=(weaponType?.data.Stances||[]).map(id=>publicNode('AttackStance',id)).filter(Boolean);
       if(!stances.some(node=>(!style||node.data.CombatStyle===style)&&(!stance||node.id===stance)))return [];
       const power=(cap?.Stats?.PowerRatings||[]).reduce((sum,x)=>sum+x.Value,0);
-      const interval=(cap?.Stats?.Stats||[]).find(row=>bare(row.Stat)==='AttackInterval')?.Value||3000;
+      const stats=cap?.Stats?.Stats||[];
+      const interval=stats.find(row=>bare(row.Stat)==='AttackInterval')?.Value||3000;
+      const strength=stats.filter(row=>/StrengthBonus|SpellMaxHit|MagicDamageBonus/.test(row.Stat))
+        .reduce((sum,row)=>sum+row.Value*(row.Value<1?100:1),0);
       const score=power/interval;
       const prep=path.seconds+path.cash/Math.max(1/3600,supply.gpPerSecond)+1;
-      return prep<baseline.result.time*count?[{weapon,score,prep}]:[];
-    }).sort((a,b)=>b.score-a.score||a.prep-b.prep).slice(0,8);
-    const best=options.map(({weapon,prep})=>{
-      const plan=setupFor(enemy,area,style,stance,weapon);
-      const saved=plan?(baseline.result.time-plan.result.time)*count:0;
-      return saved>prep&&(!baseline.result.trials||plan.result.trials)?{weapon,prep,saved,plan}:null;
+      return prep<baseline.result.time*count?[{weapon,score,prep,strength,power}]:[];
+    });
+    const fastest=candidates.sort((a,b)=>b.score-a.score||a.prep-b.prep).slice(0,8);
+    const breakers=armourHunt?candidates.sort((a,b)=>b.strength-a.strength||b.power-a.power||a.prep-b.prep).slice(0,8):[];
+    const options=[...new Set([...fastest,...breakers])];
+    if(armourHunt&&!style&&!stance){
+      const staged=dragonruneUpgradeQuote();
+      if(staged&&!options.some(x=>x.weapon===staged.weapon))options.push(staged);
+    }
+    const baseSupplies=armourHunt?huntSupplies(baseline,count):null;
+    const best=options.map(({weapon,prep,unlock})=>{
+      const plan=setupFor(enemy,area,style,stance,weapon,false,armourHunt?count:0);
+      const suppliesQuote=armourHunt?huntSupplies(plan,count):null;
+      if(armourHunt&&!suppliesQuote)return null;
+      const saved=plan?(baseline.result.time-plan.result.time)*count+(baseSupplies?.seconds||0)-(suppliesQuote?.seconds||0):0;
+      return saved>prep&&(!baseline.result.trials||plan.result.trials)?{weapon,prep,saved,plan,unlock}:null;
     }).filter(Boolean).sort((a,b)=>(b.saved-b.prep)-(a.saved-a.prep))[0];
-    if(!best||!obtain(best.weapon,1))return null;
+    if(!best)return null;
+    for(const row of best.unlock||[])astrology(row);
+    if(!obtain(best.weapon,1))return null;
     add('Equip',best.weapon,{seconds:1,extra:{combatPayback:{prep:best.prep,saved:best.saved}}});
     equipModeled(best.weapon,null);
     return best.plan;
@@ -1034,12 +1126,24 @@ function* completionRoutePlan(save,profile,done,priority) {
         return;
       }
     }
-    const baseline=setupFor(enemy,area,style,requiredStance);
+    const huntingArmoured=armourBenchmark(enemy)&&payload.monsters.enemies[bare(enemy.id)]?.armour>0;
+    const baseline=(huntingArmoured&&setupFor(enemy,area,style,requiredStance,null,false,count))||
+      setupFor(enemy,area,style,requiredStance);
     const model=buyCombatUpgrade(enemy,area,style,requiredStance,baseline,count)||baseline;
+    const replenishment=huntingArmoured?huntSupplies(model,count):null;
+    if(replenishment?.items.length){
+      if(model.result.trials){
+        for(const item of replenishment.items)obtain(publicNode('Item',item.Item),item.Quantity);
+      }else supplies({Items:replenishment.items});
+    }
     const measured=useCombatModel(model,count);
     add(item?'Fight until drop':'Defeat',enemy,{amount:item?amount:count,target:item||area,seconds:model?model.result.time*count:null,
       extra:{area,style,method,actions:item?count:null,combat:model?.player.input,stance:publicNode('AttackStance',requiredStance)},
-      note:measured?'64 simulated fights. Check food, ammunition and Auto Eat before idling.':model?'Normal-attack benchmark. Special effects, deaths or replacement supplies can change the time.':area?'Check incoming damage and food before idling.':'Use the encounter linked on the monster page.'});
+      note:measured?'64 simulated fights. Check food, ammunition and Auto Eat before idling.':
+        model?(huntingArmoured&&replenishment?'Normal-attack benchmark with armour breaking. '+
+          (replenishment.items.length?'Supply batches are listed above. ':'')+'Check survival, special attacks and healing before idling.':
+          'Normal-attack benchmark. Special effects, deaths or replacement supplies can change the time.'):
+          area?'Check incoming damage and food before idling.':'Use the encounter linked on the monster page.'});
     if(model){
       kills.set(enemy.id,qty(kills,enemy.id)+count);
       for(const drop of enemy.data.Drops?.FixedItems||[])

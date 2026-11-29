@@ -64,6 +64,9 @@ function completionGuideStory(save,named) {
     ['Level without wasting supplies',all('Skill',['Mining','Smithing','Runecrafting','Herblore','Beastcrafting']),
       all('ShopPurchase',['CopperPickaxeHead','CopperAxeHead']),
       'Get faster tools before a long grind if they repay their cost. Train on actions that make something the next skill actually consumes. Finish quests and guild tasks while the same actions still award useful XP.'],
+    ['Dracolith scale hunt',all('Skill',['Astrology','Smithing','Attack','Strength']),
+      ref('AstrologyNode','IridanMajor2')+' / '+ref('Item','DragonruneGreatsword'),
+      'Unlock the bar recipe and forge the greatsword before chasing scales. Use Slash to break through armour in the modeled setup. Keep the common ore, bars and gems from the hunt for later tasks. Check incoming damage and food before idling.'],
     ['Finish the log',all('Skill',['Astrology','Ranching','Hunting','Agility','Thieving']),
       '<a href="#/pets">Pets</a> / <a href="#/money">Money Making Guide</a>',
       'Collect missing recipes, dungeon loot and guild tasks. Leave standalone pet grinds for last so every earlier XP gain gets a chance first.']
@@ -95,7 +98,7 @@ function completionGuidePage(params) {
     '</div><p id="completion-route-range" role="status"></p><div id="completion-route-table"></div>'+
     '<div class="combat-fields"><button type="button" id="completion-route-prev-bottom">Previous steps</button>'+
     '<button type="button" id="completion-route-next-bottom">Next steps</button></div>'+
-    '<details><summary>How the route is calculated</summary><p>The planner compares four routes, including earlier guild work, gear-based drop sources and doing rare-drop tasks before bulk material grinds. It reuses qualifying progress, checks banked materials and keeps useful loot from earlier batches. Supported fights use 64 seeded trials. Random drops use expected attempts. Active work, combat benchmarks and passive queues are shown separately. Steps with unknown rates are still listed and have no time assigned.</p></details></section>'+
+    '<details><summary>How the route is calculated</summary><p>The planner compares five routes. One tests whether unlocking a stronger weapon, breaking Dracolith armour and making supplies saves time across the scale hunt. Other routes compare when to train, when to do guild work and which source to use. The planner checks banked materials and carries forward qualifying progress and useful loot. Supported fights use 64 seeded trials. Random drops use expected attempts. Active work, combat benchmarks and passive queues are shown separately. Steps with unknown rates are listed without an estimate.</p></details></section>'+
     '<section id="completion-next" class="wiki-section" hidden><h2>Next steps from your save</h2><div></div></section>'+
     '<section id="completion-catalog" class="wiki-section" hidden><h2>Completion Progress</h2>'+
     '<div id="completion-progress"></div></section>';
@@ -219,7 +222,9 @@ function completionGuidePage(params) {
       if(!active())return;
       const rare=await plan('rare-first','Testing rare drops before bulk material goals');
       if(!active())return;
-      applyRoute(completionChooseRoute([early,overlap,alternative,rare]));
+      const armour=await plan('armour-focus','Testing armour-breaking setups and supply batches');
+      if(!active())return;
+      applyRoute(completionChooseRoute([early,overlap,alternative,rare,armour]));
     } catch(error) {
       routeSummary.textContent='Could not build the route for this save.';
       console.error('Completion route failed',error);

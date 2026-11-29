@@ -222,6 +222,24 @@ function combatFightEncounter(target,area) {
   return cache.get(key);
 }
 
+function combatBreakableArmourHits(hp,min,max,factor,armour) {
+  const spread=max-min+1;
+  const samples=Math.min(spread,128);
+  let armoured=0, exposed=0;
+  for(let i=0;i<samples;i++){
+    const damage=(min+Math.floor((i+.5)*spread/samples))*factor;
+    armoured+=Math.max(1,Math.floor(damage-armour));
+    exposed+=Math.max(1,Math.floor(damage));
+  }
+  armoured/=samples;
+  exposed/=samples;
+  const firstBreaking=armour<=1?min:Math.ceil(2*armour/factor);
+  const chance=Math.max(0,max-Math.max(min,firstBreaking)+1)/spread;
+  const untilDead=hp/armoured;
+  const untilBreak=chance>0?-Math.expm1(untilDead*Math.log1p(-chance))/chance:untilDead;
+  return Math.max(1,untilBreak+Math.max(0,hp-untilBreak*armoured)/exposed);
+}
+
 function combatPlannerFight(target, area, player, trials, seed) {
   const stats=payload.monsters.enemies[bare(target.id)], raw=target.data;
   if (!stats?.maxHits?.length || !stats.attackSeconds || player.invalid.length) return null;
@@ -253,9 +271,15 @@ function combatPlannerFight(target, area, player, trials, seed) {
   if (raw.Attacks?.length||raw.Passives?.length||area?.data.Passives?.length||area?.data.Effect||area?.data.Darkness||stats.ward||battle.unresolved.size) advanced.push('Enemy or area has additional mechanics');
   const reward=combatPlannerLoot(target);
   const expectedHit=Math.max(1,(playerMax+playerMin)/2*outFactor-stats.armour);
-  if (advanced.length || !trials) return {node:target,area,advanced,reward,probability,incoming,benchmark:true,
-    time:stats.hitpoints/(expectedHit*probability)*player.interval+player.spawn,
-    xpDamage:stats.hitpoints,prayerXP:player.prayerXp(expectedHit)*stats.hitpoints/expectedHit};
+  if (advanced.length || !trials) {
+    const breakHits=player.input.breakableArmourBenchmark&&stats.armour>0&&outFactor>0?
+      combatBreakableArmourHits(stats.hitpoints,playerMin,playerMax,outFactor,stats.armour):null;
+    const hits=breakHits??stats.hitpoints/expectedHit;
+    return {node:target,area,advanced,reward,probability,incoming,benchmark:true,
+      time:hits/probability*player.interval+player.spawn,
+      ...(player.input.breakableArmourBenchmark?{swings:hits/probability}:{}),
+      xpDamage:stats.hitpoints,prayerXP:player.prayerXp(expectedHit)*hits};
+  }
   const random=combatRandom(seed), roll=(min,max)=>min+Math.floor(random()*(Math.max(min,max)-min+1));
   const threshold=idleRoundEven(player.hp*player.threshold);
   let seconds=0, deaths=0, kills=0, damage=0, prayerXP=0, food=0, swings=0, maxTaken=0, lowest=player.hp;
