@@ -22,12 +22,15 @@
 .loot-sources td { white-space:nowrap; }
 .loot-sources th,.loot-sources td { padding:7px 9px; }
 /* Timeless wiki palette. Only the sidebar wordmark uses a different font. */
-:root { --bg:#2c343f; --nav:#323942; --panel:#465160; --line:#626c78; --ink:#eee; --muted:#ccc; --gold:#29d; }
-body { background:#232a35; color:#eee; }
+:root { --bg:#2c343f; --nav:#323942; --panel:#465160; --line:#626c78; --ink:#eee; --muted:#ccc; --gold:#29d; --wiki-canvas:#232a35; }
+:root, body { background:var(--wiki-canvas); }
+body { color:#eee; }
 a,a:visited { color:#29d; }
 a:hover,a:focus-visible { color:#5bf; }
-.wiki-content { background:#2c343f; border-left:0; border-right:0; }
-.wiki-sidebar { background:#232a35; }
+.shell { align-items:start; }
+.wiki-content { background:var(--bg); border-left:0; border-right:0; padding-block-end:20px; }
+.wiki-content > main { padding-block-end:0; }
+.wiki-sidebar { background:var(--wiki-canvas); }
 .sidebar-group { background:#323942; padding:20px 16px; margin:0 0 15px; }
 .sidebar-group h3 { color:#eee; border-bottom:2px solid #c8ccd1; padding-bottom:5px; }
 .sidebar-group a { padding:3px 0; }
