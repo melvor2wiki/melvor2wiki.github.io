@@ -212,6 +212,7 @@ for module in ['save-reader','save-analysis','save-dashboard','combat-model','co
     app+='\n'+(root/'overrides'/f'{module}.js').read_text(encoding='utf-8')
 shutil.copytree(root/'overrides/save-vendor',out/'save-vendor',dirs_exist_ok=True)
 app+='\n'+(root/'overrides/analytics.js').read_text(encoding='utf-8')
+app+='\n'+(root/'overrides/combat-stats-effects.js').read_text(encoding='utf-8')
 # Serve the reproducible fresh-character route only to readers who open the walkthrough.
 with zipfile.ZipFile(root / 'release/completion-default.zip') as compiled:
     prepared_raw=compiled.read('completion-default.json')
@@ -227,7 +228,10 @@ app, community_count = re.subn(r' \+\n    wikiSection\("community-home", "Commun
 assert community_count == 1, 'Unexpected community section markup'
 other_nav = '    navGroup("quests"), navGroup("shops"), navGroup("mastery"), navGroup("pets"),\n'
 assert app.count(other_nav) == 1
-app = app.replace("  if (screen === 'patch')", "  if (screen === 'privacy') {wikiPrivacyPage();return true;}\n  if (screen === 'completion') {completionGuidePage(params);return true;}\n  if (screen === 'patch')", 1)
+app = app.replace("  if (screen === 'patch')", "  if (screen === 'stats-effects') {combatStatsEffectsPage(params);return true;}\n  if (screen === 'privacy') {wikiPrivacyPage();return true;}\n  if (screen === 'completion') {completionGuidePage(params);return true;}\n  if (screen === 'patch')", 1)
+combat_nav = 'navRow("Combat", combatSkills.map(navSkill))'
+assert app.count(combat_nav) == 1, 'Unexpected combat navigation markup'
+app = app.replace(combat_nav, 'navRow("Combat", [...combatSkills.map(navSkill), combatStatsEffectsLink()])')
 app = app.replace('<h1>Skill Training Guides</h1><p>', "<h1>Skill Training Guides</h1><p>'+completionGuideHref()+'</p><p>", 1)
 app = app.replace(other_nav, other_nav + """    moneyNavLink(),
     completionGuideHref(),
@@ -246,7 +250,7 @@ app = app.replace(footer_marker, ' · <a href="#/privacy">Privacy and cookies</a
 app_path.write_text(app,encoding='utf-8')
 style=out/'style.css'
 style.write_text(style.read_text(encoding='utf-8')+'\n'+(root/'overrides/suggest.css').read_text(encoding='utf-8-sig'),encoding='utf-8')
-for module in ['wiki-format','training-guides','entity-pages','skill-cleanup','training-reader','layout-polish','idle-calculator','save-dashboard','combat-planner','analytics']:
+for module in ['wiki-format','training-guides','entity-pages','skill-cleanup','training-reader','layout-polish','idle-calculator','save-dashboard','combat-planner','analytics','combat-stats-effects']:
     style.write_text(style.read_text(encoding='utf-8')+'\n'+(root/'overrides'/f'{module}.css').read_text(encoding='utf-8-sig'),encoding='utf-8')
 html=out/'index.html'
 html.write_text(html.read_text(encoding='utf-8').replace("connect-src 'none'",'connect-src https://ijmztvsjdzypvxnlicbf.supabase.co').replace('<strong>Melvor 2 Wiki</strong>','<strong>MELVOR 2</strong>'),encoding='utf-8')

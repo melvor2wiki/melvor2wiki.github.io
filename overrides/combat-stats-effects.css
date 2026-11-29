@@ -1,0 +1,15 @@
+.combat-reference-controls {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 12px 0;
+}
+.combat-reference-controls label { display: grid; gap: 4px; }
+#effect-sources td:first-child,
+#effect-sources td:last-child { text-align: left; }
+#effect-sources [data-combat-reference-role] + [data-combat-reference-role] { margin-top: 6px; }
+#effect-sources tr[hidden],
+#effect-sources [data-combat-reference-role][hidden],
+[id^="combat-ref-"][hidden],
+[id^="combat-ref-"] tr[hidden] { display: none; }
