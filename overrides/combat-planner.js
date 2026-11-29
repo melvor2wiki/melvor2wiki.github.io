@@ -336,6 +336,7 @@ function combatPlannerDetails(target,A,B,buildA,buildB,metric,xpSkill) {
   return '<h2>'+escape(target.node.name)+'</h2>'+(target.area?'<p>'+link(target.area)+'</p>':'')+
     '<div class="combat-detail"><div>'+detail(A,buildA,'A')+'</div>'+
     (buildB?'<div>'+detail(B,buildB,'B')+'</div>':'')+'</div>'+blockTable+
+    (target.kind?'':'<div data-combat-upgrade-payback></div>')+
     (target.kind?'':'<h3>Weapon alternatives</h3><div class="combat-fields"><button type="button" data-upgrades="all">Compare compatible weapons</button>'+
       '<button type="button" data-upgrades="owned">Compare owned weapons</button></div><div id="combat-upgrade-results" aria-live="polite"></div>');
 }
@@ -623,6 +624,7 @@ function combatPlannerPage(container,params,save) {
         selectedTarget=target;
         selectedBuild=A;
         detail.innerHTML=combatPlannerDetails(target,a,b,A,B,metric,xpSkill);
+        if (!target.kind) combatUpgradePanel(detail.querySelector('[data-combat-upgrade-payback]'),target,a,b,A,B,xpSkill,ownedContext);
         detail.scrollIntoView({block:'start'});
       };
       if (jump) results.scrollIntoView({block:'start'});
