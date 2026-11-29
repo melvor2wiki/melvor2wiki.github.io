@@ -1,3 +1,11 @@
+function wikiPrivacyPage() {
+  const canChangeAnalytics = location.origin === 'https://melvor2wiki.github.io' &&
+    window.WIKI_CONFIG?.analytics && !navigator.globalPrivacyControl && navigator.doNotTrack !== '1';
+  main.innerHTML = '<h1>Privacy and cookies</h1><section class="wiki-section"><h2>Traffic analytics</h2>' +
+    '<p>The wiki uses Supabase to count visits and page views. Optional analytics estimate unique browsers, active session time, country, device, browser and traffic source. If you opt in, your browser keeps a random identifier for up to 90 days. You can change your preference at any time.</p>' +
+    (canChangeAnalytics ? '<p><button type="button" data-analytics-settings>Analytics preferences</button></p>' : '') + '</section>';
+}
+
 (() => {
   const config=window.WIKI_CONFIG?.analytics;
   const site='https://melvor2wiki.github.io';
@@ -113,7 +121,7 @@
       panel.setAttribute('aria-label','Traffic analytics');
       panel.innerHTML='<button type="button" class="analytics-close" data-choice="decline" aria-label="Close and use basic counts only">×</button><p><strong>Help improve the wiki</strong><br>Select OK to allow optional traffic analytics. This helps us see which pages people use and where they find the wiki.</p>'+
         '<div><button type="button" data-choice="allow">OK</button><button type="button" data-analytics-options aria-expanded="false" aria-controls="wiki-analytics-options">View other options</button></div>'+
-        '<section id="wiki-analytics-options" hidden><p>Optional analytics measure unique browsers, active session time, country, device, browser and traffic source. Your browser keeps a random identifier for up to 90 days. Basic counts include only aggregate page views and visits. Save files are excluded.</p>'+
+        '<section id="wiki-analytics-options" hidden><p>Your browser keeps a random identifier for up to 90 days if you allow optional analytics. Basic counts include only aggregate page views and visits. Save files are excluded. <a href="#/privacy">Privacy and cookies</a>.</p>'+
         '<button type="button" data-choice="decline">Use basic counts only</button></section>';
       document.body.append(panel);
       panel.addEventListener('click',event=>{

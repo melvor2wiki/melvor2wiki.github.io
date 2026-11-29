@@ -223,12 +223,11 @@ with zipfile.ZipFile(root / 'release/completion-default.zip') as compiled:
         (out/filename).write_text('export default '+json.dumps(json.dumps(prepared['route'],separators=(',',':')))+';\n',encoding='utf-8')
         app+=('\nasync function completionPreparedRoute() { const source=await import("./'+filename+'"); '
               'return JSON.parse(source.default,(_,value)=>value?.$node ? byKey.get(value.$node)||null : value); }\n')
-community_notice = 'or explore the <a href="#/guides">skill training guides</a>.</p>'
-assert app.count(community_notice) == 1, 'Unexpected community section markup'
-app = app.replace(community_notice, community_notice + '<p>The wiki measures aggregate visits and page views. <button type="button" data-analytics-settings>Analytics preferences</button></p>')
+app, community_count = re.subn(r' \+\n    wikiSection\("community-home", "Community", .*\);\n', ';\n', app)
+assert community_count == 1, 'Unexpected community section markup'
 other_nav = '    navGroup("quests"), navGroup("shops"), navGroup("mastery"), navGroup("pets"),\n'
 assert app.count(other_nav) == 1
-app = app.replace("  if (screen === 'patch')", "  if (screen === 'completion') {completionGuidePage(params);return true;}\n  if (screen === 'patch')", 1)
+app = app.replace("  if (screen === 'patch')", "  if (screen === 'privacy') {wikiPrivacyPage();return true;}\n  if (screen === 'completion') {completionGuidePage(params);return true;}\n  if (screen === 'patch')", 1)
 app = app.replace('<h1>Skill Training Guides</h1><p>', "<h1>Skill Training Guides</h1><p>'+completionGuideHref()+'</p><p>", 1)
 app = app.replace(other_nav, other_nav + """    moneyNavLink(),
     completionGuideHref(),
@@ -241,6 +240,9 @@ for character in '\u2013\u2014\u2019\u00d7\u00b7':
 app=app.replace('toLocaleString("en-US", {', 'toLocaleString("it-IT", { useGrouping: "always",')
 app=app.replace('toLocaleString("en-US")', 'toLocaleString("it-IT", { useGrouping: "always" })')
 app=app.replace('Player Activity ↗','Player Activity ↗\ufe0e')
+footer_marker = '<span>Unofficial Melvor Idle 2 community wiki.'
+assert app.count(footer_marker) == 1, 'Unexpected footer markup'
+app = app.replace(footer_marker, ' · <a href="#/privacy">Privacy and cookies</a>' + footer_marker)
 app_path.write_text(app,encoding='utf-8')
 style=out/'style.css'
 style.write_text(style.read_text(encoding='utf-8')+'\n'+(root/'overrides/suggest.css').read_text(encoding='utf-8-sig'),encoding='utf-8')
