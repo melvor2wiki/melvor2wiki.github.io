@@ -230,9 +230,22 @@ with zipfile.ZipFile(root / 'release/completion-default.zip') as compiled:
               'return JSON.parse(source.default,(_,value)=>value?.$node ? byKey.get(value.$node)||null : value); }\n')
 app, community_count = re.subn(r' \+\n    wikiSection\("community-home", "Community", .*\);\n', ';\n', app)
 assert community_count == 1, 'Unexpected community section markup'
+app, reference_count = re.subn(r' \+\n    wikiSection\("reference-home", "Reference Tables", table\(.*?\n    \]\), true\)\);\n', ';\n', app, flags=re.S)
+assert reference_count == 1, 'Unexpected home reference table markup'
+app = app.replace('const groupCounts = new Map(groups.map(([id, , test]) => [id, all.filter(test).length]));\n', '')
+app = app.replace('"Magic and Combat"', '"Combat"')
+app = app.replace("escape(title) +\n  '</strong> '", "escape(title) +\n  ':</strong> '")
+app = app.replace('["items", "equipment", "skills", "actions", "areas", "enemies", "combat"].map(navGroup)',
+                  '["items", "equipment", "skills", "areas", "enemies", "combat"].map(navGroup)')
+app = app.replace('>Experience Table</a>', '>XP Table</a>').replace('<h1>Experience Table</h1>', '<h1>XP Table</h1>')
+app = app.replace('    \'<a href="#/famiglie">Game Data Index</a>\',\n', '')
+app, outline_count = re.subn(r'  const outline = document.getElementById\("article-outline"\);\n.*?(?=  publicFinishPage\(\);)', '', app, flags=re.S)
+assert outline_count == 1
+app, outline_listener_count = re.subn(r'document.getElementById\("article-outline"\)\.addEventListener\("click", event => \{.*?\n\}\);\n', '', app, flags=re.S)
+assert outline_listener_count == 1
 other_nav = '    navGroup("quests"), navGroup("shops"), navGroup("mastery"), navGroup("pets"),\n'
 assert app.count(other_nav) == 1
-app = app.replace("  if (screen === 'patch')", "  if (screen === 'stats-effects') {combatStatsEffectsPage(params);return true;}\n  if (screen === 'privacy') {wikiPrivacyPage();return true;}\n  if (screen === 'completion') {completionGuidePage(params);return true;}\n  if (screen === 'patch')", 1)
+app = app.replace("  if (screen === 'patch')", "  if (screen === 'categoria' && params.get('id') === 'combat') {wikiCombatDirectory();return true;}\n  if (screen === 'stats-effects') {combatStatsEffectsPage(params);return true;}\n  if (screen === 'privacy') {wikiPrivacyPage();return true;}\n  if (screen === 'completion') {completionGuidePage(params);return true;}\n  if (screen === 'patch')", 1)
 combat_nav = 'navRow("Combat", combatSkills.map(navSkill))'
 assert app.count(combat_nav) == 1, 'Unexpected combat navigation markup'
 app = app.replace(combat_nav, 'navRow("Combat", [...combatSkills.map(navSkill), combatStatsEffectsLink()])')
@@ -260,8 +273,12 @@ html=out/'index.html'
 html.write_text(html.read_text(encoding='utf-8').replace("connect-src 'none'",'connect-src https://ijmztvsjdzypvxnlicbf.supabase.co').replace('<strong>Melvor 2 Wiki</strong>','<strong>MELVOR 2</strong>'),encoding='utf-8')
 markup=html.read_text(encoding='utf-8')
 markup,count=re.subn(r'(<div class="sidebar-group"><h3>Tools</h3>).*?(<a href="https://db\.melvor\.aevv\.net/live"[^<]*</a>)(</div>)',
-    r'\1\2<a href="#/idle">Can I Idle?</a><a href="#/save">Save Analyzer</a><a href="#/patch">Patch Notes</a>\3', markup)
+    r'\1\2<a href="#/idle">Can I Idle?</a><a href="#/save">Save Analyzer</a>\3', markup)
 assert count == 1, 'Unexpected sidebar tools markup'
+markup = markup.replace('<a href="#/categoria?id=equipment">Equipment</a><a href="#/categoria?id=enemies">Monsters</a>',
+                        '<a href="#/categoria?id=combat">Combat</a>')
+markup, rightbar_count = re.subn(r'^    <aside class="wiki-rightbar"[^\n]*</aside>\n', '', markup, flags=re.M)
+assert rightbar_count == 1, 'Unexpected article sidebar markup'
 html.write_text(markup.replace('Player Activity ↗','Player Activity ↗\ufe0e'),encoding='utf-8')
 feedback=json.loads((root/'feedback-config.json').read_text(encoding='utf-8-sig'))
 assert re.fullmatch(r'https://ijmztvsjdzypvxnlicbf\.supabase\.co/functions/v1/submit-feedback',feedback['suggestionEndpoint']), 'Invalid public form endpoint'

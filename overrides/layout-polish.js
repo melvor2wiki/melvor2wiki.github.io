@@ -6,7 +6,11 @@ function polishNumber(value) {
   return a>0&&a<1?(a<1e-8?polishNumber.tiny:polishNumber.small).format(n):polishNumber.regular.format(n);
 }
 function polishDecimalText(text) {
-  return String(text).replace(/\d[\d,]*\.\d{3,}/g,x=>{const n=Number(x.replace(/,/g,''));return Math.abs(n)>=1?polishNumber(n):x;});
+  return String(text).replace(/\d[\d,.]*/g, token => {
+    if (/^[1-9]\d{0,2}(?:\.\d{3})+$/.test(token) || !/^\d[\d,]*\.\d{3,}$/.test(token)) return token;
+    const value = Number(token.replaceAll(',', ''));
+    return Math.abs(value) >= 1 ? polishNumber(value) : token;
+  });
 }
 function goldNumber(value) {
   return Math.round(value).toLocaleString('it-IT',{useGrouping:'always'});

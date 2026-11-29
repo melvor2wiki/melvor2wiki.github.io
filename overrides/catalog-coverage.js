@@ -12,6 +12,22 @@ function catalogSkillTypes() {
   };
 }
 
+function wikiCombatDirectory() {
+  const list = links => '<ul>' + links.map(item => '<li>' + item + '</li>').join('') + '</ul>';
+  const categories = [
+    ['combat-skills','Combat Skills',combatSkills.map(navSkill)],
+    ['combat-reference','Combat Reference',[combatStatsEffectsLink(), navGroup('equipment'),
+      '<a href="#/famiglia?id=AttackStance">Attack Stances</a>',
+      '<a href="#/famiglia?id=MagicSpell">Spells</a>', '<a href="#/famiglia?id=Imbuement">Magic Imbuements</a>',
+      '<a href="#/famiglia?id=Prayer">Prayers</a>', '<a href="#/famiglia?id=CombatTriangleBonus">Combat Triangle</a>']],
+    ['combat-encounters','Encounters',[navGroup('areas'), navGroup('enemies'),
+      '<a href="#/famiglia?id=SlayerMaster">Slayer Masters</a>']],
+    ['combat-tools','Tools',['<a href="#/idle">Can I Idle?</a>', '<a href="#/save?view=combat">Combat Planner</a>']],
+  ];
+  main.innerHTML = '<h1>Combat</h1>' + wikiContents(categories) +
+    categories.map(([id, heading, links]) => wikiSection(id, heading, list(links))).join('');
+}
+
 function catalogCombatType(type) {
   return /^(?:MagicSpell|Imbuement|SpellBook|Prayer(?:Slot(?:Type)?)?|Combat(?:Style|Level|Stat(?:Category)?|Passive|TriangleBonus|AreaCategory|AreaDifficulty)|Attack(?:Stance)?|DamageType|WeaponType|AmmoType|EquipmentSlot|LoadoutSlot|Element(?:alBonus)?)$/.test(type) ||
     /Effect$/.test(type);

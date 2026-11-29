@@ -193,10 +193,20 @@ function publicFinishPage() {
   while (walker.nextNode()) {
     const text = walker.currentNode;
     if (!text.parentElement.closest('script,style,input,textarea,code,pre,.currency-value,.drop-odds')) {
-      const splitGold = /(-?\d[\d,]*(?:\.\d+)?\s+GP\b)/g;
+      const splitGold = /(-?\d[\d,.]*\s+GP\b)/g;
       text.textContent = text.textContent.split(splitGold).map((part,i)=>i%2
-        ? goldNumber(Number(part.replace(/\s+GP$/,'').replaceAll(',','')))+' GP'
+        ? polishGoldText(part)
         : polishDecimalText(formatV2Percent(part)).replace(/&lt;/g, '<').replace(/\s*·\s*(?=Level\b)/g,' ')).join('');
     }
   }
+}
+
+function polishGoldText(text) {
+  let raw = text.replace(/\s+GP$/, '');
+  if (/^-?[1-9]\d{0,2}(?:\.\d{3})+(?:,\d+)?$/.test(raw) || raw.lastIndexOf(',') > raw.lastIndexOf('.')) {
+    const englishGroups = /^-?[1-9]\d{0,2}(?:,\d{3})+$/.test(raw);
+    raw = englishGroups ? raw.replaceAll(',', '') : raw.replaceAll('.', '').replace(',', '.');
+  } else raw = raw.replaceAll(',', '');
+  const value = Number(raw);
+  return Number.isFinite(value) ? goldNumber(value) + ' GP' : text;
 }

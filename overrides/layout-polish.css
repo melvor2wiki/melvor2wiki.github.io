@@ -1,4 +1,7 @@
 /* Align complete icon/text tokens to the surrounding text line. */
+@media (min-width: 1101px) {
+  .shell { grid-template-columns:175px minmax(0,1fr); }
+}
 .row-link { display:inline; vertical-align:baseline; line-height:inherit; }
 .icon { display:inline-block; vertical-align:-.3em; flex-shrink:0; }
 .row-link>.icon { margin-right:4px; }
