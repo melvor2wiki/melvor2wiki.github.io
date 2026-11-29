@@ -95,7 +95,7 @@ function completionGuidePage(params) {
     '</div><p id="completion-route-range" role="status"></p><div id="completion-route-table"></div>'+
     '<div class="combat-fields"><button type="button" id="completion-route-prev-bottom">Previous steps</button>'+
     '<button type="button" id="completion-route-next-bottom">Next steps</button></div>'+
-    '<details><summary>How the route is calculated</summary><p>The planner compares training early with splitting training around the guild tasks. It tracks banked materials, turn-ins, quest rewards and modeled XP. It includes production time for ingredients, supported gear bonuses, parallel plots, crop regrowth and herds. Supported fights use 64 seeded trials. Random drops use expected attempts. Long loot batches leave a conservative reserve of common byproducts. Keep the drops shown by the game and check any missing items at cleanup. Active work and passive growth are shown separately. Mastery Guild batches have their own estimates. Rates marked unavailable are excluded from the totals.</p></details></section>'+
+    '<details><summary>How the route is calculated</summary><p>The planner compares four routes, including earlier guild work, gear-based drop sources and doing rare-drop tasks before bulk material grinds. It reuses qualifying progress, checks banked materials and keeps useful loot from earlier batches. Supported fights use 64 seeded trials. Random drops use expected attempts. Active work, combat benchmarks and passive queues are shown separately. Steps with unknown rates are still listed and have no time assigned.</p></details></section>'+
     '<section id="completion-next" class="wiki-section" hidden><h2>Next steps from your save</h2><div></div></section>'+
     '<section id="completion-catalog" class="wiki-section" hidden><h2>Completion Progress</h2>'+
     '<div id="completion-progress"></div></section>';
@@ -170,24 +170,11 @@ function completionGuidePage(params) {
   }
   const applyRoute=result=>{
     planned=result;
-    const subtotals=new Map(), lanes=new Map();
-    for(const step of planned.steps){
-      const guild=step.phase==='Mastery Guild', label=guild?'Mastery Guild':'Main walkthrough';
-      if(!subtotals.has(label))subtotals.set(label,{active:0,benchmark:0,missing:0});
-      const subtotal=subtotals.get(label);
-      if(step.seconds==null){subtotal.missing++;continue;}
-      const passive=['FarmingRecipe','RanchingAnimal'].includes(step.node?.type)&&
-        /^(Obtain|Repeat until obtained|Complete objective|Train )/.test(step.action);
-      if(/^Normal-attack benchmark|^Wave-by-wave benchmark/.test(step.note))subtotal.benchmark+=step.seconds;
-      else if(passive){
-        const key=[label,step.node.type,step.node.data.Category||step.node.id].join('/');
-        lanes.set(key,(lanes.get(key)||0)+step.seconds);
-      }else subtotal.active+=step.seconds;
-    }
+    const {groups:subtotals}=completionRouteTiming(planned);
     put(routeSummary,'<p>'+number(planned.steps.length)+' steps</p>'+
       formatV2OriginalTable(['Scope','Est. active time','Combat benchmarks','Longest passive queue','Rates unavailable'],
         [...subtotals].map(([label,timing])=>[label,completionTime(timing.active),completionTime(timing.benchmark),
-          completionTime(Math.max(0,...[...lanes].filter(([key])=>key.startsWith(label+'/')).map(([,seconds])=>seconds))),
+          completionTime(Math.max(0,...timing.lanes.values())),
           number(timing.missing)]))+
       '<p>Passive queues run alongside active work when their unlocks and supplies are ready. Combat benchmarks are listed separately because effects, supplies and deaths can change their real duration. These totals are workload estimates.</p>');
     phaseField.innerHTML=combatOption('','All phases')+
@@ -228,7 +215,11 @@ function completionGuidePage(params) {
       if(!active())return;
       const overlap=await plan('balanced','Testing level 65 before the guild');
       if(!active())return;
-      applyRoute([early,overlap].sort((a,b)=>a.unknown-b.unknown||a.measured-b.measured||a.steps.length-b.steps.length)[0]);
+      const alternative=await plan('source-aware','Testing alternate drop sources and earlier guild work');
+      if(!active())return;
+      const rare=await plan('rare-first','Testing rare drops before bulk material goals');
+      if(!active())return;
+      applyRoute(completionChooseRoute([early,overlap,alternative,rare]));
     } catch(error) {
       routeSummary.textContent='Could not build the route for this save.';
       console.error('Completion route failed',error);
