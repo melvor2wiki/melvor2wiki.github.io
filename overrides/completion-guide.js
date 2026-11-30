@@ -100,7 +100,7 @@ function completionGuidePage(params) {
     '</div><p id="completion-route-range" role="status"></p><div id="completion-route-table"></div>'+
     '<div class="combat-fields"><button type="button" id="completion-route-prev-bottom">Previous steps</button>'+
     '<button type="button" id="completion-route-next-bottom">Next steps</button></div>'+
-    '<details><summary>How the route is calculated</summary><p>A fresh run uses the route selected before publication. With a save, the planner follows that strategy and recalculates the remaining work for your levels, bank and unlocks. Supported fights use 64 seeded trials. Random drops use expected attempts. Active work, combat benchmarks and passive queues are shown separately. Steps with unknown rates are listed without an estimate.</p></details></section>'+
+    '<details><summary>How the route is calculated</summary><p>A fresh run uses the route selected before publication. With a save, the planner recalculates the remaining work from your levels, bank and unlocks. Supported fights use 64 seeded trials. Random drops use expected attempts. Active work, combat benchmarks and passive queues are shown separately. Steps with unknown rates are listed without an estimate.</p></details></section>'+
     '<section id="completion-next" class="wiki-section" hidden><h2>Next steps from your save</h2><div></div></section>'+
     '<section id="completion-catalog" class="wiki-section" hidden><h2>Completion Progress</h2>'+
     '<div id="completion-progress"></div></section>';
@@ -162,7 +162,7 @@ function completionGuidePage(params) {
     const rows=planned.steps.filter(step=>{
       if(phase&&step.phase!==phase)return false;
       if(/^\d+$/.test(query.replaceAll('.','')))return step.number===Number(query.replaceAll('.',''));
-      const label=[step.action,step.node?.name,step.target?.name,step.context?.quest.name].filter(Boolean).join(' ').toLowerCase();
+      const label=[step.action,step.node?.name,step.target?.name,step.context?.quest.name,step.guildTask?.name].filter(Boolean).join(' ').toLowerCase();
       return words.every(word=>label.includes(word));
     });
     const limit=40, start=routePage*limit;
@@ -181,7 +181,7 @@ function completionGuidePage(params) {
         [...subtotals].map(([label,timing])=>[label,completionTime(timing.active),completionTime(timing.benchmark),
           completionTime(Math.max(0,...timing.lanes.values())),
           number(timing.missing)]))+
-      '<p>Passive queues run alongside active work when their unlocks and supplies are ready. Combat benchmarks are listed separately because effects, supplies and deaths can change their real duration. These totals are workload estimates.</p>');
+      '<p>Passive queues run alongside active work when their unlocks and supplies are ready. Combat benchmarks are listed separately because effects, supplies and deaths can change their real duration. The totals cover steps with modeled times. Rows marked Rate unavailable still need to be done.</p>');
     phaseField.innerHTML=combatOption('','All phases')+
       [...new Set(planned.steps.map(step=>step.phase))].map(phase=>combatOption(phase,phase)).join('');
     phaseField.disabled=routeQuery.disabled=false;
@@ -225,7 +225,9 @@ function completionGuidePage(params) {
         if(!active())return;
         if(compiled){applyRoute(compiled);return;}
       }
-      const priority=typeof completionPublishedPriority==='string'?completionPublishedPriority:'source-aware';
+      // A late-game save benefits more from the battle benchmarks than from rebuilding the early Guild order.
+      const published=typeof completionPublishedPriority==='string'?completionPublishedPriority:'source-aware';
+      const priority=save&&published==='guild-overlap'?'armour-focus':published;
       const run=completionRoutePlan(save,profile,isDone,priority);
       const started=performance.now();
       let checkpoint=started, lastUpdate=0, lastPhase='';

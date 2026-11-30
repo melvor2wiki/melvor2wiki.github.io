@@ -53,7 +53,8 @@ function completionRouteGates(node) {
 
 function* completionRoutePlan(save,profile,done,priority) {
   const {byGroup,places,sources,byproducts,rankings,times,types,owners,thresholds}=completionRouteData();
-  const armourFocus=priority==='armour-focus';
+  const overlapGuild=priority==='guild-overlap';
+  const armourFocus=priority==='armour-focus'||overlapGuild;
   const quoteSources=armourFocus||priority==='source-aware'||priority==='rare-first';
   const armourBenchmark=enemy=>armourFocus&&/^Dracolith(Ravager|Spitfire|Tyrant)$/.test(bare(enemy.id));
   let quotingHunt=false;
@@ -82,7 +83,7 @@ function* completionRoutePlan(save,profile,done,priority) {
   const wallet=new Map(save?[...save.wallet].map(([k,v])=>[namespaced(k),Number(v)]):[]);
   if (save?.gold!=null) wallet.set(namespaced('GoldPieces'),Number(save.gold));
   const skillFor=node=>times.get(node.key)?.skill||owners.get(node.key)||node.skill||types[node.type]||bare(node.data.Requirements?.find(r=>bare(r.Type)==='Level')?.Data?.Component?.Entity);
-  let phase='Act 1', activeQuest=null, activeStep=-1, activeTask=-1, activeStyle=null, state=0, modelState=-1, model, unknown=0;
+  let phase='Act 1', activeQuest=null, activeStep=-1, activeTask=-1, activeStyle=null, activeGuild=null, state=0, modelState=-1, model, unknown=0;
   const level=id=>levels.get(bare(id))||1;
   const guildTotals=new Map(), guildBySkill=Map.groupBy(byGroup.get('guild'),row=>bare(row.skill.id));
   const points=node=>publicNode('MasteryGuildCategory',node.data.Category)?.data.BasePoints||0;
@@ -101,7 +102,7 @@ function* completionRoutePlan(save,profile,done,priority) {
   }
   const add=(action,node,{target=null,amount=null,seconds=null,note='',extra=null,quests=null}={})=>{
     if(!Number.isFinite(seconds)||seconds<0)seconds=null;
-    steps.push({action,node,target,amount,seconds,phase,note,extra,quests,number:steps.length+1,
+    steps.push({action,node,target,amount,seconds,phase,note,extra,quests,number:steps.length+1,...(activeGuild?{guildTask:activeGuild}:{}),
       context:activeQuest?{quest:activeQuest,step:activeStep+1,task:activeTask+1}:null});
     if (seconds===null) unknown++;
   };
@@ -320,7 +321,7 @@ function* completionRoutePlan(save,profile,done,priority) {
     n.data.DefaultBuyLimit>0&&n.data.Provides?.Bonuses?.Component?.some(x=>x.Value&&
       /Interval|XPGained|DoubleDamage|Break|Stealth|Proficiency|Success|MaxHealth/.test(x.Stat?.Name||''))),
     n=>bare(n.data.Provides.Bonuses.Component[0].LocalContext?.Component?.Entity));
-  function bonusesFor(node,id) {
+  function bonusesFor(node,id,item) {
     const totals={};
     for(const [upgrade,rank] of purchased) {
       if(!rank)continue;
@@ -330,7 +331,7 @@ function* completionRoutePlan(save,profile,done,priority) {
       for(const mod of skillBonuses.get(upgrade)) {
         const context=mod.LocalContext||{};
         if(bare(context.Component?.Entity)!==id||mod.Condition||mod.Scaling||mod.FromContext||
-          Object.entries(context).some(([key,value])=>value&&key!=='Component'&&({Recipe:node.id,Category:node.data.Category,Subcategory:node.data.Subcategory})[key]!==value))continue;
+          Object.entries(context).some(([key,value])=>value&&key!=='Component'&&({Recipe:node.id,Category:node.data.Category,Subcategory:node.data.Subcategory,Item:item})[key]!==value))continue;
         const key=mod.Stat?.Name;
         if(key)totals[key]=(totals[key]||0)+mod.Value*rank;
       }
@@ -350,7 +351,7 @@ function* completionRoutePlan(save,profile,done,priority) {
     for (const set of records) for (const mod of set?.Component||[]) {
       const scope=mod.LocalContext||{};
       if(bare(scope.Component?.Entity)!==id||mod.Condition||mod.Scaling||mod.FromContext||
-        Object.entries(scope).some(([key,value])=>value&&key!=='Component'&&({Recipe:node.id,Category:node.data.Category,Subcategory:node.data.Subcategory})[key]!==value))continue;
+        Object.entries(scope).some(([key,value])=>value&&key!=='Component'&&({Recipe:node.id,Category:node.data.Category,Subcategory:node.data.Subcategory,Item:item})[key]!==value))continue;
       const key=mod.Stat?.Name;
       if(key)totals[key]=(totals[key]||0)+mod.Value;
     }
@@ -369,11 +370,12 @@ function* completionRoutePlan(save,profile,done,priority) {
       if(thieving?.seconds>0)return {skill,seconds:thieving.seconds,
         earned:(entry.r.xp+(mods.FlatXPGained||0))*(1+(mods.PercentXPGained||0)+(mods.GlobalPercentXpGained||0))};
       if(skill==='Herblore'){
+        // Every bottling tick consumes ingredients and awards a recipe's products and XP.
         const interval=['Preparing','Heating','Stirring','Bottling'].reduce((sum,phase)=>{
           const base=d['Base'+phase+'Interval'];
           const length=Math.max(0,Math.floor(base*(1+(mods['Percent'+phase+'Interval']||0)+(mods.GlobalPercentActionInterval||0))+
             (mods['Flat'+phase+'Interval']||0)+(mods.GlobalFlatActionInterval||0)));
-          return sum+length*(phase==='Bottling'?10:1)/1000;
+          return sum+length*(phase==='Bottling'?1:.1)/1000;
         },0);
         if(interval>0)return {skill,seconds:interval,earned:(entry.r.xp+(mods.FlatXPGained||0))*(1+(mods.PercentXPGained||0)+(mods.GlobalPercentXpGained||0))};
       }
@@ -522,6 +524,15 @@ function* completionRoutePlan(save,profile,done,priority) {
       const rate=(moneyQuote(path.id)-path.cash)/path.seconds;
       if(!fastest||rate>fastest.rate)fastest={node:path.node,sale:publicNode('Item',path.id),rate};
     }
+    for(const {node} of rankings.get('Fishing')||[]){
+      if(!completionRouteGates(node).every(group=>group.some(req=>test(req,node)))||
+          moneyRecurringInputs(node)?.length!==0||node.data.Ingredients?.Currencies?.length)continue;
+      const mods=Object.entries(bonusesFor(node,'Fishing')).map(([Name,Value])=>({Stat:{Name},Value}));
+      const cycle=moneyCombinationCycle({n:node,skill:'Fishing'},level('Fishing'),[{mods}],
+        {gp:0,cash:0},false,moneyQuote);
+      const rate=cycle.gp/cycle.seconds;
+      if(rate>(fastest?.rate||0))fastest={node,rate,sellCatch:true};
+    }
     for(const {node} of rankings.get('Thieving')||[]){
       if(!completionRouteGates(node).every(group=>group.some(req=>test(req,node))))continue;
       const cycle=moneyThievingCycle(node,level('Thieving'),bonusesFor(node,'Thieving'),current);
@@ -546,21 +557,53 @@ function* completionRoutePlan(save,profile,done,priority) {
         const gold=bare(id)==='GoldPieces', fastest=gold?bestGoldRoute():null;
         add('Earn currency',publicNode('Currency',id),{amount:Math.ceil(gap),seconds:fastest?gap/fastest.rate:null,
           target:fastest?.node,extra:{sale:fastest?.sale,coinSupplies:fastest?.supplies},
-          note:fastest?.sale?'Produce and sell a separate batch. Keep reserved materials in the bank.':
+          note:fastest?.sellCatch?'Sell the catches from a separate batch. Keep reserved materials in the bank.':
+            fastest?.sale?'Produce and sell a separate batch. Keep reserved materials in the bank.':
             fastest?'Estimate includes time to replace food and sell loot. Check incoming damage before idling.':'Use the linked currency sources.'});
       }
       wallet.set(id,Math.max(0,current-need));
     }
   }
+  const craftedOutput=new Map();
+  function craftYield(node) {
+    if(!['ArtisanRecipe','HerbloreRecipe'].includes(node.type))return [];
+    const skill=skillFor(node), mods=bonusesFor(node,skill);
+    const double=1+Math.min(1,Math.max(0,mods.DoublingChance||0));
+    let remaining=1;
+    return [...(node.data.Products||[])].sort((a,b)=>(a.Chance??1)-(b.Chance??1)).map(out=>{
+      const scoped=node.type==='ArtisanRecipe'?bonusesFor(node,skill,out.Item):mods;
+      const chance=Math.min(node.type==='HerbloreRecipe'?remaining:1,out.Chance??1);
+      remaining-=chance;
+      const stack=Math.max(1,Math.trunc(((out.Quantity??1)+(scoped.FlatProductQuantity||0))*(1+(scoped.PercentProductQuantity||0))));
+      return {id:out.Item,amount:chance*stack*double,guaranteed:chance===1};
+    });
+  }
+  function guildCraftOutput(goal){
+    const type=bare(goal.Type);
+    return goal.Data?.UseOutputQuantity||type==='ArtisanCreateRecipeGoalCategory'||/^HerbloreBrewPotion/.test(type);
+  }
+  function guildMatchesCraft(goal,node) {
+    const d=goal.Data||{}, t=bare(goal.Type), n=node.data;
+    if(bare(d.Component?.Entity)!==skillFor(node))return false;
+    if(t==='ArtisanCreateRecipeGoalCategory')return node.type==='ArtisanRecipe'&&n.GoalCategories?.includes(d.GoalCategory);
+    if(t==='ArtisanCreateRecipe')return node.type==='ArtisanRecipe'&&
+      (!d.Recipe||d.Recipe===node.id)&&(!d.Category||d.Category===n.Category)&&(!d.Subcategory||d.Subcategory===n.Subcategory);
+    if(t==='HerbloreBrewPotionCategory'||t==='HerbloreBrewPotionGroup')return node.type==='HerbloreRecipe'&&
+      (!d.PotionGroup||d.PotionGroup===n.PotionGroup)&&(!d.Category||d.Category===n.Category)&&(!d.Potency||d.Potency===n.Potency);
+    return false;
+  }
   function recordAction(node,count,estimate=true) {
-    const a=actionStats(node);
+    const a=actionStats(node), crafted=craftYield(node);
     if (estimate) grant(a.skill,count*a.earned);
     goalProgress.set(node.key,qty(goalProgress,node.key)+count);
-    for (const out of node.data.Products||(node.data.Product?[node.data.Product]:[])) {
-      if ((out.Chance??1)!==1||!out.Item||node.type==='CookingRecipe') continue;
-      const amount=(out.Quantity??1)*count;
-      addStock(out.Item,amount);
-      const key=namespaced(a.skill+'ItemGained')+'/'+out.Item;
+    if(crafted.length)craftedOutput.set(node,qty(craftedOutput,node)+count*crafted.reduce((sum,row)=>sum+row.amount,0));
+    const produced=crafted.length?crafted.filter(out=>out.guaranteed):(node.data.Products||(node.data.Product?[node.data.Product]:[]))
+      .filter(out=>(out.Chance??1)===1&&node.type!=='CookingRecipe').map(out=>({id:out.Item,amount:out.Quantity??1}));
+    for (const {id,amount:perAction} of produced) {
+      if(!id||!(perAction>0))continue;
+      const amount=perAction*count;
+      addStock(id,amount);
+      const key=namespaced(a.skill+'ItemGained')+'/'+id;
       itemGains.set(key,qty(itemGains,key)+amount);
       if(skillItemGates.has(key))state++;
     }
@@ -744,6 +787,7 @@ function* completionRoutePlan(save,profile,done,priority) {
         }
         if (fixed && node.type!=='Item'&&node.type!=='CookingRecipe') recordAction(node,actions);
         else if (!/per hit/.test(method?.name||'') && seconds!=null) {
+          if(node.type==='HuntingAnimal')goalProgress.set(node.key,qty(goalProgress,node.key)+actions);
           const fraction=node.type==='ThievingRecipe'&&method?.trigger!=='completion'
             ? 1/Math.max(1,thievingTiming(node,level('Thieving'),bonusesFor(node,'Thieving')).wins):1;
           grant(skillFor(node),actions*fraction*actionStats(node).earned);
@@ -1255,6 +1299,18 @@ function* completionRoutePlan(save,profile,done,priority) {
   function guildTrackedProgress(goal) {
     const d=goal.Data||{}, type=bare(goal.Type);
     if(d.Conditions?.length)return 0;
+    if(type==='ArtisanCreateRecipe'||type==='ArtisanCreateRecipeGoalCategory'||/^HerbloreBrewPotion/.test(type)){
+      let progress=0;
+      const output=guildCraftOutput(goal);
+      for(const [node,amount] of craftedOutput)if(guildMatchesCraft(goal,node))
+        progress+=output?amount:qty(goalProgress,node.key);
+      return progress;
+    }
+    if(type==='HuntingTrapAnimalLocation'||(type==='HuntingTrapAnimal'&&!d.Species&&!d.UsingBait&&!d.WithoutFail)){
+      const animals=type==='HuntingTrapAnimal'?[publicNode('HuntingAnimal',d.Animal)]:
+        (byType.get('HuntingAnimal')||[]).filter(node=>node.data.Location===d.Location);
+      return animals.reduce((sum,node)=>sum+(node?qty(goalProgress,node.key):0),0);
+    }
     if(type==='ActionGainItem'&&d.Item) {
       return qty(itemGains,namespaced(bare(d.Component?.Entity)+'ItemGained')+'/'+d.Item);
     }
@@ -1329,30 +1385,36 @@ function* completionRoutePlan(save,profile,done,priority) {
       FarmingHarvestRecipe:'FarmingRecipe', FishingFishRecipe:'FishingRecipe', HuntingTrapAnimal:'HuntingAnimal',
       AgilityCompleteCourse:'AgilityCourse', ThievingPickpocketTarget:'ThievingRecipe'
     }[t];
+    const craftGoal=t==='ArtisanCreateRecipe'||t==='ArtisanCreateRecipeGoalCategory'||/^HerbloreBrewPotion/.test(t);
+    const outputGoal=craftGoal&&guildCraftOutput(goal);
+    const scaleFor=n=>outputGoal?craftYield(n).reduce((sum,row)=>sum+row.amount,0):1;
     let action=direct&&publicNode(direct,d.Recipe||d.Animal||d.Course||d.Target);
-    if(!action&&['HerbloreBrewPotionGroup','HerbloreBrewPotionCategory','ArtisanCreateRecipeGoalCategory','ThievingPickpocketTargetType','HuntingTrapAnimalLocation'].includes(t)){
+    if(!action&&['HerbloreBrewPotionGroup','HerbloreBrewPotionCategory','ArtisanCreateRecipe','ArtisanCreateRecipeGoalCategory','ThievingPickpocketTargetType','HuntingTrapAnimalLocation'].includes(t)){
       const type=({HerbloreBrewPotionGroup:'HerbloreRecipe',HerbloreBrewPotionCategory:'HerbloreRecipe',
-        ArtisanCreateRecipeGoalCategory:'ArtisanRecipe',ThievingPickpocketTargetType:'ThievingRecipe',HuntingTrapAnimalLocation:'HuntingAnimal'})[t];
+        ArtisanCreateRecipe:'ArtisanRecipe',ArtisanCreateRecipeGoalCategory:'ArtisanRecipe',ThievingPickpocketTargetType:'ThievingRecipe',HuntingTrapAnimalLocation:'HuntingAnimal'})[t];
       const paths=rateModel().paths;
       action=(byType.get(type)||[]).filter(n=>skillFor(n)===id&&completionRouteGates(n).every(g=>g.some(r=>test(r,n)))&&
-        (!d.PotionGroup||n.data.PotionGroup===d.PotionGroup)&&(!d.Potency||n.data.Potency===d.Potency)&&
+        (!craftGoal||guildMatchesCraft(goal,n))&&(!d.PotionGroup||n.data.PotionGroup===d.PotionGroup)&&(!d.Potency||n.data.Potency===d.Potency)&&
         (!d.GoalCategory||n.data.GoalCategories?.includes(d.GoalCategory))&&(!d.Category||n.data.Category===d.Category)&&
         (!d.TargetType||n.data.RecipeType===d.TargetType)&&(!d.Location||n.data.Location===d.Location))
         .map(n=>{
           const stats=actionStats(n), ingredients=inputs(n).Items||[];
           if(!(stats.seconds>0)||ingredients.some(i=>!paths.has(i.Item)&&qty(stock,i.Item)<i.Quantity))return null;
           const prep=ingredients.reduce((sum,i)=>sum+i.Quantity*(paths.get(i.Item)?.seconds||0),0);
-          return {n,time:(stats.seconds+prep)/Math.max(1,n.data.Products?.[0]?.Quantity||1)};
+          const scale=scaleFor(n);
+          return scale>0?{n,time:(stats.seconds+prep)/scale}:null;
         }).filter(Boolean).sort((a,b)=>a.time-b.time)[0]?.n;
     }
-    if (action&&!d.Conditions?.length&&!d.UsingBait&&!d.WithoutFail) {
-      const scale=d.UseOutputQuantity||/^HerbloreBrewPotion/.test(t)?(action.data.Products?.[0]?.Quantity||1):1;
-      const repetitions=Math.max(0,Math.ceil((count-(credit?qty(t==='FarmingPlantRecipe'?planted:goalProgress,action.key)*scale:0))/scale));
+    if (action&&!d.Conditions?.length&&!d.UsingBait&&!d.WithoutFail&&!d.Species) {
+      gates(action);
+      const scale=scaleFor(action);
+      if(!(scale>0))return false;
+      const overlap=credit&&!craftGoal&&action.type!=='HuntingAnimal'?qty(t==='FarmingPlantRecipe'?planted:goalProgress,action.key)*scale:0;
+      const repetitions=Math.max(0,Math.ceil((count-overlap)/scale));
       if (!repetitions) {
         add('Verify guild progress',action,{target:owner,seconds:0,extra:{goal},note:'The preceding batch covers this target if tracked in game.'});
         return true;
       }
-      gates(action);
       if(action.type==='HuntingAnimal')prepareHunt(action,repetitions);
       const a=actionStats(action);
       const usesRegrowth=t==='FarmingHarvestRecipe'&&action.type==='FarmingRecipe';
@@ -1363,7 +1425,7 @@ function* completionRoutePlan(save,profile,done,priority) {
         if(usesRegrowth)planted.set(action.key,qty(planted,action.key)+farmingBatch(action,repetitions).plants);
       }
       const seconds=t==='FarmingPlantRecipe'?plantingBatch(action,repetitions,true):passiveEstimate(action,a.seconds,repetitions,true);
-      add('Complete objective',action,{target:owner,amount:repetitions,seconds,extra:{goal}});
+      add('Complete objective',action,{target:owner,amount:repetitions,seconds,extra:{goal,count:Math.max(1,Math.ceil(count-overlap))}});
       return seconds!=null;
     }
     add('Complete objective',owner,{extra:{goal,count},note:'Follow the exact trigger and targets shown here.'});
@@ -1410,6 +1472,8 @@ function* completionRoutePlan(save,profile,done,priority) {
       const prior=tasksById.get(node.data.LinkedTask);
       if(prior)guild(prior);
     }
+    const previousGuild=activeGuild, firstStep=steps.length;
+    activeGuild=node;
     if (node.data.TriggerGoal && !test(node.data.TriggerGoal,node)) {
       if(/^(?:(Equipment|Toolbelt)ItemEquipped|RanchingSameAnimalCount)$/.test(bare(node.data.TriggerGoal.Type)))condition(node.data.TriggerGoal,node);
       else add('Activate guild task',skill,{target:node,extra:{condition:node.data.TriggerGoal}});
@@ -1452,6 +1516,8 @@ function* completionRoutePlan(save,profile,done,priority) {
         return before<threshold&&before+amount>=threshold;
       }))state++;
     }
+    if(steps.length===firstStep)add('Verify guild progress',skill,{target:node,seconds:measuredGoal?0:null,extra:{task:node}});
+    activeGuild=previousGuild;
     running.delete(node.key);
   }
   function pet(row) {
@@ -1483,13 +1549,15 @@ function* completionRoutePlan(save,profile,done,priority) {
   const storyQuests=Map.groupBy(byGroup.get('quests'),row=>bare(row.node.data.Category));
   const sideQuests=byGroup.get('quests').filter(r=>!/^Act/.test(bare(r.node.data.Category)));
   // Large training steps do more computation than individual collection entries.
+  const earlyGuild=priority==='balanced'||overlapGuild;
+  const earlyLevel=overlapGuild?85:65;
   const phases=[
     ['Act 1',storyQuests.get('Act1')?.length||0,7],
     ['Act 2',storyQuests.get('Act2')?.length||0,4],
     ['Side quests',sideQuests.length,4],
-    ...(priority==='balanced'?[['Level 65',order.length,12]]:[['Level 99',order.length,23]]),
+    ...(earlyGuild?[['Level '+earlyLevel,order.length,12]]:[['Level 99',order.length,23]]),
     ['Mastery Guild',byGroup.get('guild').length,43],
-    ...(priority==='balanced'?[['Level 99',order.length,11]]:[]),
+    ...(earlyGuild?[['Level 99',order.length,11]]:[]),
     ['Item collection',byGroup.get('items').length,13],
     ['Monster collection',byGroup.get('monsters').length,5],
     ['Pet cleanup',byGroup.get('pets').length,1]
@@ -1538,8 +1606,7 @@ function* completionRoutePlan(save,profile,done,priority) {
       recipeNeedsRare(publicNode('ArtisanRecipe',row.node.data.Goal?.Data?.Recipe)))}))
       .sort((a,b)=>b.priority-a.priority).map(entry=>entry.row);
   }
-  if(priority!=='balanced')yield* finishSkills(99);
-  if(priority==='balanced')yield* finishSkills(65);
+  yield* finishSkills(earlyGuild?earlyLevel:99);
   phase='Mastery Guild';
   const guildRows=byGroup.get('guild');
   for(const [i,row] of (priority==='rare-first'?rareGuildTasks(guildRows):guildRows).entries()){
@@ -1547,7 +1614,7 @@ function* completionRoutePlan(save,profile,done,priority) {
     completed++;
     if(i%36===0||i===guildRows.length-1)yield progress();
   }
-  if(priority==='balanced')yield* finishSkills(99);
+  if(earlyGuild)yield* finishSkills(99);
   phase='Item collection';
   for(const [i,row] of byGroup.get('items').entries()) {
     if(!memo('items',row)&&!found.has(row.node.id)){
@@ -1603,7 +1670,7 @@ function completionChooseRoute(routes) {
 }
 
 function completionRouteStep(step,named) {
-  const {node,target,extra={},phase,note,context}=step;
+  const {node,target,extra={},phase,note,context,guildTask}=step;
   const options=extra||{};
   const links=[named(node),target&&target.name!==node?.name?named(target):''].filter(Boolean).join(' · ');
   const goal=options.goal?wikiTaskObjective({...node,data:{Goal:options.count?
@@ -1611,6 +1678,7 @@ function completionRouteStep(step,named) {
   const detail=[
     context?'<strong>'+escape(context.quest.name)+(context.step>0?' · Step '+context.step:'')+
       (context.task>0?' · Objective '+context.task:'')+'</strong>':'',
+    guildTask&&guildTask!==node&&guildTask!==target?'Mastery Guild task '+named(guildTask):'',
     options.area&&options.area!==target?'Location '+named(options.area):'',
     options.style?escape(bare(options.style))+' combat style':'',
     options.stance?'Stance '+named(options.stance):'',
