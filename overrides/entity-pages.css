@@ -31,3 +31,11 @@
 .entity-v2 #infos .entity-info-group > h3 { font-size:1.08rem; font-weight:600; margin:.9rem 0 .45rem; }
 .entity-v2 #infos .entity-info-group:last-child > :last-child { border-bottom:0; }
 .entity-v2 #infos .entity-attack ul, .entity-v2 #infos .entity-passive ul { margin:.35rem 0 .6rem; }
+
+/* Compact combat category and Slayer membership rows. */
+.entity-combat-reference { display:inline-flex; align-items:center; gap:.3rem; max-width:100%; vertical-align:middle; }
+.entity-combat-reference > .icon { width:24px; height:24px; object-fit:contain; flex:none; margin:0; }
+.entity-combat-reference > span:not(.icon) { min-width:0; overflow-wrap:anywhere; }
+.entity-slayer-masters { display:flex; flex-wrap:wrap; align-items:center; gap:.35rem .85rem; margin:.65rem 0 0; }
+.entity-slayer-masters dt { font-weight:600; }
+.entity-slayer-masters dd { display:flex; flex-wrap:wrap; align-items:center; gap:.35rem .85rem; margin:0; min-width:0; }

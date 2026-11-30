@@ -69,8 +69,52 @@ function entityV2Infobox(n, rows) {
     (src ? '<div class="infobox-art"><img src="' + src + '" alt="' + escape(n.name) + '"></div>' : '') +
     '<dl><dt>ID</dt><dd><code>' + escape(n.id) + '</code></dd>' + rows.filter(r => r[1] !== '' && r[1] != null).map(r => '<dt>' + escape(r[0]) + '</dt><dd>' + r[1] + '</dd>').join('') + '</dl></aside>';
 }
+// Combat categories and Slayer memberships use the same public data as Can I Idle.
+function entityV2CombatReference(node,label,fallbackIcon='') {
+  const art=(node?icon(node):'')||fallbackIcon;
+  const text='<span>'+escape(label)+'</span>';
+  if(!node)return '<span class="entity-combat-reference">'+art+text+'</span>';
+  const screen=publicLinkable(node)&&publicCanonical(node)===node?'scheda':'record';
+  return '<a class="entity-combat-reference" href="'+escape(route(screen,{id:node.key}))+'">'+art+text+'</a>';
+}
+function entityV2CombatCategory(n) {
+  if(!['CombatArea','Dungeon'].includes(n.type))return '';
+  const id=n.data.Category;
+  if(!id)return '';
+  const kind=bare(id);
+  const category=publicNode('CombatAreaCategory',id)||
+    (n.type==='Dungeon'?publicNode('DungeonCategory',id):null);
+  const label=({CombatAreas:'Combat Areas',SlayerZones:'Slayer Zones',DarkAreas:'Dark Areas',
+    StandardDungeons:'Standard Dungeons',Quests:'Quest Encounters'})[kind]||category?.name||human(kind);
+  const slayer=publicNode('Skill','Slayer');
+  const fallback=kind==='SlayerZones'&&slayer?icon(slayer):kind==='CombatAreas'?combatSwordsIcon():icon(n)||combatSwordsIcon();
+  return entityV2CombatReference(category,label,fallback);
+}
+function entityV2SlayerMasters(enemy) {
+  if(!entityV2SlayerMasters.index) {
+    const index=new Map();
+    for(const pool of idleSlayerPools(idleData().areas)) {
+      for(const target of pool.targets) {
+        if(!(target.weight>0))continue;
+        if(!index.has(target.node.id))index.set(target.node.id,new Map());
+        index.get(target.node.id).set(pool.node.id,pool.node);
+      }
+    }
+    entityV2SlayerMasters.index=index;
+  }
+  return [...(entityV2SlayerMasters.index.get(enemy.id)?.values()||[])];
+}
+function entityV2SlayerMasterRow(enemy) {
+  const masters=entityV2SlayerMasters(enemy);
+  if(!masters.length)return '';
+  const slayer=publicNode('Skill','Slayer'),fallback=slayer?icon(slayer):combatSwordsIcon();
+  return '<dl class="entity-slayer-masters"><dt>Slayer Master:</dt><dd>'+
+    masters.map(master=>entityV2CombatReference(master,master.name,fallback)).join('')+'</dd></dl>';
+}
 function entityV2RecordFacts(n) {
   const d = n.data, rows = [];
+  const combatCategory=entityV2CombatCategory(n);
+  if(combatCategory)rows.push(['Category',combatCategory]);
   if (n.type === 'ShopPurchase') rows.push(['Shop location', shopPurchaseLocation(n)]);
   if (n.type === 'FarmingRecipe') rows.push(['Plot type', escape(farmingPlotLabel(n))]);
   if (n.type === 'ThievingRecipe' && d.Category) {
@@ -334,7 +378,9 @@ function publicMonster(n) {
     [combatStatsTopicLink('Armour'),number(s.armour)],[combatStatsTopicLink('MaximumWard','Ward'),number(s.ward)]];
   const levelRows=(n.data.Levels || []).map(r=>[entityV2Named('Skill',r.Key),number(r.Value)]);
   sections.push({id:'combat',title:'Combat',body:'<div class="entity-combat-tables">'+table(['Statistic','Value'],stats)+ (levelRows.length ? table(['Skill','Level'],levelRows) : '') + '</div><p class="wiki-note">Base values before active effects, target defenses and the combat triangle. Damage reduction depends on power and protection ratings.</p>'});
-  if(s.locations?.length)sections.push({id:'locations',title:'Locations',body:table(['Location','Requirements'],s.locations.map(l=>{const a=publicNode(l.type,l.id);return [entityV2Named(l.type,l.id),a?requirements(a):'—'];}),true)});
+  const slayerMasters=entityV2SlayerMasterRow(n);
+  if(s.locations?.length||slayerMasters)sections.push({id:'locations',title:'Locations',
+    body:(s.locations?.length?table(['Location','Requirements'],s.locations.map(l=>{const a=publicNode(l.type,l.id);return [entityV2Named(l.type,l.id),a?requirements(a):'—'];}),true):'')+slayerMasters});
   const normal=publicNode('Attack','MelvorBase:Normal');
   const weights=new Map();
   for(const row of attacks){
