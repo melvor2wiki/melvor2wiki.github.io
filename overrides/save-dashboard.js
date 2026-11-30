@@ -360,7 +360,7 @@ function wikiSaveFolderHelp() {
   const path = String.raw`%APPDATA%\Games By Malcs\Melvor Idle 2\steam`;
   return '<div class="save-folder"><div class="save-folder-path"><input type="text" aria-label="Windows save folder" value="'+escape(path)+'" readonly spellcheck="false">'+
     '<button type="button" data-copy-save-folder>Copy folder path</button></div>'+
-    '<p>In the Windows picker, press Alt + D and paste the path. Open your Steam ID folder, locate your character’s .sav or .bak file, and select it with Browse. Chrome and Edge block Auto-Read inside AppData.</p>'+
+    '<p>In the Windows picker, press Alt + D and paste the path. Open your Steam ID folder, locate your character’s .sav or .bak file, and select it. Import the file again whenever you want to refresh your stats.</p>'+
     '<p class="save-folder-status" role="status"></p></div>';
 }
 
@@ -570,8 +570,6 @@ function wikiBindSaveControls(container,render){
   const auto=container.querySelector('[data-save-auto]'), connect=container.querySelector('[data-save-link]');
   const syncStatus=container.querySelector('#wiki-save-link-status');
   const supported=typeof window.showOpenFilePicker==='function';
-  const windows=/Windows/i.test(navigator.userAgent);
-  let showLinkHelp=false;
   auto.closest('[data-save-link-controls]').toggleAttribute('data-manual-only',!supported);
   wikiBindSaveFolderHelp(container);
   wikiLocalSaveWatch(field,state=>{
@@ -581,17 +579,15 @@ function wikiBindSaveControls(container,render){
     auto.checked=Boolean(state.handle||state.linking);
     auto.disabled=!supported||state.busy;
     connect.disabled=state.busy;
-    connect.hidden=!supported||!(showLinkHelp||state.handle&&['permission','missing','retry'].includes(state.sync));
-    connect.textContent=state.sync==='permission'?'Resume Auto-Read':['missing','retry'].includes(state.sync)?'Relink save':
-      'Link a file outside AppData';
+    connect.hidden=!supported||!state.handle||!['permission','missing','retry'].includes(state.sync);
+    connect.textContent=state.sync==='permission'?'Resume Auto-Read':['missing','retry'].includes(state.sync)?'Relink save':'Link save for Auto-Read';
     syncStatus.textContent=!supported?wikiSaveBrowserName()+' supports manual import only. Use Chrome or Edge for Auto-Read.':({
       active:'Auto-Read on · every 60 seconds',
       checking:'Checking linked save…',
       permission:'Browser permission needed to resume.',
       missing:'Linked file moved or was replaced. Relink it to continue.',
       retry:'Save is temporarily unreadable. The last valid copy is still loaded.'
-    })[state.sync]||(showLinkHelp?'For the original Steam save, use Browse above. Auto-Read can only watch a file in a folder the browser allows.':
-      windows?'Off · use Browse for saves in AppData. Auto-Read needs a file outside AppData.':'Off · select a save to turn it on.');
+    })[state.sync]||'Off · select a save to turn it on.';
     if(state.sync==='cache'&&!state.record)status.textContent='Could not restore the previous import. Choose the save again.';
     if(previous!==state.record){previous=state.record;render(state.record?.save||null,state.record);}
   });
@@ -599,7 +595,6 @@ function wikiBindSaveControls(container,render){
     const file=field.files[0];
     field.value='';
     if(!file)return;
-    showLinkHelp=false;
     status.textContent='Reading save…';
     const state=wikiLocalSaveState(),epoch=++state.epoch;
     state.busy=true;
@@ -625,14 +620,12 @@ function wikiBindSaveControls(container,render){
     status.textContent='';
     try{
       const handle=state.sync==='permission'?state.handle:(await window.showOpenFilePicker({multiple:false,
-        ...(windows?{id:'melvor-save-auto-read',startIn:'documents'}:{}),
         types:[{description:'Melvor Idle 2 save',accept:{'application/octet-stream':['.sav','.bak']}}]}))[0];
       if(!handle||epoch!==state.epoch)return;
       if(state.sync==='permission'&&await handle.requestPermission({mode:'read'})!=='granted')return;
       if(epoch!==state.epoch)return;
       const file=await handle.getFile(), record=await wikiLocalSaveDecode(file,true);
       if(epoch!==state.epoch)return;
-      showLinkHelp=false;
       Object.assign(state,{handle,signature:wikiLocalSaveSignature(file),sync:'active'});
       const stored=wikiLocalSaveStore(['write',record.file],['write',handle,'watch-save']);
       wikiLocalSaveAccept(record);
@@ -649,17 +642,9 @@ function wikiBindSaveControls(container,render){
     const stopped=await wikiLocalSaveStore(['remove',null,'watch-save']).then(()=>true,()=>false);
     if(epoch===state.epoch)status.textContent=stopped?'Auto-Read stopped.':'Auto-Read stopped in this tab. Browser storage is unavailable.';
   };
-  auto.addEventListener('change',()=>{
-    if(!auto.checked){stopAutoRead();return;}
-    if(windows&&!wikiLocalSaveState().handle){
-      showLinkHelp=true;
-      wikiLocalSaveNotify();
-      connect.focus();
-    }else linkSave();
-  });
+  auto.addEventListener('change',()=>auto.checked?linkSave():stopAutoRead());
   connect.addEventListener('click',linkSave);
   clear.addEventListener('click',async()=>{
-    showLinkHelp=false;
     const state=wikiLocalSaveState(),epoch=wikiLocalSaveDisconnect(state,true);
     state.channel?.postMessage('clear');
     try{
