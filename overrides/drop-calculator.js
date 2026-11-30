@@ -588,12 +588,7 @@ function dropEstimateMarkup(sources, {pet, guide=false} = {}) {
     field('success','Action success (%)',0,100)+field('xp','XP gained per roll',0,1000000000)+
     Object.entries(dropRateLabels()).map(([name,label])=>field(name,label,
       name==='specialFlat'||name==='specialRelative'?-100:0,name==='specialRelative'?100000:100)).join('')+
-    '</div></form><details class="drop-estimate-save" open><summary>Use your save</summary>'+
-    '<p>Your file is read on this device. This browser remembers the latest import.</p>'+
-    '<div class="save-controls"><label><span data-drop-upload>Upload save file</span> <input type="file" accept=".sav,.bak,application/octet-stream"></label>'+
-    '<button type="button" data-drop-clear hidden>Clear save</button></div>'+
-    '<details class="drop-estimate-folder"><summary>Where is my save?</summary>'+wikiSaveFolderHelp()+'</details></details>'+
-    '<p class="drop-estimate-status" role="status" hidden></p><p class="drop-estimate-basis"></p>'+
+    '</div></form>'+wikiSaveControls()+'<p class="drop-estimate-basis"></p>'+
     '<div class="drop-estimate-layout"><div class="drop-estimate-result" aria-live="polite"></div>'+
     '<aside class="drop-estimate-setup" aria-label="Best owned setup"></aside></div>';
 }
@@ -650,17 +645,9 @@ function dropEstimateBind(sources, {pet,guide=false} = {}) {
   const source=form.elements.namedItem('source'), petSelect=form.elements.namedItem('pet'), action=form.elements.namedItem('action');
   const names=['chance','success','xp',...Object.keys(dropRateLabels())];
   const fields=Object.fromEntries(names.map(name=>[name,form.elements.namedItem(name)]));
-  const storage=section.querySelector('.drop-estimate-save'), input=storage.querySelector('input[type=file]');
-  const clear=storage.querySelector('[data-drop-clear]'), upload=storage.querySelector('[data-drop-upload]');
-  const status=section.querySelector('.drop-estimate-status');
   const confidences=[.5,.9,.95,.99], edits=new Map();
-  let save,profile,combatContext,combatBuild,run=0,importAttempt=0;
-  let method,skill,xpFactor,currentPet,baseline,best,job,usingCombat,cacheRequested=false;
-
-  function showStatus(message) {
-    status.textContent=message;
-    status.hidden=!message;
-  }
+  let save,profile,combatContext,combatBuild,run=0;
+  let method,skill,xpFactor,currentPet,baseline,best,job,usingCombat,controlsBound=false;
 
   function setDefault(name,value,visible) {
     const field=fields[name];
@@ -709,9 +696,6 @@ function dropEstimateBind(sources, {pet,guide=false} = {}) {
       (baseline&&baseline.supply===false?' The saved bank cannot fund this action.':'')+
       (currentPet&&xp!=null?' Timed estimates use modeled XP. Clear the manual XP field to restore them.':'')+'</p>';
     panel.innerHTML=dropBestSetupMarkup(best,baseline,skill,profile,job,method);
-    upload.textContent=save?'Update save file':'Upload save file';
-    clear.hidden=!save;
-    storage.querySelector('summary').textContent=save?'Update or clear your save':'Use your save';
   }
 
   function loadInputs() {
@@ -809,8 +793,8 @@ function dropEstimateBind(sources, {pet,guide=false} = {}) {
     render();
   }
 
-  source?.addEventListener('change',()=>{edits.clear();refresh();loadCached();});
-  petSelect?.addEventListener('change',()=>{edits.clear();refresh();loadCached();});
+  source?.addEventListener('change',()=>{edits.clear();refresh();connectControls();});
+  petSelect?.addEventListener('change',()=>{edits.clear();refresh();connectControls();});
   action?.addEventListener('change',()=>{edits.delete('xp');refresh();});
   form.addEventListener('input',event=>{
     const {name,value}=event.target;
@@ -822,78 +806,28 @@ function dropEstimateBind(sources, {pet,guide=false} = {}) {
   });
   form.addEventListener('submit',event=>event.preventDefault());
 
-  async function load(file,current,remember) {
-    if (file.size<16||file.size>8*1024*1024) {
-      showStatus('Choose a Melvor Idle 2 .sav or .bak file under 8 MB.');
-      return;
-    }
-    if (location.protocol==='file:') {
-      showStatus('Open the wiki over HTTP to read a save.');
-      return;
-    }
-    showStatus('Reading save…');
-    try {
-      const parsed=wikiSaveParse(await wikiSaveInflate(file));
-      if (current!==importAttempt||!section.isConnected) return;
-      const decoded=wikiSaveProfile(parsed);
-      if (remember) {
-        wikiLocalSaveAccept(file,parsed);
-        const written=wikiSaveCache('write',file.slice()).catch(()=>false);
-        showStatus('Save loaded.');
-        written.then(ok=>{
-          if(ok===false&&current===importAttempt&&section.isConnected) showStatus('Save loaded. Browser storage is unavailable.');
-        });
-      } else showStatus('Using the latest save remembered by this browser.');
-      save=parsed;
-      profile=decoded;
+  function connectControls(){
+    if(controlsBound||!section.isConnected)return;
+    controlsBound=true;
+    wikiBindSaveControls(section,localSave=>{
+      save=localSave;
+      profile=save?wikiSaveProfile(save):null;
       combatContext=combatBuild=null;
       refresh();
-    } catch(error) {
-      if (current!==importAttempt||!section.isConnected) return;
-      showStatus(error?.message==='Unsupported save version'?
-        'This calculator supports Melvor Idle 2 save versions 31 and 32.':
-        'Could not read this save. Choose a complete Melvor Idle 2 .sav or .bak file.');
-    }
+    });
   }
-
-  wikiBindSaveFolderHelp(storage);
-  input.addEventListener('change',()=>{
-    const file=input.files[0];
-    input.value='';
-    if (file) load(file,++importAttempt,true);
-  });
-  clear.addEventListener('click',async ()=>{
-    const current=++importAttempt;
-    save=profile=combatContext=combatBuild=null;
-    showStatus('');
-    refresh();
-    try {await wikiSaveCache('remove');}
-    catch {
-      if (current===importAttempt&&section.isConnected) {
-        showStatus('Could not clear the remembered save. Try again or clear this site’s browser data.');
-        clear.hidden=false;
-      }
-    }
-  });
-  function loadCached() {
-    if (cacheRequested || importAttempt || !section.isConnected || location.protocol==='file:') return;
-    cacheRequested=true;
-    wikiSaveCache('read').then(file=>{
-      if (file&&importAttempt===0&&section.isConnected) load(file,++importAttempt,false);
-    }).catch(()=>{});
-  }
-
   refresh();
+  wikiLocalSaveStart().then(()=>{if(section.isConnected)wikiLocalSavePoll();});
   dropEstimateBind.observer?.disconnect();
-  if (typeof IntersectionObserver==='function'&&location.protocol!=='file:') {
+  if(typeof IntersectionObserver==='function'){
     const observer=new IntersectionObserver(entries=>{
-      if (!section.isConnected||entries.some(entry=>entry.isIntersecting)) {
+      if(!section.isConnected||entries.some(entry=>entry.isIntersecting)){
         observer.disconnect();
-        loadCached();
+        connectControls();
       }
     },{rootMargin:'700px'});
     dropEstimateBind.observer=observer;
     observer.observe(section);
-  } else loadCached();
-  section.addEventListener('focusin',loadCached,{once:true});
+  }else connectControls();
+  section.addEventListener('focusin',connectControls,{once:true});
 }

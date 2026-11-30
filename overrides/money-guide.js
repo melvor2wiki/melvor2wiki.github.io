@@ -178,8 +178,8 @@ function moneyInputSaleRate(cycle) {
   return cycle.inputs.reduce((sum,x)=>sum+x.qty*(moneyQuote(x.path.id)-x.path.cash),0)*3600/supplySeconds;
 }
 function moneyIndex(params) {
-  const moneyTabs='<nav class="save-contents" aria-label="Money making views"><a href="#/money"'+
-    (params.get('view')==='personal'?'':' aria-current="page"')+'>Best Overall</a><a href="#/money?view=personal"'+
+  const moneyTabs='<nav class="save-shortcuts" aria-label="Money making views"><a class="save-combat-action" href="#/money"'+
+    (params.get('view')==='personal'?'':' aria-current="page"')+'>Best Overall</a><a class="save-combat-action" href="#/money?view=personal"'+
     (params.get('view')==='personal'?' aria-current="page"':'')+'>Best for My Save</a></nav>';
   if(params.get('view')==='personal'){
     main.innerHTML='<h1>Money Making Guide</h1>'+moneyTabs+wikiSaveControls()+'<div data-personal-money></div>';
@@ -189,13 +189,6 @@ function moneyIndex(params) {
   const selected=params.get('skill')||'All', level=moneyRepairNumbers(params.get('level'));
   const search=(params.get('method')||'').trim().slice(0,80);
   const skills=[...new Set(moneyRows().filter(x=>x.group!=='Combat').map(x=>x.skill))].sort(collator.compare);
-  const ranked=lv=>moneyRows().filter(x=>x.group!=='Combat'&&x.level<=lv&&(selected==='All'||x.skill===selected)).flatMap(entry=>{
-    const cycle=moneySupply(entry,lv);
-    if(!cycle||cycle.seconds<=0)return [];
-    const rate=(cycle.gp-cycle.cash)*3600/cycle.seconds;
-    const sellInputs=entry.group==='Crafting'?moneyInputSaleRate(cycle):null;
-    return rate>0&&(sellInputs===null||rate>=sellInputs)?[{entry,rate}]:[];
-  }).sort((a,b)=>b.rate-a.rate);
   const rows=moneyRows().filter(entry=>entry.group!=='Combat'&&entry.level<=level&&
     (selected==='All'||entry.skill===selected)&&(!search||moneyStrategyName(entry).toLowerCase().includes(search.toLowerCase()))).flatMap(entry=>{
     const cycle=moneySupply(entry,level);
@@ -216,17 +209,11 @@ function moneyIndex(params) {
     seen.set(entry.skill,count+1);
     return count<3;
   }).slice(0,12);
-  const bands=[[1,'Starter'],[20,'Early game'],[40,'Mid game'],[60,'Mid game'],[80,'Late game'],[99,'Level cap']];
-  const checkpoints=bands.map(([lv,stage])=>{
-    const best=ranked(lv)[0];
-    return [numericCell(lv),escape(stage),best?moneyStrategyLink(best.entry,lv):'—',best?moneyAmount(best.rate):'—'];
-  });
   const combat=moneyRows().filter(x=>x.group==='Combat').map(entry=>({entry,setup:moneyCombatEstimate(entry,level).best})).filter(x=>x.setup?.rate>0).sort((a,b)=>b.setup.rate-a.setup.rate);
   const vampires=combat.filter(x=>/Vampire/.test(x.entry.n.name));
   const shown=[...new Map([...combat.slice(0,10),...vampires].map(x=>[x.entry.n.key,x])).values()];
   const headers=['Strategy','Required skills','Estimated profit/hour'];
   main.innerHTML='<h1>Money Making Guide</h1>'+moneyTabs+'<p>Best repeatable routes at the selected level. Estimates include gathering, intermediate recipes and purchases used by the route. Shop sale prices are used throughout.</p>'+
-    wikiSection('money-progression','Early to late game',table(['Level','Stage','Top base method','Base profit/hour'],checkpoints,true)+'<p>Checkpoints use unboosted rates at the displayed level in all skills.</p>')+
     wikiSection('money-ranking','Best methods by skill and level','<form id="money-filter"><label>Skill <select name="skill">'+moneyOption('All','All skills',selected)+skills.map(s=>moneyOption(s,s,selected)).join('')+'</select></label> <label>Level <select name="level">'+Array.from({length:99},(_,i)=>moneyOption(i+1,i+1,level)).join('')+'</select></label> <label>Find a strategy <input name="method" type="search" maxlength="80" value="'+escape(search)+'"></label> <button>Compare</button></form><p>Required skills cover the action and any mandatory materials. Open a strategy for access requirements and optional setup. Routes with an unpriced recurring input are omitted.</p>'+
       '<p>Estimated profit includes modeled boosters. Their unlocks appear in each strategy’s setup.</p>'+
       (shortlist.length?table(headers,shortlist.map(({entry,rate})=>[moneyStrategyLink(entry,level),moneyRequirementCell(entry,level),moneyAmount(rate)]),true):'<p>No profitable repeatable routes match these filters.</p>'))+

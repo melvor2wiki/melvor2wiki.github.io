@@ -311,7 +311,7 @@ html=out/'index.html'
 html.write_text(html.read_text(encoding='utf-8').replace("connect-src 'none'",'connect-src https://ijmztvsjdzypvxnlicbf.supabase.co').replace('<strong>Melvor 2 Wiki</strong>','<strong>MELVOR 2</strong>'),encoding='utf-8')
 markup=html.read_text(encoding='utf-8')
 markup,count=re.subn(r'(<div class="sidebar-group"><h3>Tools</h3>).*?(<a href="https://db\.melvor\.aevv\.net/live"[^<]*</a>)(</div>)',
-    r'\1\2<a href="#/idle">Can I Idle?</a><a href="#/save">Save Analyzer</a>\3', markup)
+    r'\1<a href="#/save">Save Analyzer</a><a href="#/combat-planner">Combat Planner</a><a href="#/idle">Can I Idle?</a>\2\3', markup)
 assert count == 1, 'Unexpected sidebar tools markup'
 markup = markup.replace('<a href="#/categoria?id=equipment">Equipment</a><a href="#/categoria?id=enemies">Monsters</a>',
                         '<a href="#/categoria?id=combat">Combat</a>')

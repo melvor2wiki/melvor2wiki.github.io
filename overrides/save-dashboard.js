@@ -100,13 +100,42 @@ function wikiSaveThievingHistory(save) {
     table(['Target','Successful stages','Time stealing','Time stunned','Direct gold','Loot sale value','XP','Loot'],rows,true)) : '';
 }
 
+function wikiSaveLuckScore(pool){
+  let actual=0,expected=0,variance=0;
+  for(const {tables,drops,count} of pool){
+    const sizes=new Map(drops.map(d=>[d.id,d.expected/(count*d.p)]));
+    for(const drop of drops)actual+=drop.observed/sizes.get(drop.id);
+    for(const {Chance=1,Table=[]} of tables){
+      const weight=Table.reduce((sum,entry)=>sum+(entry.Weight||0),0);
+      if(!weight)continue;
+      let mean=0, second=0;
+      for(const entry of Table){
+        const average=sizes.get(entry.Item);
+        if(!(average>0))continue;
+        const low=entry.MinQuantity??entry.Quantity??1, high=entry.MaxQuantity??low, width=high-low;
+        const midpoint=(low+high)/2, probability=Chance*(entry.Weight||0)/weight;
+        mean+=probability*midpoint/average;
+        second+=probability*(midpoint**2+width*(width+2)/12)/average**2;
+      }
+      expected+=mean*count;
+      variance+=Math.max(0,second-mean**2)*count;
+    }
+  }
+  if(expected<10||variance<4)return null;
+  return Math.round(100/(1+Math.exp(-1.6*(actual-expected)/Math.sqrt(variance))))/10;
+}
+
 function wikiSaveLuck(save,analysis) {
   const rows=[], thieving=[];
+  const pool=[];
   for (const [id,record] of save.combat) {
     const stats=payload.monsters.enemies[bare(id)], node=publicNode('Enemy',id);
     if (!node || !stats?.locations?.length || !stats.locations.every(x=>x.type==='CombatArea') || !(record.count>0)) continue;
     const loot = node.data.Drops;
-    for (const drop of wikiSaveExpectedLoot(loot?.ItemTables||[],new Set((loot?.FixedItems||[]).map(x=>x.Item)),record)) {
+    const tables=loot?.ItemTables||[];
+    const drops=wikiSaveExpectedLoot(tables,new Set((loot?.FixedItems||[]).map(x=>x.Item)),record);
+    pool.push({tables,drops,count:record.count});
+    for (const drop of drops) {
       rows.push([node,drop,record.count]);
     }
   }
@@ -119,7 +148,9 @@ function wikiSaveLuck(save,analysis) {
       {Chance:d.BaseRareLootChance,Table:d.RareDropTable}
     ];
     const completion = new Set((d.CompletionDropTable||[]).map(x=>x.Item));
-    for (const drop of wikiSaveExpectedLoot(tables,completion,record)) thieving.push([node,drop,record.count]);
+    const drops=wikiSaveExpectedLoot(tables,completion,record);
+    pool.push({tables,drops,count:record.count});
+    for (const drop of drops) thieving.push([node,drop,record.count]);
   }
   const percent=p=>p===0?'≈0%':publicChanceDisplay(p);
   const dropComparison = (entries,source,basis) => {
@@ -145,8 +176,15 @@ function wikiSaveLuck(save,analysis) {
         timeAt(.5),timeAt(.99)]);
     }
   }
-  if (!rows.length && !thieving.length && !pets.length) return '';
-  return wikiSaveSection('save-luck','Drops and luck',
+  const score=wikiSaveLuckScore(pool);
+  const grade=score<2?'Very unlucky':score<4?'Unlucky':score<6?'About average':score<8?'Lucky':'Very lucky';
+  const colour=score<2?'low':score<4?'below':score<6?'middle':score<8?'above':'high';
+  const gauge='<div class="save-luck-summary"><h2>Overall luck</h2>'+
+    (score===null?'<p>More recorded drops are needed for a score.</p>':
+      '<p><strong>'+number(score)+' / 10</strong> · '+grade+'</p><meter class="save-luck-meter '+colour+
+      '" min="0" max="10" value="'+score+'" aria-label="Overall drop luck">'+number(score)+' / 10</meter>')+
+    '<p>5 is average for the recorded monster and Thieving drops at base odds. The score adjusts for stack sizes. Pets, guaranteed loot and historical boosts are outside this comparison.</p></div>';
+  return gauge+wikiSaveSection('save-luck','Recorded drops',
     (rows.length?'<h3>Monster drops</h3><p>Compare recorded quantities with an unboosted average. A dry streak is the chance of zero drops across the recorded kills at base odds. Historical boosters and eligibility can change that comparison.</p>'+
       dropComparison(rows,'Monster','Kills'):'')+
     (thieving.length?'<h3>Thieving drops</h3><p>Base odds already include the chance that the common or rare table rolls. Comparisons use recorded successful stages. Completion rewards and historical loot buffs need separate data.</p>'+
@@ -191,7 +229,7 @@ function wikiSaveInventory(save,profile) {
   const price=([...profile.stock].reduce((sum,[id,qty])=>sum+moneyQuote(id)*qty,0));
   const tabDetails=save.bank.map(({name,items},i) => {
     const stacks=items.filter(item=>!item.placeholder&&item.quantity>0);
-    return wikiSaveDetails(escape(name||'Bank tab '+(i+1))+' ('+stacks.length+')',
+    return wikiSaveDetails(escape(name||'Bank tab '+(i+1)),
       table(['Item','In bank','Sell value','Locked'],stacks.map(item=>[
         wikiSaveRef('Item',item.id),numericCell(item.quantity),wikiSaveGP(moneyQuote(item.id)*item.quantity),item.locked?'Yes':'—'
       ]),true),stacks.length>0);
@@ -428,34 +466,34 @@ function wikiLocalSaveStart(){
 }
 
 function wikiSaveControls(){
-  return '<div class="save-controls"><label for="wiki-save-file">Save (.sav or .bak)</label>'+
+  return '<div class="save-file-panel"><div class="save-controls"><label for="wiki-save-file">Save (.sav or .bak)</label>'+
     '<input type="file" id="wiki-save-file" accept=".sav,.bak,application/octet-stream">'+
     '<button id="wiki-save-clear" type="button" hidden>Clear save</button>'+
-    '<button type="button" data-save-auto hidden>Enable auto-read</button>'+
-    '<button type="button" data-save-auto-off hidden>Disable auto-read</button></div>'+
+    '<span id="wiki-save-date" hidden></span>'+
+    '<label data-save-auto-label hidden><input type="checkbox" data-save-auto> <span>Enable Auto-Read Save</span></label></div>'+
     '<details class="save-steam-path"><summary>Steam folder path</summary>'+wikiSaveFolderHelp()+'</details>'+
-    '<p id="wiki-save-date" hidden></p><p id="wiki-save-status" role="status"></p>';
+    '<p id="wiki-save-status" role="status"></p></div>';
 }
 
 function wikiBindSaveControls(container,render){
   const field=container.querySelector('#wiki-save-file'),clear=container.querySelector('#wiki-save-clear');
   const status=container.querySelector('#wiki-save-status'),date=container.querySelector('#wiki-save-date');
-  const auto=container.querySelector('[data-save-auto]'),off=container.querySelector('[data-save-auto-off]');
+  const auto=container.querySelector('[data-save-auto]'),label=container.querySelector('[data-save-auto-label]');
   let previous;
   wikiBindSaveFolderHelp(container);
   wikiLocalSaveWatch(field,state=>{
     clear.hidden=!state.record;
-    const compatible=typeof window.showDirectoryPicker==='function';
-    auto.hidden=!compatible||Boolean(state.folder&&state.permission==='granted');
-    off.hidden=!state.folder;
-    auto.textContent=state.folder?'Resume auto-read':'Enable auto-read';
+    label.hidden=typeof window.showDirectoryPicker!=='function';
+    auto.checked=Boolean(state.folder&&state.permission==='granted');
+    label.lastElementChild.textContent=state.folder&&!auto.checked?'Resume Auto-Read Save':'Enable Auto-Read Save';
     const stamp=state.record?new Date(Number((state.record.save.ticks-621355968000000000n)/10000n)):null;
     date.hidden=!stamp||!Number.isFinite(stamp.getTime())||stamp.getFullYear()<1900;
     date.textContent=date.hidden?'':'Save date '+stamp.toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'});
-    if(state.folder)status.textContent=state.permission==='granted'?'Auto-read on · read-only · checks every 60 seconds.':
+    if(state.folder)status.textContent=auto.checked?'Auto-read on · read-only · checks every 60 seconds.':
       'Auto-read paused. Resume to grant read access again.';
-    if(previous!==state.record){previous=state.record;render(state.record?.save||null);}
+    if(previous!==state.record){previous=state.record;render(state.record?.save||null,state.record);}
   });
+  wikiLocalSaveStart().then(()=>{if(field.isConnected)wikiLocalSavePoll();});
   field.addEventListener('change',async()=>{
     const file=field.files[0];
     field.value='';
@@ -465,13 +503,28 @@ function wikiBindSaveControls(container,render){
       if(await wikiLocalSaveImport(file,++wikiLocalSaveState().epoch,true))status.textContent='Save loaded on this device.';
     }catch(error){status.textContent=error.message==='Unsupported save version'?'Unsupported save version.':'Could not read the save. Use a complete .sav or .bak under 8 MB.';}
   });
-  auto.addEventListener('click',async()=>{
+  const stop=async()=>{
     const state=wikiLocalSaveState();
+    ++state.epoch;
+    Object.assign(state,{folder:null,permission:'',signature:''});
+    wikiLocalSaveNotify();
+    await wikiSaveCache('remove',null,'watch-folder');
+  };
+  auto.addEventListener('change',async()=>{
+    const state=wikiLocalSaveState();
+    auto.disabled=true;
     try{
+      if(!auto.checked){
+        await stop();
+        status.textContent='Auto-read off.';
+        return;
+      }
       if(state.folder){
         state.permission=await state.folder.requestPermission({mode:'read'});
       }else{
+        const epoch=state.epoch;
         const handle=await window.showDirectoryPicker({id:'melvor-steam-save',mode:'read'});
+        if(epoch!==state.epoch)return;
         ++state.epoch;
         state.folder=handle;
         state.signature='';
@@ -479,18 +532,15 @@ function wikiBindSaveControls(container,render){
       }
       wikiLocalSaveNotify();
       await wikiLocalSavePoll();
-    }catch(error){if(error.name!=='AbortError')status.textContent='Could not open the read-only save folder.';}
+    }catch(error){if(error.name!=='AbortError')status.textContent='Could not update read-only folder access.';}
+    finally{
+      auto.disabled=false;
+      auto.checked=Boolean(state.folder&&state.permission==='granted');
+    }
   });
-  const stop=async()=>{
-    ++wikiLocalSaveState().epoch;
-    Object.assign(wikiLocalSaveState(),{folder:null,permission:'',signature:''});
-    await wikiSaveCache('remove',null,'watch-folder').catch(()=>{});
-    wikiLocalSaveNotify();
-  };
-  off.addEventListener('click',async()=>{await stop();status.textContent='Auto-read off.';});
   clear.addEventListener('click',async()=>{
-    const stopped=stop();
-    wikiLocalSaveState().record=wikiLocalSaveState().analysis=null;
+    const stopped=stop(), state=wikiLocalSaveState();
+    state.record=state.analysis=null;
     wikiLocalSaveNotify();
     try{await Promise.all([stopped,wikiSaveCache('remove')]);status.textContent='Local import cleared.';}
     catch{status.textContent='Could not clear browser storage.';}
@@ -512,29 +562,34 @@ function wikiSavedMoneyPanel(container){
   });
 }
 
-function wikiSavePage(params,legacyCombat=false){
+function wikiSavePage(params,legacyCombat=false,subpage=''){
   const aliases={'save-training':'stats','save-time':'stats','save-progress':'stats','save-stats':'stats',
     'save-combat':'combat','save-thieving':'thieving','save-luck':'luck','save-bank':'bank'};
   const requested=params.get('section');
-  const current=aliases[requested]||requested;
-  const section=['combat','thieving','luck','bank'].includes(current)?current:'stats';
+  const tabs=[['stats','Stats','save-stats'],['combat','Combat History','save-combat-history'],
+    ['thieving','Thieving History','save-thieving-history'],['luck','Luck and Drops','save-luck'],['bank','Bank and Equipment','save-bank']];
+  const current=subpage||aliases[requested]||requested;
+  const selected=tabs.find(([id])=>id===current);
   const combatMode=legacyCombat||params.get('view')==='combat';
-  const tabs=[['stats','Stats'],['combat','Combat History'],['thieving','Thieving History'],['luck','Drops and Luck'],['bank','Bank and Equipment']];
-  const shortcuts='<nav class="save-shortcuts" aria-label="Save tools">'+
-    '<a class="save-combat-action" href="#/save">Save Analyzer</a>'+
-    '<a class="save-combat-action" href="#/combat-planner">'+combatSwordsIcon()+'Combat Planner</a>'+
-    '<a class="save-combat-action" href="#/completion?save=1">'+completionGuideIcon()+'100% Training Guide</a>'+
-    '<a class="save-combat-action" href="#/money?view=personal">Money Making</a></nav>';
-  main.innerHTML='<h1>'+(combatMode?'Combat Planner':'Save Analyzer')+'</h1>'+shortcuts+wikiSaveControls()+
-    (combatMode?'':'<nav class="save-contents" aria-label="Save sections">'+tabs.map(([id,label])=>
-      '<a '+(id===section?'aria-current="page" ':'')+'href="#/save?section='+id+'">'+label+'</a>').join('')+'</nav>')+
+  const links=entries=>'<nav class="save-shortcuts" aria-label="Save pages">'+entries.map(([href,label,active])=>
+    '<a class="save-combat-action" href="'+href+'"'+(active?' aria-current="page"':'')+'>'+label+'</a>').join('')+'</nav>';
+  const pages=combatMode?'':links(tabs.map(([,label,path])=>['#/'+path,label,selected?.[2]===path]));
+  const coins=publicNode('Currency','GoldPieces');
+  const shortcuts=!combatMode&&!selected?links([['#/completion?save=1',completionGuideIcon()+'100% Training Guide'],
+    ['#/money?view=personal',(coins?icon(coins):'')+'Money Making']]):'';
+  main.innerHTML='<h1>'+(combatMode?'Combat Planner':selected?.[1]||'Save Analyzer')+'</h1>'+wikiSaveControls()+pages+shortcuts+
     '<div id="wiki-save-report"></div>';
   const report=main.querySelector('#wiki-save-report');
   const combat=combatMode?combatPlannerPage(report,params,null):null;
   wikiBindSaveControls(main,save=>{
     if(combat){combat.loadSave(save);return;}
+    if(!selected){
+      report.textContent=save?'Choose a report above.':'Choose a save to see your reports.';
+      return;
+    }
     const analysis=()=>wikiLocalSaveState().analysis ||=wikiSaveAdvice(save);
-    wikiSavePrivateMarkup(report,save?(wikiSaveReport(save,section,analysis)||'<p>No records in this section.</p>'):'<p>Select a save to view your '+escape(tabs.find(([id])=>id===section)[1].toLowerCase())+'.</p>');
+    wikiSavePrivateMarkup(report,save?(wikiSaveReport(save,selected[0],analysis)||'<p>No records in this section.</p>'):
+      '<p>Select a save to view this report.</p>');
   });
 }
 

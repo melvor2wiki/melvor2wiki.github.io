@@ -209,15 +209,21 @@ function farmingStartTraining() {
       (plan.reached>=profile.to&&remaining?' · Estimated elapsed time <strong>'+farmingDuration(plan.elapsed)+'</strong>':'')+
       (measuredRate>0&&remaining?' · At your measured rate <strong>'+farmingDuration(remaining*3600/measuredRate)+'</strong>':'')+'</p>'+
       (plan.reached<profile.to?'<p>The timed route ends at level '+plan.reached+'. Check seed sources or select banked planting supplies.</p>':'');
-    const rows=plan.stages.filter(stage=>stage.choices.length).flatMap(stage=>stage.choices.map(({node,plots})=>{
-      const inputs=node.data.Ingredients?.Items||[];
-      return [stage.from===stage.to?number(stage.from):stage.from+'–'+stage.to,link(node,true)+' ×'+number(plots.length),
-        guideV2Quantity(inputs),inputs.map(({Item})=>{
-          const item=publicNode('Item',Item);
-          return farmingSourceLine(item,acquire(item,stage.from));
-        }).join('<br>')||'—'];
-    }));
-    sources.innerHTML=rows.length?table(['Levels','Crop','Planting supplies','Obtained from'],rows):'<p>No crops needed in this level range.</p>';
+    const groups=plan.stages.filter(stage=>stage.choices.length).map(stage=>'<tbody>'+
+      stage.choices.map(({node,plots,harvestXP,regrows,growth,regrowth,prep},i)=>{
+        const inputs=node.data.Ingredients?.Items||[], count=plots.length;
+        const expectedSeconds=growth+regrows*regrowth+prep*count;
+        const rate=expectedSeconds>0?3600*harvestXP*(1+regrows)*count/expectedSeconds:0;
+        return '<tr>'+(i===0?'<th scope="rowgroup" rowspan="'+stage.choices.length+'">'+
+          (stage.from===stage.to?number(stage.from):stage.from+'–'+stage.to)+'</th>':'')+
+          '<td>'+link(node,true)+' ×'+number(count)+'</td><td>'+guideV2Quantity(inputs)+'</td><td>'+
+          (inputs.map(({Item})=>farmingSourceLine(publicNode('Item',Item),acquire(publicNode('Item',Item),stage.from))).join('<br>')||'—')+
+          '</td><td class="numeric">'+number(Math.round(rate))+'</td></tr>';
+      }).join('')+'</tbody>');
+    sources.innerHTML=groups.length?'<div class="table-frame"><table class="farming-levels"><thead><tr>'+
+      ['Levels','Crop','Planting supplies','Obtained from','XP/h'].map(label=>'<th scope="col">'+label+'</th>').join('')+
+      '</tr></thead>'+groups.join('')+'</table></div><p>XP/h is per crop across the listed plots. It includes growth, regrowth and the time to get every planting material for those plots'+
+      (profile.banked?' unless already banked.':'. Different crops can grow in parallel.')+'</p>':'<p>No crops needed in this level range.</p>';
   };
   trainingTargetEvents(form,'Farming',render);
 }

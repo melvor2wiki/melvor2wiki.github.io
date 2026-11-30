@@ -15,9 +15,9 @@
   display: none;
 }
 
-#wiki-save-date {
-  font-weight: 700;
-}
+#wiki-save-date { font-weight:700; }
+.save-file-panel { margin:1rem 0 1.25rem; }
+.save-controls [data-save-auto-label]:not([hidden]) { display:inline-flex; align-items:center; gap:.35rem; }
 
 .save-shortcuts .save-combat-action {
   display: inline-flex;
@@ -86,8 +86,21 @@
 #wiki-save-report section {
   scroll-margin-top: 4rem;
 }
-.save-shortcuts { display:flex; flex-wrap:wrap; gap:.6rem; margin:0 0 1rem; }
+.save-shortcuts { display:flex; flex-wrap:wrap; gap:.65rem; margin:1rem 0; padding:0; background:none; border:0; }
 .save-shortcuts a { margin:0; }
+.save-shortcuts .save-combat-action[aria-current="page"] { background:#33668a; border-color:#7bb0d1; }
+.farming-levels tbody+tbody tr:first-child > * { border-top-width:2px; }
+.farming-levels th[scope="rowgroup"] { vertical-align:middle; }
+.farming-levels td { padding-block:.5rem; }
+.save-luck-summary { margin-block:1.25rem; }
+.save-luck-meter { display:block; width:min(100%,26rem); height:1.3rem; accent-color:var(--luck); }
+.save-luck-meter.low { --luck:#ee6059; }
+.save-luck-meter.below { --luck:#ef913c; }
+.save-luck-meter.middle { --luck:#e5c255; }
+.save-luck-meter.above { --luck:#98c958; }
+.save-luck-meter.high { --luck:#4bc37e; }
+.save-luck-meter::-webkit-meter-optimum-value { background:var(--luck); }
+.save-luck-meter::-moz-meter-bar { background:var(--luck); }
 .save-contents { padding:.35rem .7rem; gap:.4rem .9rem; }
 .save-contents a[aria-current="page"] { color:var(--text,#f8fafc); font-weight:700; }
 #wiki-save-status:empty,.save-folder-status:empty { display:none; }

@@ -88,10 +88,7 @@ function completionGuidePage(params) {
   const guide=main;
   guide.innerHTML='<h1>100% Training Guide</h1>'+
     '<p>Plan the six categories in the in-game Completion Log. Dungeon clears, shop purchases and Astrology nodes enter the route when they unlock or speed up a completion goal.</p>'+
-    '<div class="combat-fields"><label for="completion-file">Use your save</label>'+
-    '<input id="completion-file" type="file" accept=".sav,.bak,application/octet-stream">'+
-    '<button type="button" id="completion-recent">Use last import</button>'+
-    '<button type="button" id="completion-fresh" hidden>Fresh character</button></div><p id="completion-status" role="status"></p>'+
+    wikiSaveControls() + '<button type="button" id="completion-fresh" hidden>Preview fresh character</button>'+
     '<div class="combat-fields"><button type="button" id="completion-quick-mode" aria-pressed="true">Completion Guide</button>'+
     '<button type="button" id="completion-full-mode" aria-pressed="false">Full walkthrough</button></div>'+
     '<section id="completion-simple" class="wiki-section"><h2>Completion Guide</h2><div></div></section>'+
@@ -108,9 +105,8 @@ function completionGuidePage(params) {
     '<section id="completion-catalog" class="wiki-section" hidden><h2>Completion Progress</h2>'+
     '<div id="completion-progress"></div></section>';
   const root=guide.querySelector('#completion-simple'), outline=guide.querySelector('#completion-next');
-  const status=guide.querySelector('#completion-status'), file=guide.querySelector('#completion-file');
-  const recent=guide.querySelector('#completion-recent'), fresh=guide.querySelector('#completion-fresh');
-  let save=null, profile=null, saveKey=null, request=0, kit={}, iconLoad;
+  const fresh=guide.querySelector('#completion-fresh');
+  let save=null, profile=null, saveKey=null, request=0, kit={}, iconLoad, previewFresh=false;
   const configuredSkills=byType.get('Skill')||[];
   const quickMode=guide.querySelector('#completion-quick-mode'), fullMode=guide.querySelector('#completion-full-mode');
   const walkthrough=guide.querySelector('#completion-walkthrough'), phaseField=guide.querySelector('#completion-phase');
@@ -301,48 +297,27 @@ function completionGuidePage(params) {
     }else log.replaceChildren();
     if(!walkthrough.hidden)buildWalkthrough();
   }
-  async function fromFile(selected,token,remember=false) {
-    if (!selected) { status.textContent='No recent save in this browser.'; return; }
-    if (selected.size<16||selected.size>8*1024*1024) { status.textContent='Choose a Melvor Idle 2 .sav or .bak file under 8 MB.'; return; }
-    status.textContent='Reading save locally…';
-    try {
-      const bytes=await wikiSaveInflate(selected);
-      const read=wikiSaveParse(bytes);
-      const digest=await globalThis.crypto?.subtle?.digest('SHA-256',bytes).catch(()=>null);
-      const key=digest?Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join(''):null;
-      if (!root.isConnected||token!==request) return;
-      if (location.protocol!=='file:' && !iconLoad) {
-        iconLoad=Promise.all([import('./combat-icons.js'),import('./guide-icons.js')]).then(modules=>{
-          kit=Object.assign({},...modules.map(module=>module.default));
-        }).catch(()=>{});
-      }
-      await iconLoad;
-      if (!root.isConnected||token!==request) return;
-      update(read,key);
-      status.textContent='Checklist updated from your local save.';
-      if(remember){
-        wikiLocalSaveAccept(selected,read);
-        wikiSaveCache('write',selected.slice()).catch(()=>{});
-      }
-    } catch {
-      if (root.isConnected&&token===request) status.textContent='Could not read this Melvor Idle 2 save.';
-    }
-  }
-  file.addEventListener('change',()=>{if (file.files[0]) fromFile(file.files[0],++request,true);});
-  recent.addEventListener('click',async()=>{
+  async function fromRecord(read,record){
     const token=++request;
-    try {
-      const saved=await wikiSaveCache('read');
-      if (token===request&&root.isConnected) await fromFile(saved,token);
-    } catch { if (token===request) status.textContent='Recent save unavailable in this browser.'; }
-  });
+    fresh.hidden=!read;
+    fresh.textContent=previewFresh?'Resume with your save':'Preview fresh character';
+    if(!read||previewFresh){update(null);fresh.hidden=!read;return;}
+    const bytes=await record.file.arrayBuffer().catch(()=>null);
+    const digest=bytes?await globalThis.crypto?.subtle?.digest('SHA-256',bytes).catch(()=>null):null;
+    const key=digest?Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join(''):null;
+    if(location.protocol!=='file:'&&!iconLoad){
+      iconLoad=Promise.all([import('./combat-icons.js'),import('./guide-icons.js')]).then(modules=>{
+        kit=Object.assign({},...modules.map(module=>module.default));
+      }).catch(()=>{});
+    }
+    await iconLoad;
+    if(root.isConnected&&token===request)update(read,key);
+  }
   fresh.addEventListener('click',()=>{
-    ++request;
-    file.value='';
-    status.textContent='';
-    update(null);
+    previewFresh=!previewFresh;
+    const record=wikiLocalSaveState().record;
+    if(record)fromRecord(record.save,record);
   });
-  update(null);
+  wikiBindSaveControls(guide,fromRecord);
   if(params.get('mode')==='full')showMode(true);
-  if (params.get('save')==='1') queueMicrotask(()=>{if(recent.isConnected)recent.click();});
 }

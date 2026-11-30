@@ -334,6 +334,7 @@ function idlePage(params) {
     ' <input name="' + name + '" type="number" min="' + min + '" max="' + max + '" step="' + step + '" value="' +
     selectedValue + '"' + (name === 'hp' ? ' required' : '') + '></label>';
   main.innerHTML = '<h1>Can I Idle?</h1><p>Check a fight against your Auto Eat threshold with unlimited equipped food. Enter your max HP, protection rating and armour as they appear outside combat.</p>' +
+    wikiSaveControls()+'<p id="idle-save-setup" role="status"></p>'+
     '<form id="idle-profile"><fieldset><legend>Your character</legend><div class="idle-fields">' +
     numberField('hp', 'Max HP', hp, 1, 1000000) + numberField('protection', 'Protection rating', protection, 0, 1000000) +
     numberField('armour', 'Armour', armour, 0, 1000000) + numberField('maxhit','Max hit needed',maxHit,1,1000000) +
@@ -359,6 +360,8 @@ function idlePage(params) {
   const form = main.querySelector('#idle-profile');
   const results = main.querySelector('#idle-results');
   const threshold = main.querySelector('#idle-threshold');
+  const manualDefaults=new Map(['hp','tier','style','eat','protection','armour','resistance','damage','maxhit']
+    .map(name=>[name,form.elements.namedItem(name).value]));
   const outline = document.getElementById('article-outline');
   const encounters = new Map();
   const locations = new Map(), coverage = new Map();
@@ -395,7 +398,7 @@ function idlePage(params) {
     return sortValue('<span class="idle-damage">' + image + number(hit.value) + '</span>', hit.value, true);
   };
 
-  let urlTimer, lastProfile;
+  let urlTimer, lastProfile, savedBuild, savedLimit='';
   function renderResults(updateUrl = false) {
     const fields = Object.fromEntries(['hp', 'tier', 'style', 'eat', 'protection', 'armour', 'resistance', 'damage', 'maxhit', 'group', 'target', 'show', 'q']
       .map(name => [name, form.elements.namedItem(name).value]));
@@ -433,10 +436,18 @@ function idlePage(params) {
       if (!encounters.has(key)) encounters.set(key,idleEncounter(node,area));
       return encounters.get(key);
     };
+    const evaluate = (encounter, carry=null) => {
+      const exact=savedBuild?{...profile,protection:savedBuild.protection(encounter.enemy.data.DamageType),
+        resistance:savedBuild.resistance*100,vulnerability:Math.max(0,savedBuild.defenceMod*100),
+        threshold:Math.min(.5,savedBuild.threshold)}:profile;
+      const result=idleEvaluate(encounter,exact,exact.hp,carry);
+      if(savedBuild&&savedLimit)result.unresolved.add(savedLimit);
+      return result;
+    };
     const check = (node,area) => {
       const key = node.key+'/'+(area?.key || '');
       if (!seen.has(key)) {
-        const encounter = encounterFor(node,area), result = idleEvaluate(encounter,profile);
+        const encounter = encounterFor(node,area), result = evaluate(encounter);
         const info = coverage.get(area?.key);
         if (info?.missing) result.unresolved.add('Incomplete encounter data');
         seen.set(key,{node,area,result});
@@ -446,7 +457,7 @@ function idlePage(params) {
     const summarize = (rows,missing) => {
       const encounters = rows.map(row=>encounterFor(row.node,row.area));
       const envelope = idlePoolEnvelope(encounters);
-      const evaluated = encounters.map(encounter=>({name:encounter.enemy.name,result:idleEvaluate(encounter,profile,profile.hp,envelope)}));
+      const evaluated = encounters.map(encounter=>({name:encounter.enemy.name,result:evaluate(encounter,envelope)}));
       const keys = evaluated.map(resultKey);
       const reasons = new Set(evaluated.flatMap(({result,name})=>resultReasons(result,name)));
       if (missing || !rows.length || rows.some(({result})=>result.unresolved.has('Incomplete encounter data'))) {
@@ -568,6 +579,15 @@ function idlePage(params) {
     }
   }
   function refresh(event) {
+    if(savedBuild&&['hp','tier','style','eat','protection','armour','resistance','damage','maxhit'].includes(event.target.name)){
+      const savedMaxHit=event.target.name==='maxhit';
+      if(!savedMaxHit){
+        savedBuild=null;
+        savedLimit='';
+        lastProfile=undefined;
+        main.querySelector('#idle-save-setup').textContent='Using your manual character stats.';
+      }
+    }
     if (event.target === targetInput) selectLocation();
     syncLocation();
     if (frame) return;
@@ -581,4 +601,36 @@ function idlePage(params) {
   form.addEventListener('submit', event => event.preventDefault());
   selectLocation();
   update(false);
+  const message=main.querySelector('#idle-save-setup');
+  wikiBindSaveControls(main, save=>{
+    if(!form.isConnected)return;
+    if(savedBuild)for(const [key,value] of manualDefaults)form.elements.namedItem(key).value=value;
+    savedBuild=null;
+    savedLimit='';
+    lastProfile=undefined;
+    if(!save){message.textContent='';update(false);return;}
+    const context=combatOwnedContext(save);
+    const build=dropSavedCombatBuild(context);
+    if(!build||build.invalid.length){
+      message.textContent='Could not read a complete combat setup. Enter your character stats below.';
+      update(false);
+      return;
+    }
+    savedBuild=build;
+    const minimum=idleRoundEven(build.hp*build.threshold), limit=build.hp*build.eatLimit;
+    const sufficientFood=build.heal>0&&minimum>0&&Array.from({length:minimum},(_,i)=>{
+      const hp=i+1;
+      return hp+Math.max(1,Math.floor((limit-hp)/build.heal))*build.heal>minimum;
+    }).every(Boolean);
+    savedLimit=!sufficientFood?'Equipped food and Auto Eat could not be verified.':
+      build.safetyUnknown.size||build.input.assumedStance||build.input.assumedPrayers?'Some combat stats or effects in this save could not be verified.':'';
+    const values={hp:build.hp,tier:context.tier,style:build.style,armour:build.armour,
+      protection:build.protection(namespaced('Normal')),eat:Math.min(15,Math.max(-35,Math.round((build.threshold-tiers[context.tier])*1000)/10)),
+      resistance:Math.min(70,Math.max(-100,Math.round(build.resistance*1000)/10)),
+      damage:Math.min(1000,Math.max(0,Math.round(build.defenceMod*1000)/10)),maxhit:''};
+    for(const [key,value] of Object.entries(values))form.elements.namedItem(key).value=value;
+    message.textContent='Loaded your equipped combat setup. Protection is checked separately for each damage type.'+
+      (savedLimit?' '+savedLimit:'');
+    update(false);
+  });
 }
