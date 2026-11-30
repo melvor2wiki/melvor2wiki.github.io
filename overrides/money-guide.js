@@ -181,7 +181,7 @@ function moneyInputSaleRate(cycle) {
   return (cycle.inputs.reduce((sum,x)=>sum+x.qty*(moneyQuote(x.path.id)-x.path.cash),0)+(cycle.byproducts||0))*3600/supplySeconds;
 }
 function moneyIndex(params) {
-  if(params.get('view')==='all'){moneyExplorer(params);return;}
+  if(params.get('view')==='all') params=new URLSearchParams();
   const moneyTabs=moneyViewTabs(params.get('view'));
   if(params.get('view')==='personal'){
     main.innerHTML='<h1>Money Making Guide</h1>'+moneyTabs+wikiSaveControls()+'<div data-personal-money></div>';

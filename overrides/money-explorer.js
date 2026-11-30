@@ -1,6 +1,6 @@
 function moneyViewTabs(view) {
   return '<nav class="save-shortcuts" aria-label="Money making views">'+
-    [['','Best Overall'],['personal','Best for My Save'],['all','All Methods']]
+    [['','Best Overall'],['personal','Best for My Save']]
       .map(([id,name])=>'<a class="save-combat-action" href="'+route('money',id?{view:id}:{})+'"'+
         (id===(view||'')?' aria-current="page"':'')+'>'+name+'</a>').join('')+'</nav>';
 }
