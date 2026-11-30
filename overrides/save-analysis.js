@@ -248,10 +248,10 @@ function wikiSaveAdvice(save) {
     if (inputs.some(i => !i.path)) continue;
     const mining = entry.skill==='Mining' ? profile.mining(entry.n) : null;
     const active = mining?.active ?? entry.seconds;
-    const byproducts=moneyInputByproducts(inputs);
+    const byproducts=moneyInputByproducts(inputs,moneyOpenValue);
     let cycle = entry.group==='Thieving'
-      ? moneyThievingCycle(entry.n,level,wikiSaveThievingMods(save,profile,entry.n),model)
-      : {gp:[...moneyGatheredOutputs(entry,active,mining)].reduce((sum,[id,qty])=>sum+moneyQuote(id)*qty,0)*moneySuccess(entry,level)+byproducts,
+      ? moneyThievingCycle(entry.n,level,wikiSaveThievingMods(save,profile,entry.n),model,moneyOpenValue)
+      : {gp:[...moneyGatheredOutputs(entry,active,mining)].reduce((sum,[id,qty])=>sum+moneyOpenValue(id)*qty,0)*moneySuccess(entry,level)+byproducts,
         byproducts,actionSeconds:active,inputs,
         cash:(ingredients.Currencies||[]).reduce((sum,c)=>sum+c.Quantity,0)+inputs.reduce((sum,i)=>sum+i.qty*i.path.cash,0),
         seconds:active+inputs.reduce((sum,i)=>sum+i.qty*i.path.seconds,0)};

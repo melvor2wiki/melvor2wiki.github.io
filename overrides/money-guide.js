@@ -36,7 +36,7 @@ function thievingTiming(n,level,mods={}) {
   const seconds=attempts*(interval+(1-chance)*(1-clamp(v('StunAvoidanceChance')))*stun);
   return {seconds,chance,attempts,wins,stealth,perception};
 }
-function moneyThieving(n,level,mods={}) {
+function moneyThieving(n,level,mods={},price=moneyQuote) {
   const {seconds,chance,attempts,wins}=thievingTiming(n,level,mods);
   const d=n.data, v=k=>mods[k]||0, clamp=x=>Math.max(0,Math.min(1,x));
   const fortune=v('FlatFortune')+(chance<1?v('FlatFortuneUnderSuccess'):0);
@@ -44,12 +44,12 @@ function moneyThieving(n,level,mods={}) {
   const c=d.CurrencyReward;
   const reward=q=>Math.max(0,Math.floor((q+v('FlatCurrencyReward'))*(1+v('PercentCurrencyReward'))));
   const direct=bare(c?.Currency)==='GoldPieces'?((reward(c.MinQuantity)+reward(c.MaxQuantity))/2)*clamp(d.BaseCurrencyLootChance*(1+v('PercentCurrencyLootChance'))):0;
-  const items=twice*(moneyWeighted(d.CommonDropTable,fortune)*clamp(d.BaseCommonLootChance*(1+v('PercentCommonLootChance')))+moneyWeighted(d.RareDropTable,fortune)*clamp(d.BaseRareLootChance*(1+v('PercentRareLootChance'))));
-  const finish=twice*moneyWeighted(d.CompletionDropTable,fortune);
+  const items=twice*(moneyWeighted(d.CommonDropTable,fortune,price)*clamp(d.BaseCommonLootChance*(1+v('PercentCommonLootChance')))+moneyWeighted(d.RareDropTable,fortune,price)*clamp(d.BaseRareLootChance*(1+v('PercentRareLootChance'))));
+  const finish=twice*moneyWeighted(d.CompletionDropTable,fortune,price);
   return {seconds,chance,attempts,wins,direct,items,finish,gp:wins*(direct+items)+finish,rate:3600*(wins*(direct+items)+finish)/seconds};
 }
-function moneyBoosts(n, level) {
-  const skill=publicNode('Skill','Thieving'), base=moneyCycleHourly(moneyThievingCycle(n,level));
+function moneyBoosts(n,level,model,price=moneyQuote) {
+  const skill=publicNode('Skill','Thieving');
   const supported=new Set(['FlatStealth','PercentStealth','FlatPerception','PercentPerception','FlatInterval','PercentInterval','FlatStunInterval','PercentStunInterval','FlatStages','SkipStageChance','StunAvoidanceChance','FlatFortune','FlatFortuneUnderSuccess','DoublingChance','PercentCurrencyLootChance','FlatCurrencyReward','PercentCurrencyReward','DamageAvoidanceChance','PercentCommonLootChance','PercentRareLootChance']);
   return readerBoosterPool(skill).flatMap(({node,mods})=>{
     if(!moneyEligible(node,level)||node.type==='EquipmentSetBonus'||/Potion/.test(node.name)||
@@ -62,41 +62,34 @@ function moneyBoosts(n, level) {
       if(Object.entries(context).some(([k,v])=>k!=='Component'&&v&&({Recipe:n.id,Category:n.data.Category,RecipeType:n.data.RecipeType})[k]!==v))continue;
       values[name]=(values[name]||0)+m.Value;used.push(m);
     }
-    const rate=moneyCycleHourly(moneyThievingCycle(n,level,values));
-    return rate>base ? [{node,rate,used,values}] : [];
+    if(!used.length)return [];
+    const rate=moneyCycleHourly(moneyThievingCycle(n,level,values,model,price));
+    return [{node,rate,used,values}];
   }).sort((a,b)=>b.rate-a.rate);
 }
-function moneyThievingLoadout(n,level,upgrades) {
-  const slots=new Map();
-  for(const upgrade of upgrades){
+function moneyThievingLoadout(n,level,upgrades,model,price=moneyQuote,requiredTool) {
+  const slots=moneyBoosterSlots(publicNode('Skill','Thieving'),level);
+  const requiredSlot=requiredTool?.data.Capabilities?.['MelvorBase:Toolbelt']?.FitsInSlot;
+  const requiredBoost=upgrades.find(upgrade=>upgrade.node===requiredTool);
+  if(slots.has(requiredSlot))slots.set(requiredSlot,slots.get(requiredSlot)-1);
+  const choices=upgrades.flatMap(upgrade=>{
+    if(upgrade===requiredBoost)return [];
     const slot=upgrade.node.data.Capabilities?.['MelvorBase:Toolbelt']?.FitsInSlot;
-    if(!slot)continue;
-    if(!slots.has(slot))slots.set(slot,[]);
-    slots.get(slot).push(upgrade);
-  }
-  const chosen=new Map();
+    if(slots.get(slot)>0)return [{...upgrade,group:slot}];
+    return moneyPassiveBooster(upgrade.node,level)?[{...upgrade,group:upgrade.node.key}]:[];
+  });
   const cycleFor=items=>{
-    const values={};
+    const values={...requiredBoost?.values};
     for(const item of items)for(const [key,value] of Object.entries(item.values))values[key]=(values[key]||0)+value;
-    return moneyThievingCycle(n,level,values);
+    return moneyThievingCycle(n,level,values,model,price);
   };
-  const evaluate=items=>moneyCycleHourly(cycleFor(items));
-  for(let pass=0;pass<3;pass++)for(const [slot,options] of slots){
-    const others=[...chosen].filter(([key])=>key!==slot).map(([,value])=>value);
-    let best=chosen.get(slot),rate=evaluate(best?[...others,best]:others);
-    for(const option of options){
-      const candidate=evaluate([...others,option]);
-      if(candidate>rate){best=option;rate=candidate;}
-    }
-    if(best)chosen.set(slot,best);
-  }
-  const items=[...chosen.values()];
-  const cycle=cycleFor(items);
-  return {items,cycle,rate:moneyCycleHourly(cycle)};
+  const {gear,cycle,rate}=moneyPickSetup(moneyBoosterGroups(choices,slots),cycleFor);
+  return {items:gear,cycle,rate};
 }
-function moneyThievingScenario(n,level,base) {
-  const upgrades=moneyBoosts(n,level);
-  const loadout=moneyThievingLoadout(n,level,upgrades);
+function moneyThievingScenario(n,level,base,model,price=moneyQuote,requiredTool) {
+  const candidates=moneyBoosts(n,level,model,price);
+  const upgrades=candidates.filter(row=>row.rate>moneyCycleHourly(base));
+  const loadout=moneyThievingLoadout(n,level,candidates,model,price,requiredTool);
   const combined=loadout.rate>moneyCycleHourly(base);
   const cycle=combined?loadout.cycle:base;
   return {upgrades,loadout,combined,cycle,rate:moneyCycleHourly(cycle)};

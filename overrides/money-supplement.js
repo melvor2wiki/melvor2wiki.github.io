@@ -44,8 +44,10 @@ function moneySupplementSources(profile,level,baseline) {
   if(astrology)for(const {Id} of config('Astrology').GlobalEvents||[]){
     const event=publicNode('AstrologyItemEvent',Id);
     if(!event||!eligible(event,'Astrology'))continue;
-    const {Item,Chance,BaseQuantity}=event.data;
-    add(astrology,astrology.data.BaseInterval/1000,[],0,[{id:Item,qty:Chance*BaseQuantity}]);
+    const {Item,Chance,BaseQuantity,LevelScalingQuantity=0}=event.data;
+    const astrologyLevel=profile?profile.levelFor('Astrology'):level;
+    const expected=BaseQuantity+astrologyLevel*LevelScalingQuantity/2;
+    add(astrology,astrology.data.BaseInterval/1000,[],0,[{id:Item,qty:Chance*expected}]);
   }
   const fireEvents=(config('Firemaking').Events||[]).map(row=>publicNode('FiremakingEvent',row.Id))
     .filter(node=>node&&eligible(node,'Firemaking')&&node.data.Reward?.Item&&node.data.Chance>0);

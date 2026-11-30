@@ -162,8 +162,8 @@ function thievingFood(n,timing,mods,model) {
   const qty=damage/food.healing;
   return {seconds:qty*food.path.seconds,cash:qty*food.path.cash,inputs:[{qty,path:food.path}]};
 }
-function moneyThievingCycle(n,level,mods={},model) {
-  const m=moneyThieving(n,level,mods);
+function moneyThievingCycle(n,level,mods={},model,price) {
+  const m=moneyThieving(n,level,mods,price);
   const food=thievingFood(n,m,mods,()=>model||moneySourceModel(level));
   if(!food)return null;
   return {gp:m.gp,cash:food.cash,seconds:m.seconds+food.seconds,inputs:food.inputs,

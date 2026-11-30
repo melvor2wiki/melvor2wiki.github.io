@@ -540,6 +540,15 @@ function wikiSaveControls(settings=false){
     '<p id="wiki-save-status" role="status"></p></div>';
 }
 
+function wikiSaveBrowserName(){
+  const ua=navigator.userAgent;
+  for(const [match,name] of [
+    [/Edg(?:e|A|iOS)?\//,'Microsoft Edge'],[/OPR\//,'Opera'],[/Vivaldi\//,'Vivaldi'],
+    [/Firefox\/|FxiOS\//,'Firefox'],[/Chromium\//,'Chromium'],[/Chrome\/|CriOS\//,'Chrome'],[/Safari\//,'Safari']
+  ])if(match.test(ua))return name;
+  return 'This browser';
+}
+
 function wikiBindSaveControls(container,render){
   const field=container.querySelector('#wiki-save-file'),clear=container.querySelector('#wiki-save-clear');
   let previous;
@@ -572,7 +581,7 @@ function wikiBindSaveControls(container,render){
     connect.disabled=state.busy;
     connect.hidden=!supported||!state.handle||!['permission','missing','retry'].includes(state.sync);
     connect.textContent=state.sync==='permission'?'Resume Auto-Read':['missing','retry'].includes(state.sync)?'Relink save':'Link save for Auto-Read';
-    syncStatus.textContent=!supported?'Support manual only':({
+    syncStatus.textContent=!supported?wikiSaveBrowserName()+' supports manual import only. Use Chrome or Edge for Auto-Read.':({
       active:'Auto-Read on · every 60 seconds',
       checking:'Checking linked save…',
       permission:'Browser permission needed to resume.',
