@@ -184,7 +184,7 @@ function wikiLuckShared(params) {
     !Number.isFinite(card.expected)||card.expected<0||!Number.isFinite(card.probability)||card.probability<0||card.probability>1)return false;
   const name=typeof card.name==='string'?card.name.trim().slice(0,48):'';
   main.innerHTML='<h1>Shared drop streak</h1>'+(name?'<p>'+escape(name)+'</p>':'')+wikiLuckCardMarkup(card)+
-    '<p><a href="#/save-luck">See your Luck and Drops</a></p>';
+    '<p><a href="#/save-luck">See your How Lucky Are You?</a></p>';
   return true;
 }
 
