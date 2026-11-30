@@ -239,7 +239,7 @@ app+='\n'+(root/'overrides/drop-calculator.js').read_text(encoding='utf-8')
 app+='\n'+(root/'overrides/training-route.js').read_text(encoding='utf-8')
 app+='\n'+(root/'overrides/farming-training.js').read_text(encoding='utf-8')
 app+='\n'+(root/'overrides/mining-training.js').read_text(encoding='utf-8')
-for module in ['save-reader','save-analysis','save-dashboard','combat-model','combat-optimizer','combat-planner','upgrade-advisor','completion-route','completion-guide','patch-current']:
+for module in ['save-reader','save-analysis','save-dashboard','combat-model','combat-optimizer','combat-planner','upgrade-advisor','completion-route','completion-guide','patch-current','player-activity']:
     app+='\n'+(root/'overrides'/f'{module}.js').read_text(encoding='utf-8')
 shutil.copytree(root/'overrides/save-vendor',out/'save-vendor',dirs_exist_ok=True)
 shutil.copytree(root/'overrides/combat-stat-icons',out/'assets/combat-stat-icons',dirs_exist_ok=True)
@@ -298,7 +298,8 @@ for character in '\u2013\u2014\u2019\u00d7\u00b7':
     assert character.encode('utf-8').decode('cp1252') not in app, 'Corrupted text in app.js'
 app=app.replace('toLocaleString("en-US", {', 'toLocaleString("it-IT", { useGrouping: "always",')
 app=app.replace('toLocaleString("en-US")', 'toLocaleString("it-IT", { useGrouping: "always" })')
-app=app.replace('Player Activity ↗','Player Activity ↗\ufe0e')
+app, activity_count = re.subn(r'<a href="https://db\.melvor\.aevv\.net/live"[^>]*>Player Activity[^<]*</a>', '<a href="#/activity">Player Activity</a>', app)
+assert activity_count == 1, 'Unexpected home Player Activity link'
 footer_marker = '<span>Unofficial Melvor Idle 2 community wiki.'
 assert app.count(footer_marker) == 1, 'Unexpected footer markup'
 app = app.replace(footer_marker, ' · <a href="#/privacy">Privacy and cookies</a>' + footer_marker)
@@ -308,17 +309,17 @@ style.write_text(style.read_text(encoding='utf-8')+'\n'+(root/'overrides/suggest
 for module in ['wiki-format','training-guides','entity-pages','skill-cleanup','training-reader','layout-polish','idle-calculator','save-dashboard','combat-planner','analytics','combat-stats-effects']:
     style.write_text(style.read_text(encoding='utf-8')+'\n'+(root/'overrides'/f'{module}.css').read_text(encoding='utf-8-sig'),encoding='utf-8')
 html=out/'index.html'
-html.write_text(html.read_text(encoding='utf-8').replace("connect-src 'none'",'connect-src https://ijmztvsjdzypvxnlicbf.supabase.co').replace('<strong>Melvor 2 Wiki</strong>','<strong>MELVOR 2</strong>'),encoding='utf-8')
+html.write_text(html.read_text(encoding='utf-8').replace("connect-src 'none'",'connect-src https://ijmztvsjdzypvxnlicbf.supabase.co https://raw.githubusercontent.com').replace('<strong>Melvor 2 Wiki</strong>','<strong>MELVOR 2</strong>'),encoding='utf-8')
 markup=html.read_text(encoding='utf-8')
 markup,count=re.subn(r'(<div class="sidebar-group"><h3>Tools</h3>).*?(<a href="https://db\.melvor\.aevv\.net/live"[^<]*</a>)(</div>)',
-    r'\1<a href="#/save">Save Analyzer</a><a href="#/combat-planner">Combat Planner</a><a href="#/idle">Can I Idle?</a>\2\3', markup)
+    r'\1<a class="save-analyzer-link" href="#/save">Save Analyzer</a><a href="#/combat-planner">Combat Planner</a><a href="#/idle">Can I Idle?</a><a href="#/activity">Player Activity</a>\3', markup)
 assert count == 1, 'Unexpected sidebar tools markup'
 markup = markup.replace('<a href="#/categoria?id=equipment">Equipment</a><a href="#/categoria?id=enemies">Monsters</a>',
                         '<a href="#/categoria?id=combat">Combat</a>')
 markup = markup.replace('<a href="#/categoria?id=areas">Combat Areas and Dungeons</a>', '')
 markup, rightbar_count = re.subn(r'^    <aside class="wiki-rightbar"[^\n]*</aside>\n', '', markup, flags=re.M)
 assert rightbar_count == 1, 'Unexpected article sidebar markup'
-html.write_text(markup.replace('Player Activity ↗','Player Activity ↗\ufe0e'),encoding='utf-8')
+html.write_text(markup,encoding='utf-8')
 feedback=json.loads((root/'feedback-config.json').read_text(encoding='utf-8-sig'))
 assert re.fullmatch(r'https://ijmztvsjdzypvxnlicbf\.supabase\.co/functions/v1/submit-feedback',feedback['suggestionEndpoint']), 'Invalid public form endpoint'
 config={'issueRepository':os.environ.get('GITHUB_REPOSITORY','melvor2wiki/melvor2wiki.github.io'),**feedback}

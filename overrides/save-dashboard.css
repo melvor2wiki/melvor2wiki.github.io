@@ -89,19 +89,31 @@
 .save-shortcuts { display:flex; flex-wrap:wrap; gap:.65rem; margin:1rem 0; padding:0; background:none; border:0; }
 .save-shortcuts a { margin:0; }
 .save-shortcuts .save-combat-action[aria-current="page"] { background:#33668a; border-color:#7bb0d1; }
-.farming-levels tbody+tbody tr:first-child > * { border-top-width:2px; }
+.farming-levels tbody+tbody tr:first-child > * { border-top:3px solid #697889; }
 .farming-levels th[scope="rowgroup"] { vertical-align:middle; }
 .farming-levels td { padding-block:.5rem; }
+.farming-source-level { white-space:nowrap; }
+.save-report-links { display:flex; flex-wrap:wrap; gap:.6rem 1.25rem; margin:1.5rem 0; padding:0; background:none; border:0; }
+.save-report-links a[aria-current="page"] { font-weight:700; color:inherit; }
+.save-overview { margin:1rem 0 1.45rem; }
+.save-overview a { margin-inline-start:.25rem; }
+#wiki-save-report > section+section { margin-top:2rem; }
+.wiki-sidebar .save-analyzer-link { font-weight:700; }
 .save-luck-summary { margin-block:1.25rem; }
-.save-luck-meter { display:block; width:min(100%,26rem); height:1.3rem; accent-color:var(--luck); }
-.save-luck-meter.low { --luck:#ee6059; }
-.save-luck-meter.below { --luck:#ef913c; }
-.save-luck-meter.middle { --luck:#e5c255; }
-.save-luck-meter.above { --luck:#98c958; }
-.save-luck-meter.high { --luck:#4bc37e; }
-.save-luck-meter::-webkit-meter-optimum-value { background:var(--luck); }
-.save-luck-meter::-moz-meter-bar { background:var(--luck); }
+.save-luck-score { display:flex; align-items:baseline; flex-wrap:wrap; gap:.25rem .9rem; color:var(--luck); font-size:1.2rem; }
+.save-luck-score strong { font-size:2.5rem; line-height:1.2; }
+.save-luck-score strong span { font-size:1.1rem; }
+.save-luck-score.low { --luck:#ee6059; }
+.save-luck-score.below { --luck:#ef913c; }
+.save-luck-score.middle { --luck:#e5c255; }
+.save-luck-score.above { --luck:#98c958; }
+.save-luck-score.high { --luck:#4bc37e; }
+.save-luck-explanation { margin-top:1.35rem; }
 .save-contents { padding:.35rem .7rem; gap:.4rem .9rem; }
 .save-contents a[aria-current="page"] { color:var(--text,#f8fafc); font-weight:700; }
 #wiki-save-status:empty,.save-folder-status:empty { display:none; }
 .save-steam-path { margin:.65rem 0; }
+
+.activity-chart canvas { display: block; max-width: 100%; height: auto; }
+.activity-total { font-size: 1.65rem; }
+[data-activity-chart] { margin-block: .75rem; }

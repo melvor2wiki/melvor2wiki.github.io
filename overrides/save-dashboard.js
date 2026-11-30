@@ -181,9 +181,8 @@ function wikiSaveLuck(save,analysis) {
   const colour=score<2?'low':score<4?'below':score<6?'middle':score<8?'above':'high';
   const gauge='<div class="save-luck-summary"><h2>Overall luck</h2>'+
     (score===null?'<p>More recorded drops are needed for a score.</p>':
-      '<p><strong>'+number(score)+' / 10</strong> · '+grade+'</p><meter class="save-luck-meter '+colour+
-      '" min="0" max="10" value="'+score+'" aria-label="Overall drop luck">'+number(score)+' / 10</meter>')+
-    '<p>5 is average for the recorded monster and Thieving drops at base odds. The score adjusts for stack sizes. Pets, guaranteed loot and historical boosts are outside this comparison.</p></div>';
+      '<p class="save-luck-score '+colour+'"><strong>'+number(score)+' <span>/ 10</span></strong> '+grade+'</p>')+
+    '<p class="save-luck-explanation">5 is average for the recorded Monster and Thieving drops at base odds. The score adjusts for stack sizes. Pets, guaranteed loot and historical boosts are outside this comparison.</p></div>';
   return gauge+wikiSaveSection('save-luck','Recorded drops',
     (rows.length?'<h3>Monster drops</h3><p>Compare recorded quantities with an unboosted average. A dry streak is the chance of zero drops across the recorded kills at base odds. Historical boosters and eligibility can change that comparison.</p>'+
       dropComparison(rows,'Monster','Kills'):'')+
@@ -465,7 +464,8 @@ function wikiLocalSaveStart(){
   })();
 }
 
-function wikiSaveControls(){
+function wikiSaveControls(settings=false){
+  if(!settings)return '<div data-save-overview class="save-overview"><span data-save-overview-info></span> <a href="#/save">Save Analyzer</a></div>';
   return '<div class="save-file-panel"><div class="save-controls"><label for="wiki-save-file">Save (.sav or .bak)</label>'+
     '<input type="file" id="wiki-save-file" accept=".sav,.bak,application/octet-stream">'+
     '<button id="wiki-save-clear" type="button" hidden>Clear save</button>'+
@@ -477,19 +477,37 @@ function wikiSaveControls(){
 
 function wikiBindSaveControls(container,render){
   const field=container.querySelector('#wiki-save-file'),clear=container.querySelector('#wiki-save-clear');
+  let previous;
+  const displayDate=record=>{
+    const date=record?new Date(Number((record.save.ticks-621355968000000000n)/10000n)):null;
+    return date&&Number.isFinite(date.getTime())&&date.getFullYear()>=1900?
+      'Save date '+date.toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'}):'';
+  };
+  if(!field){
+    const overview=container.querySelector('[data-save-overview]');
+    const info=overview.querySelector('[data-save-overview-info]');
+    wikiLocalSaveWatch(overview,state=>{
+      info.textContent=state.record?displayDate(state.record)||'Save loaded':'Import or update your save in';
+      if(previous!==state.record){previous=state.record;render(state.record?.save||null,state.record);}
+    });
+    wikiLocalSaveStart().then(()=>{if(overview.isConnected)wikiLocalSavePoll();});
+    return;
+  }
   const status=container.querySelector('#wiki-save-status'),date=container.querySelector('#wiki-save-date');
   const auto=container.querySelector('[data-save-auto]'),label=container.querySelector('[data-save-auto-label]');
-  let previous;
   wikiBindSaveFolderHelp(container);
   wikiLocalSaveWatch(field,state=>{
     clear.hidden=!state.record;
-    label.hidden=typeof window.showDirectoryPicker!=='function';
+    const supported=typeof window.showDirectoryPicker==='function';
+    label.hidden=false;
+    auto.disabled=!supported;
     auto.checked=Boolean(state.folder&&state.permission==='granted');
-    label.lastElementChild.textContent=state.folder&&!auto.checked?'Resume Auto-Read Save':'Enable Auto-Read Save';
-    const stamp=state.record?new Date(Number((state.record.save.ticks-621355968000000000n)/10000n)):null;
-    date.hidden=!stamp||!Number.isFinite(stamp.getTime())||stamp.getFullYear()<1900;
-    date.textContent=date.hidden?'':'Save date '+stamp.toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'});
-    if(state.folder)status.textContent=auto.checked?'Auto-read on · read-only · checks every 60 seconds.':
+    label.lastElementChild.textContent=state.folder&&!auto.checked?'Resume Auto-Read Save':'Auto-Read Save';
+    label.title=supported?'Read the selected save folder every 60 seconds':'Automatic folder access is unavailable in this browser. You can choose a save file above.';
+    date.textContent=displayDate(state.record);
+    date.hidden=!date.textContent;
+    if(!supported)status.textContent='Auto-Read needs a browser with folder access. You can import the save manually.';
+    else if(state.folder)status.textContent=auto.checked?'Auto-read on · read-only · checks every 60 seconds.':
       'Auto-read paused. Resume to grant read access again.';
     if(previous!==state.record){previous=state.record;render(state.record?.save||null,state.record);}
   });
@@ -573,11 +591,12 @@ function wikiSavePage(params,legacyCombat=false,subpage=''){
   const combatMode=legacyCombat||params.get('view')==='combat';
   const links=entries=>'<nav class="save-shortcuts" aria-label="Save pages">'+entries.map(([href,label,active])=>
     '<a class="save-combat-action" href="'+href+'"'+(active?' aria-current="page"':'')+'>'+label+'</a>').join('')+'</nav>';
-  const pages=combatMode?'':links(tabs.map(([,label,path])=>['#/'+path,label,selected?.[2]===path]));
+  const pages=combatMode?'':'<nav class="save-report-links" aria-label="Save reports">'+tabs.map(([,label,path])=>
+    '<a href="#/'+path+'"'+(selected?.[2]===path?' aria-current="page"':'')+'>'+label+'</a>').join('')+'</nav>';
   const coins=publicNode('Currency','GoldPieces');
-  const shortcuts=!combatMode&&!selected?links([['#/completion?save=1',completionGuideIcon()+'100% Training Guide'],
+  const shortcuts=!combatMode&&!selected?links([['#/combat-planner',combatSwordsIcon()+'Combat Planner'],['#/completion?save=1',completionGuideIcon()+'100% Training Guide'],
     ['#/money?view=personal',(coins?icon(coins):'')+'Money Making']]):'';
-  main.innerHTML='<h1>'+(combatMode?'Combat Planner':selected?.[1]||'Save Analyzer')+'</h1>'+wikiSaveControls()+pages+shortcuts+
+  main.innerHTML='<h1>'+(combatMode?'Combat Planner':selected?.[1]||'Save Analyzer')+'</h1>'+wikiSaveControls(!combatMode&&!selected)+shortcuts+pages+
     '<div id="wiki-save-report"></div>';
   const report=main.querySelector('#wiki-save-report');
   const combat=combatMode?combatPlannerPage(report,params,null):null;

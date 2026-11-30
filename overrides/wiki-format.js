@@ -169,6 +169,7 @@ function publicRoute(screen, params) {
     return true;
   }
   if (screen === 'idle') {idlePage(params);return true;}
+  if (screen === 'activity') {playerActivityPage(params);return true;}
   if (screen === 'combat-planner') {wikiSavePage(params,true);return true;}
   if (screen === 'patch') {wikiPatchPage();return true;}
   if (screen === 'save') {wikiSavePage(params);return true;}

@@ -1,0 +1,25 @@
+name: Steam player activity
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: player-activity
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - name: Update Steam player counts
+        run: |
+          git fetch origin refs/heads/activity-data:refs/remotes/origin/activity-data
+          snapshot="$RUNNER_TEMP/activity-snapshot"
+          git worktree add --detach "$snapshot" refs/remotes/origin/activity-data
+          python3 tools/player-activity-snapshot.py "$snapshot"
+          git -C "$snapshot" add steam.json
+          if git -C "$snapshot" diff --cached --quiet; then exit 0; fi
+          git -C "$snapshot" -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Update aggregate Steam player count"
+          git -C "$snapshot" push origin HEAD:refs/heads/activity-data

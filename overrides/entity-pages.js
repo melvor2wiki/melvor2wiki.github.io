@@ -247,6 +247,14 @@ function publicItem(n) {
   const uses = entityV2Unique(refs.filter(r => r.role === 'use' && publicLinkable(r.from) && !/Task|Quest/.test(r.from.type)));
   const info = [['Category', 'Item'], ['Type', Object.keys(cap).length ? Object.keys(cap).map(k => escape(human(k))).join('<br>') : 'Resource'],
     ['Sells For', publicPrice(n) == null ? 'Not sellable' : entityV2Money(publicPrice(n), n.data.SellsFor?.Currency)]];
+  const sourceNodes=new Map();
+  for(const {from} of sources) {
+    const [skill]=publicOwner(from);
+    const source=['Enemy','Dungeon','ShopPurchase','Item','ItemUpgrade'].includes(from.type)?from:
+      skill||publicNode('Skill',dropSkillFor(from))||from;
+    sourceNodes.set(source.key,source);
+  }
+  if(sourceNodes.size)info.push(['Source',[...sourceNodes.values()].sort((a,b)=>collator.compare(a.name,b.name)).map(node=>link(node,true)).join('<br>')]);
   const equip = cap['MelvorBase:Equipment'], tool = cap['MelvorBase:Toolbelt'], weapon = cap['MelvorBase:Weapon'];
   if (equip?.Type) info.push(['Equipment Type', entityV2Named('EquipmentType', equip.Type)]);
   if (tool?.FitsInSlot) info.push(['Toolbelt Slot', entityV2Named('ToolbeltSlot', tool.FitsInSlot)]);

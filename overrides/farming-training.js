@@ -169,7 +169,8 @@ function farmingSourceName(method) {
     HuntingAnimal:'Hunting',ShopPurchase:'Shop',Item:'Open',FarmingRecipe:'Farming',
     FishingRecipe:'Fishing',MiningRecipe:'Mining',FiremakingRecipe:'Firemaking'})[node.type];
   const skillNode=skill&&publicNode('Skill',skill);
-  return (skillNode?icon(skillNode):'')+link(node,true);
+  const level=skillNode&&guideV2Level(node,skill);
+  return (skillNode?icon(skillNode)+'<span class="farming-source-level">(LVL '+number(level)+')</span> ':'')+link(node,true);
 }
 
 function farmingSourceLine(item,source) {
@@ -177,7 +178,7 @@ function farmingSourceLine(item,source) {
   if(source){
     const chain=source.upstream.map(({source})=>farmingSourceName(source.method)).join(', ');
     return farmingSourceName(source.method)+' · '+publicChanceDisplay(source.method.p)+' '+escape(source.method.name)+
-      (chain?' · via '+chain:'')+' · ~'+trainingTime(source.seconds)+'/unit';
+      (chain?' · via '+chain:'')+' ~'+trainingTime(source.seconds)+'/unit';
   }
   const {refs,methods}=farmingSeedMethods(item);
   const method=methods.slice().sort((a,b)=>b.p-a.p)[0];
@@ -209,16 +210,19 @@ function farmingStartTraining() {
       (plan.reached>=profile.to&&remaining?' · Estimated elapsed time <strong>'+farmingDuration(plan.elapsed)+'</strong>':'')+
       (measuredRate>0&&remaining?' · At your measured rate <strong>'+farmingDuration(remaining*3600/measuredRate)+'</strong>':'')+'</p>'+
       (plan.reached<profile.to?'<p>The timed route ends at level '+plan.reached+'. Check seed sources or select banked planting supplies.</p>':'');
+    const rateFor=({plots,harvestXP,regrows,growth,regrowth,prep})=>{
+      const elapsed=growth+regrows*regrowth+prep*plots.length;
+      return elapsed>0?3600*harvestXP*(1+regrows)*plots.length/elapsed:0;
+    };
     const groups=plan.stages.filter(stage=>stage.choices.length).map(stage=>'<tbody>'+
-      stage.choices.map(({node,plots,harvestXP,regrows,growth,regrowth,prep},i)=>{
+      stage.choices.slice().sort((a,b)=>rateFor(b)-rateFor(a)).map((choice,i)=>{
+        const {node,plots}=choice;
         const inputs=node.data.Ingredients?.Items||[], count=plots.length;
-        const expectedSeconds=growth+regrows*regrowth+prep*count;
-        const rate=expectedSeconds>0?3600*harvestXP*(1+regrows)*count/expectedSeconds:0;
         return '<tr>'+(i===0?'<th scope="rowgroup" rowspan="'+stage.choices.length+'">'+
           (stage.from===stage.to?number(stage.from):stage.from+'–'+stage.to)+'</th>':'')+
           '<td>'+link(node,true)+' ×'+number(count)+'</td><td>'+guideV2Quantity(inputs)+'</td><td>'+
           (inputs.map(({Item})=>farmingSourceLine(publicNode('Item',Item),acquire(publicNode('Item',Item),stage.from))).join('<br>')||'—')+
-          '</td><td class="numeric">'+number(Math.round(rate))+'</td></tr>';
+          '</td><td class="numeric">'+number(Math.round(rateFor(choice)))+'</td></tr>';
       }).join('')+'</tbody>');
     sources.innerHTML=groups.length?'<div class="table-frame"><table class="farming-levels"><thead><tr>'+
       ['Levels','Crop','Planting supplies','Obtained from','XP/h'].map(label=>'<th scope="col">'+label+'</th>').join('')+
