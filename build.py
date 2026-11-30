@@ -299,8 +299,6 @@ for character in '\u2013\u2014\u2019\u00d7\u00b7':
     assert character.encode('utf-8').decode('cp1252') not in app, 'Corrupted text in app.js'
 app=app.replace('toLocaleString("en-US", {', 'toLocaleString("it-IT", { useGrouping: "always",')
 app=app.replace('toLocaleString("en-US")', 'toLocaleString("it-IT", { useGrouping: "always" })')
-app, activity_count = re.subn(r'<a href="https://db\.melvor\.aevv\.net/live"[^>]*>Player Activity[^<]*</a>', '<a href="#/activity">Player Activity</a>', app)
-assert activity_count == 1, 'Unexpected home Player Activity link'
 footer_marker = '<span>Unofficial Melvor Idle 2 community wiki.'
 assert app.count(footer_marker) == 1, 'Unexpected footer markup'
 app = app.replace(footer_marker, ' · <a href="#/privacy">Privacy and cookies</a>' + footer_marker)
@@ -313,7 +311,7 @@ html=out/'index.html'
 html.write_text(html.read_text(encoding='utf-8').replace("connect-src 'none'",'connect-src https://ijmztvsjdzypvxnlicbf.supabase.co https://raw.githubusercontent.com').replace('<strong>Melvor 2 Wiki</strong>','<strong>MELVOR 2</strong>'),encoding='utf-8')
 markup=html.read_text(encoding='utf-8')
 markup,count=re.subn(r'(<div class="sidebar-group"><h3>Tools</h3>).*?(<a href="https://db\.melvor\.aevv\.net/live"[^<]*</a>)(</div>)',
-    r'\1<a class="save-analyzer-link" href="#/save">Save Analyzer</a><a href="#/combat-planner">Combat Planner</a><a href="#/idle">Can I Idle?</a><a href="#/activity">Player Activity</a>\3', markup)
+    r'\1<a class="save-analyzer-link" href="#/save">Save Analyzer</a><a href="#/combat-planner">Combat Planner</a><a href="#/idle">Can I Idle?</a>\2\3', markup)
 assert count == 1, 'Unexpected sidebar tools markup'
 markup = markup.replace('<a href="#/categoria?id=equipment">Equipment</a><a href="#/categoria?id=enemies">Monsters</a>',
                         '<a href="#/categoria?id=combat">Combat</a>')
