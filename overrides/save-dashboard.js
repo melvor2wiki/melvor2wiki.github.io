@@ -561,6 +561,7 @@ function wikiBindSaveControls(container,render){
   const auto=container.querySelector('[data-save-auto]'), connect=container.querySelector('[data-save-link]');
   const syncStatus=container.querySelector('#wiki-save-link-status');
   const supported=typeof window.showOpenFilePicker==='function';
+  auto.closest('[data-save-link-controls]').toggleAttribute('data-manual-only',!supported);
   wikiBindSaveFolderHelp(container);
   wikiLocalSaveWatch(field,state=>{
     clear.hidden=!state.record;
@@ -571,7 +572,7 @@ function wikiBindSaveControls(container,render){
     connect.disabled=state.busy;
     connect.hidden=!supported||!state.handle||!['permission','missing','retry'].includes(state.sync);
     connect.textContent=state.sync==='permission'?'Resume Auto-Read':['missing','retry'].includes(state.sync)?'Relink save':'Link save for Auto-Read';
-    syncStatus.textContent=!supported?'This browser supports manual save import. Use desktop Chrome or Edge for Auto-Read.':({
+    syncStatus.textContent=!supported?'Support manual only':({
       active:'Auto-Read on · every 60 seconds',
       checking:'Checking linked save…',
       permission:'Browser permission needed to resume.',
