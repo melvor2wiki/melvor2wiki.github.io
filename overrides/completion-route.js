@@ -301,7 +301,12 @@ function* completionRoutePlan(save,profile,done,priority) {
   }
   function rateModel() {
     if (state!==modelState) {
-      model=moneySourceModel(null,null,null,false,{levelFor:level,actionSeconds:n=>actionStats(n).seconds,eligible:n=>completionRouteGates(n).every(g=>g.some(r=>test(r,n)))});
+      const durations=new Map();
+      const actionSeconds=node=>{
+        if(!durations.has(node))durations.set(node,actionStats(node).seconds);
+        return durations.get(node);
+      };
+      model=moneySourceModel(null,null,null,false,{levelFor:level,actionSeconds,eligible:n=>completionRouteGates(n).every(g=>g.some(r=>test(r,n)))});
       modelState=state;
     }
     return model;
@@ -908,6 +913,25 @@ function* completionRoutePlan(save,profile,done,priority) {
     }
     return combatQuotes.get(key);
   }
+  const combatBuilds=new Map(), combatFights=new WeakMap();
+  function buildCombatSetup(levels,slots,weapon,stance,spell,food,tier,breakableArmourBenchmark){
+    const key=JSON.stringify([Object.values(levels),[...slots].map(([slot,item])=>[slot,item.id]),
+      weapon.id,stance.id,spell?.id,food?.id,tier,breakableArmourBenchmark]);
+    if(!combatBuilds.has(key)){
+      if(combatBuilds.size>=256)combatBuilds.delete(combatBuilds.keys().next().value);
+      combatBuilds.set(key,combatPlannerBuild({levels,equipment:[...slots.values()],slots,weapon,stance,spell,food,tier,breakableArmourBenchmark}));
+    }
+    return combatBuilds.get(key);
+  }
+  function fightWithSetup(enemy,area,player,trials){
+    if(!combatFights.has(player))combatFights.set(player,new Map());
+    const fights=combatFights.get(player), key=JSON.stringify([enemy.id,area?.type,area?.id,trials]);
+    if(!fights.has(key)){
+      if(fights.size>=128)fights.delete(fights.keys().next().value);
+      fights.set(key,combatPlannerFight(enemy,area,player,trials,48172));
+    }
+    return fights.get(key);
+  }
   function setupFor(enemy,area,style,requiredStance,extraWeapon=null,previewOnly=false,supplyCount=0) {
     const stored=[...new Set([...stock.keys(),...equipped])].filter(id=>qty(stock,id)>0||equipped.has(id))
       .map(id=>publicNode('Item',id)).filter(Boolean);
@@ -958,8 +982,7 @@ function* completionRoutePlan(save,profile,done,priority) {
           spells=spells.slice(0,priority==='rare-first'||armourBenchmark(enemy)?3:1);
         }
         for(const spell of spells){
-          const player=combatPlannerBuild({levels:combatLevels,equipment:[...slots.values()],slots,weapon,stance,spell,food,tier,
-            breakableArmourBenchmark:armourBenchmark(enemy)});
+          const player=buildCombatSetup(combatLevels,slots,weapon,stance,spell,food,tier,armourBenchmark(enemy));
           if(!player.invalid.length)candidates.push(player);
         }
       }
@@ -969,7 +992,7 @@ function* completionRoutePlan(save,profile,done,priority) {
     const tested=priority==='rare-first'||armourBenchmark(enemy)?
       [...Map.groupBy(candidates,p=>p.style).values()].flatMap(rows=>rows.slice(0,8)):candidates.slice(0,8);
     const previews=tested.flatMap(player=>{
-      const preview=combatPlannerFight(enemy,area,player,0,48172);
+      const preview=fightWithSetup(enemy,area,player,0);
       if(!Number.isFinite(preview?.time))return [];
       const supplies=supplyCount?huntSupplies({player,result:preview},supplyCount):null;
       return !supplyCount||supplies?[{player,preview,seconds:preview.time+(supplies?.seconds||0)/Math.max(1,supplyCount)}]:[];
@@ -977,7 +1000,7 @@ function* completionRoutePlan(save,profile,done,priority) {
     if(previewOnly)return previews[0]?{player:previews[0].player,result:previews[0].preview}:null;
     const shortlist=previews.filter(r=>!r.preview.advanced.length&&r.preview.time<240);
     const results=shortlist.slice(0,4).map(({player})=>{
-      const result=combatPlannerFight(enemy,area,player,64,48172);
+      const result=fightWithSetup(enemy,area,player,64);
       if(!result?.trials||result.deaths>0||!Number.isFinite(result.time))return null;
       return {result,player};
     }).filter(Boolean);
@@ -1454,21 +1477,46 @@ function* completionRoutePlan(save,profile,done,priority) {
     } else add('Unlock pet',node,{target:skill,extra:{condition:node.data.Goal},note:'Follow the pet’s listed trigger.'});
     finished.add(node.key);
   }
-  for (const category of ['Act1','Act2']) {
-    phase=category==='Act1'?'Act 1':'Act 2';
-    const story=byGroup.get('quests').filter(r=>bare(r.node.data.Category)===category)
-      .sort((a,b)=>Number(bare(a.node.id).slice(2))-Number(bare(b.node.id).slice(2)));
-    for (const {node} of story) {quest(node);yield phase;}
-  }
-  phase='Side quests';
-  for (const {node} of byGroup.get('quests').filter(r=>!/^Act/.test(bare(r.node.data.Category)))) {quest(node);yield phase;}
-  // Compare early leveling, earlier guild work and source selection with combat previews.
   const order=['Woodcutting','Mining','Fishing','Cooking','Smithing','Fletching','Crafting','Firemaking','Astrology',
     'Farming','Ranching','Hunting','Agility','Thieving','Runecrafting','Herblore','Beastcrafting',
     'Attack','Strength','Defence','Hitpoints','Ranged','Magic','Prayer','Slayer'];
+  const storyQuests=Map.groupBy(byGroup.get('quests'),row=>bare(row.node.data.Category));
+  const sideQuests=byGroup.get('quests').filter(r=>!/^Act/.test(bare(r.node.data.Category)));
+  // Large training steps do more computation than individual collection entries.
+  const phases=[
+    ['Act 1',storyQuests.get('Act1')?.length||0,7],
+    ['Act 2',storyQuests.get('Act2')?.length||0,4],
+    ['Side quests',sideQuests.length,4],
+    ...(priority==='balanced'?[['Level 65',order.length,12]]:[['Level 99',order.length,23]]),
+    ['Mastery Guild',byGroup.get('guild').length,43],
+    ...(priority==='balanced'?[['Level 99',order.length,11]]:[]),
+    ['Item collection',byGroup.get('items').length,13],
+    ['Monster collection',byGroup.get('monsters').length,5],
+    ['Pet cleanup',byGroup.get('pets').length,1]
+  ].filter(([,count])=>count);
+  let entries=0, weight=0;
+  const phaseProgress=new Map(phases.map(([label,count,share])=>{
+    const row={entries,weight,count,share};
+    entries+=count;
+    weight+=share;
+    return [label,row];
+  }));
+  let completed=0;
+  const progress=()=>{
+    const row=phaseProgress.get(phase);
+    return {phase,fraction:(row.weight+row.share*(completed-row.entries)/row.count)/weight};
+  };
+  for (const category of ['Act1','Act2']) {
+    phase=category==='Act1'?'Act 1':'Act 2';
+    const story=(storyQuests.get(category)||[])
+      .sort((a,b)=>Number(bare(a.node.id).slice(2))-Number(bare(b.node.id).slice(2)));
+    for (const {node} of story) {quest(node);completed++;yield progress();}
+  }
+  phase='Side quests';
+  for (const {node} of sideQuests) {quest(node);completed++;yield progress();}
   function* finishSkills(target){
     phase='Level '+target;
-    for(const id of order){train(id,target);yield phase;}
+    for(const id of order){train(id,target);completed++;yield progress();}
   }
   function rareGuildTasks(rows){
     const scarce=new Set([...sources].filter(([,entry])=>entry.rolls.length&&entry.rolls.every(method=>
@@ -1494,25 +1542,30 @@ function* completionRoutePlan(save,profile,done,priority) {
   if(priority==='balanced')yield* finishSkills(65);
   phase='Mastery Guild';
   const guildRows=byGroup.get('guild');
-  for(const [i,row] of (priority==='rare-first'?rareGuildTasks(guildRows):guildRows).entries()){guild(row);if(i%36===0)yield phase;}
+  for(const [i,row] of (priority==='rare-first'?rareGuildTasks(guildRows):guildRows).entries()){
+    guild(row);
+    completed++;
+    if(i%36===0||i===guildRows.length-1)yield progress();
+  }
   if(priority==='balanced')yield* finishSkills(99);
   phase='Item collection';
   for(const [i,row] of byGroup.get('items').entries()) {
-    if(i%30===0)yield phase;
-    if (memo('items',row)||found.has(row.node.id))continue;
-    if(qty(stock,row.node.id)>0){
-      add('Check item collection',row.node,{seconds:1,note:'Expected from an earlier loot batch. If missing, open Item Sources and finish the drop.'});
-      continue;
+    if(!memo('items',row)&&!found.has(row.node.id)){
+      if(qty(stock,row.node.id)>0){
+        add('Check item collection',row.node,{seconds:1,note:'Expected from an earlier loot batch. If missing, open Item Sources and finish the drop.'});
+      }else obtain(row.node);
     }
-    obtain(row.node);
+    completed++;
+    if(i%30===0)yield progress();
   }
   phase='Monster collection';
   for (const [i,row] of byGroup.get('monsters').entries()) {
     if(!memo('monsters',row)&&!stat(kills,'CombatEnemyKilled','Enemy',row.node.id))fight(row.node,1);
-    if(i%24===0)yield phase;
+    completed++;
+    if(i%24===0)yield progress();
   }
   phase='Pet cleanup';
-  for(const row of byGroup.get('pets'))pet(row);
+  for(const row of byGroup.get('pets')){pet(row);completed++;yield progress();}
   const measured=steps.reduce((sum,step)=>sum+(step.seconds||0),0);
   return {steps,unknown,measured,priority};
 }

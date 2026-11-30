@@ -115,11 +115,14 @@ function moneySourceModel(level, trainingSkill, trainingLevel, unlocked, charact
       const cash=recipe.cash+inputs.reduce((sum,x)=>sum+x.qty*x.path.cash,0);
       for(const output of recipe.outputs){
         if(!output.id||!(output.qty>0)||inputs.some(x=>x.path.used.has(output.id)))continue;
-        const route={id:output.id,node:recipe.node,entry:recipe.entry,qty:output.qty,actionSeconds:recipe.time,actionCash:recipe.cash,
-          seconds:seconds/output.qty,cash:cash/output.qty,inputs,outputs:recipe.outputs,creditOutputs:recipe.creditOutputs,reference:recipe.reference,
-          used:new Set([output.id,...inputs.flatMap(x=>[...x.path.used])])};
-        if(paths.has(output.id)&&score(paths.get(output.id))<=score(route)+1e-9)continue;
-        paths.set(output.id,route);changed=true;
+        const unitSeconds=seconds/output.qty, unitCash=cash/output.qty;
+        const previous=paths.get(output.id);
+        if(previous&&score(previous)<=unitSeconds+unitCash/baseline+1e-9)continue;
+        const used=new Set([output.id]);
+        for(const input of inputs)for(const id of input.path.used)used.add(id);
+        paths.set(output.id,{id:output.id,node:recipe.node,entry:recipe.entry,qty:output.qty,actionSeconds:recipe.time,actionCash:recipe.cash,
+          seconds:unitSeconds,cash:unitCash,inputs,outputs:recipe.outputs,creditOutputs:recipe.creditOutputs,reference:recipe.reference,used});
+        changed=true;
       }
     }
     if(!changed)break;

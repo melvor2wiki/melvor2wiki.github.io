@@ -114,7 +114,7 @@ function completionGuidePage(params) {
   const routeTable=guide.querySelector('#completion-route-table'), routeRange=guide.querySelector('#completion-route-range');
   const routePrev=guide.querySelector('#completion-route-prev'), routeNext=guide.querySelector('#completion-route-next');
   const routePrevBottom=guide.querySelector('#completion-route-prev-bottom'), routeNextBottom=guide.querySelector('#completion-route-next-bottom');
-  let planned=null, routePage=0, routeToken=0;
+  let planned=null, routePage=0, routeToken=0, buildingToken=null;
 
   const named=(node,withArt=true)=>{
     if (!node) return '—';
@@ -189,24 +189,30 @@ function completionGuidePage(params) {
   };
   async function buildWalkthrough() {
     if(planned){renderWalkthrough();return;}
+    if(buildingToken===routeToken)return;
     const token=++routeToken;
     const active=()=>routeSummary.isConnected&&token===routeToken;
     if(saveKey&&completionRecentPlan?.key===saveKey){
       applyRoute(completionRecentPlan.route);
       return;
     }
+    buildingToken=token;
     const attack=publicNode('Skill','Attack');
     const sword=save&&privateWikiIcon(attack,kit);
     routeSummary.innerHTML='<p class="completion-route-loading"><span class="completion-route-spinner" aria-hidden="true">'+
       (sword?'<img class="icon" alt="" src="'+escape(sword)+'">':icon(attack)||'⚔')+
-      '</span><span><strong>Building your walkthrough</strong><br><span class="completion-route-stage">Checking your progress…</span></span></p>';
+      '</span><span><strong>Building your walkthrough</strong><br><span class="completion-route-stage">Checking your progress…'+
+      (save?' (0% · ETA estimating…)':'')+'</span></span></p>';
     const stage=routeSummary.querySelector('.completion-route-stage');
     routeTable.setAttribute('aria-busy','true');
     phaseField.disabled=routeQuery.disabled=routePrev.disabled=routeNext.disabled=routePrevBottom.disabled=routeNextBottom.disabled=true;
     routeTable.replaceChildren();
     const yieldBrowser=()=>new Promise(resolve=>setTimeout(resolve,0));
     await yieldBrowser();
-    if(!active())return;
+    if(!active()){
+      if(buildingToken===token)buildingToken=null;
+      return;
+    }
     const completed=new Map();
     const isDone=(group,row)=>{
       const key=group+'/'+row.node.key;
@@ -221,7 +227,8 @@ function completionGuidePage(params) {
       }
       const priority=typeof completionPublishedPriority==='string'?completionPublishedPriority:'source-aware';
       const run=completionRoutePlan(save,profile,isDone,priority);
-      let checkpoint=performance.now();
+      const started=performance.now();
+      let checkpoint=started, lastUpdate=0, lastPhase='';
       while(active()) {
         const next=run.next();
         if(next.done){
@@ -229,8 +236,16 @@ function completionGuidePage(params) {
           applyRoute(next.value);
           return;
         }
-        if(stage.textContent!==next.value+'…')stage.textContent=next.value+'…';
-        if(performance.now()-checkpoint>=8){
+        const {phase,fraction}=next.value, now=performance.now();
+        if(phase!==lastPhase||now-lastUpdate>=250){
+          const elapsed=(now-started)/1000;
+          const percentage=Math.min(99,Math.floor(100*fraction));
+          const remaining=fraction>=.05&&elapsed>=1?completionTime(Math.max(1,Math.ceil(elapsed*(1-fraction)/fraction))):'estimating…';
+          stage.textContent=phase+'…'+(save?' ('+percentage+'% · ETA '+remaining+')':'');
+          lastPhase=phase;
+          lastUpdate=now;
+        }
+        if(now-checkpoint>=8){
           await yieldBrowser();
           checkpoint=performance.now();
         }
@@ -240,6 +255,8 @@ function completionGuidePage(params) {
       routeTable.removeAttribute('aria-busy');
       routeSummary.textContent='Could not build the route for this save.';
       console.error('Completion route failed',error);
+    } finally {
+      if(buildingToken===token)buildingToken=null;
     }
   }
   function showMode(full) {
@@ -269,7 +286,7 @@ function completionGuidePage(params) {
     put(root.lastElementChild,completionGuideStory(save,named));
     outline.hidden=!save;
     if (save) {
-      const advice=wikiSaveAdvice(save);
+      const advice=wikiLocalSaveState().analysis ||= wikiSaveAdvice(save);
       const rows=configuredSkills.map(node=>[node,advice.training.get(bare(node.id))?.[0]]).filter(([,a])=>Number.isFinite(a?.time))
         .sort((a,b)=>a[1].time-b[1].time).slice(0,12);
       const active=(byType.get('Quest')||[]).filter(node=>[1,2].includes(save.quests.get(node.id)?.status));
