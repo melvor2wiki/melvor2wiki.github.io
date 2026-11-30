@@ -53,8 +53,10 @@ function completionRouteGates(node) {
 
 function* completionRoutePlan(save,profile,done,priority) {
   const {byGroup,places,sources,byproducts,rankings,times,types,owners,thresholds}=completionRouteData();
-  const earlyFishing=priority.endsWith('-fishing');
-  const strategy=earlyFishing?priority.slice(0,-8):priority;
+  const earlyGloves=priority.endsWith('-gloves');
+  const basePriority=earlyGloves?priority.slice(0,-7):priority;
+  const earlyFishing=basePriority.endsWith('-fishing');
+  const strategy=earlyFishing?basePriority.slice(0,-8):basePriority;
   const overlapGuild=strategy==='guild-overlap';
   const armourFocus=strategy==='armour-focus'||overlapGuild;
   const quoteSources=armourFocus||priority==='source-aware'||priority==='rare-first';
@@ -527,6 +529,29 @@ function* completionRoutePlan(save,profile,done,priority) {
     if (node.type==='FarmingRecipe') return node.data.Ingredients||{};
     return node.data.Ingredients||node.data.Costs||node.data.EntryCost||{};
   }
+  const craftTypes=new Set(['ArtisanRecipe','HerbloreRecipe','CookingRecipe']);
+  function cookingSuccess(node,mods){
+    const proficiency=Math.max(0,level('Cooking')+(mods.FlatProficiency||0));
+    const difficulty=Math.max(0,node.data.Difficulty+(mods.FlatDifficulty||0));
+    return probability((69+proficiency)/(69+difficulty));
+  }
+  function recipeCost(node,count){
+    const cost=inputs(node);
+    if(!craftTypes.has(node.type)||!(cost.Items?.length||cost.Currencies?.length))return {cost,count,adjusted:false};
+    const mods=bonusesFor(node,skillFor(node));
+    const discount=mods.PercentIngredientCost||0;
+    const failure=node.type==='CookingRecipe'?1-cookingSuccess(node,mods):0;
+    let pay=1-probability(mods.PreservationChance||0);
+    pay*=1-failure*probability(mods.PreservationChanceOnFail||0);
+    const scale=rows=>(rows||[]).map(row=>({...row,Quantity:Math.max(1,Math.trunc(row.Quantity*(1+discount)))}));
+    return {cost:discount?{Items:scale(cost.Items),Currencies:scale(cost.Currencies)}:cost,
+      count:count>0?1+(count-1)*pay:0,adjusted:pay!==1||discount!==0};
+  }
+  function batchSupplies(node,count){
+    const ingredients=recipeCost(node,count);
+    supplies(ingredients.cost,ingredients.count);
+    return ingredients;
+  }
   let goldState=-1, goldRoute=null;
   function bestGoldRoute(){
     if(goldState===state)return goldRoute;
@@ -701,11 +726,11 @@ function* completionRoutePlan(save,profile,done,priority) {
     }));
     return {rolls:adjusted,mods};
   }
-  function itemOption(item,count,skill,quoteParents=new Set()) {
+  function itemOption(item,count,skill,quoteParents=new Set(),only=null) {
     count=Math.ceil(count);
-    const possible=candidatesFor(item.id,skill);
+    const possible=only?[only]:candidatesFor(item.id,skill);
     const path=rateModel().paths.get(item.id);
-    if (path&&(!skill||path.entry?.skill===skill)&&!running.has(path.node.key)&&
+    if (!only&&path&&(!skill||path.entry?.skill===skill)&&!running.has(path.node.key)&&
         !possible.some(r=>r.node===path.node)) possible.push({node:path.node});
     const ranked=possible.map(r=>{
       const {node,method}=r, a=actionStats(node);
@@ -765,14 +790,15 @@ function* completionRoutePlan(save,profile,done,priority) {
             Math.max(1,wave.Enemies.reduce((total,row)=>total+row.Weight,0)),0));
       }
       const directCost=seconds??repeat*(baseCost??(node.type==='ShopPurchase'||node.type==='ItemUpgrade'?2:160));
-      const grossInputs=inputs(node), inputActions=node.type==='FarmingRecipe'&&actions?farmingBatch(node,actions).plants:repeat;
+      const inputActions=node.type==='FarmingRecipe'&&actions?farmingBatch(node,actions).plants:repeat;
+      const batchCost=recipeCost(node,inputActions), grossInputs=batchCost.cost;
       const gpRate=rateModel().gpPerSecond;
       const gold=cost=>Math.max(0,cost-qty(wallet,namespaced('GoldPieces')))/Math.max(.0001,gpRate);
-      const prep=node===path?.node&&(grossInputs.Items||[]).every(x=>!qty(stock,x.Item))?
+      const prep=!batchCost.adjusted&&node===path?.node&&(grossInputs.Items||[]).every(x=>!qty(stock,x.Item))?
         Math.max(0,path.seconds-path.actionSeconds/path.qty)*count+gold(path.cash*count):null;
       const materials=(grossInputs.Items||[]).reduce((sum,x)=> {
         const path=rateModel().paths.get(x.Item);
-        const shortage=Math.max(0,inputActions*x.Quantity-qty(stock,x.Item));
+        const shortage=Math.max(0,Math.ceil(batchCost.count*x.Quantity)-qty(stock,x.Item));
         if(shortage&&node.type==='Item'&&x.Item===node.id&&!path){
           const parents=new Set([...quoteParents,node.key]);
           const source=itemOption(node,shortage,null,parents);
@@ -780,7 +806,7 @@ function* completionRoutePlan(save,profile,done,priority) {
           return sum+source.weight;
         }
         return sum+shortage*(path?.seconds??(node.type==='Item'?1200:100))+(path?.cash?gold(shortage*path.cash):0);
-      },0)+(grossInputs.Currencies||[]).reduce((sum,x)=>sum+gold(x.Quantity*inputActions),0);
+      },0)+(grossInputs.Currencies||[]).reduce((sum,x)=>sum+gold(Math.ceil(x.Quantity*batchCost.count)),0);
       const penalty=completionRouteGates(node).reduce((sum,g)=>sum+(g.some(r=>test(r,node))?0:Math.min(...g.map(gateCost))),0);
       const weight=directCost+(prep??materials)+penalty*(priority==='balanced'?4:1);
       return Number.isFinite(weight)?{...r,actions,seconds,per,fixed,output,weight,focus}:null;
@@ -804,6 +830,28 @@ function* completionRoutePlan(save,profile,done,priority) {
       if(expected>=10)stock.set(item.id,qty(stock,item.id)+Math.floor(expected*.85));
     }
   }
+  function equipThievingTool(item,replace=false){
+    if(!item||equipped.has(item.id)||qty(stock,item.id)<1)return false;
+    const cap=item.data.Capabilities?.['MelvorBase:Toolbelt'];
+    if(!cap||cap.ConsumesOn?.length||
+      !completionRouteGates(item).every(group=>group.some(req=>test(req,item)))||
+      !(cap.Requirements||[]).every(req=>test(req,item)))return false;
+    const slots=(game.EntityConfig[namespaced('Thieving')]?.ToolbeltSlots||[])
+      .map(row=>publicNode('ToolbeltSlot',row.Id))
+      .filter(slot=>slot?.data.FitsType===cap.FitsInSlot&&completionRouteGates(slot).every(g=>g.some(req=>test(req,slot))));
+    if(!slots.length||!replace&&slots.every(slot=>toolSlots.has('Thieving/'+slot.id)))return false;
+    add('Equip in toolbelt',item,{seconds:1});
+    equipModeled(item,'Thieving');
+    return true;
+  }
+  function equipAvailableThievingGear(node){
+    const tool=completionRouteGates(node).flat().filter(req=>bare(req.Type)==='ToolbeltItemEquipped'&&
+      (req.Data.Quantity??1)===1).some(req=>equipThievingTool(publicNode('Item',req.Data.Item),true));
+    let changed=tool;
+    for(const id of ['BanditGloves','Balaclava','FancyTop','GraverobbersSatchel','ThugArmband','ThugChiefRing'])
+      if(equipThievingTool(publicNode('Item',id)))changed=true;
+    return changed;
+  }
   function obtain(item,count=1,forceSkill=null) {
     if (!item||count<=0) return true;
     const key='item/'+item.id;
@@ -812,7 +860,7 @@ function* completionRoutePlan(save,profile,done,priority) {
     if (!remaining) return true;
     if (running.has(key)) return false;
     running.add(key);
-    const option=itemOption(item,remaining,forceSkill);
+    let option=itemOption(item,remaining,forceSkill);
     if (option?.node.type==='Quest') {
       quest(option.node);
       running.delete(key);
@@ -825,9 +873,15 @@ function* completionRoutePlan(save,profile,done,priority) {
       running.delete(key);
       return false;
     }
-    const {node,actions,per,fixed,method,species,focus}=option;
-    let seconds=option.seconds;
+    const {node}=option;
+    const previousState=state;
     if(node.type!=='Enemy'&&node.type!=='Dungeon')gates(node);
+    if(node.type==='ThievingRecipe'&&option.seconds>=60){
+      equipAvailableThievingGear(node);
+      if(state!==previousState)option=itemOption(item,remaining,forceSkill,new Set(),option)||option;
+    }
+    const {actions,per,fixed,method,species,focus}=option;
+    let seconds=option.seconds;
     if(node.type==='HuntingAnimal') prepareHunt(node,actions||1);
     if(['RanchingAnimal','FarmingRecipe'].includes(node.type))
       seconds=passiveEstimate(node,actionStats(node).seconds,actions,true);
@@ -838,7 +892,7 @@ function* completionRoutePlan(save,profile,done,priority) {
     } else {
       if (actions) {
         const plantings=node.type==='FarmingRecipe'?farmingBatch(node,actions).plants:actions;
-        supplies(inputs(node),plantings);
+        batchSupplies(node,plantings);
         if(node.type==='ShopPurchase'&&node.data.DefaultBuyLimit>0){
           purchased.set(node.id,qty(purchased,node.id)+actions);
           state++;
@@ -910,12 +964,13 @@ function* completionRoutePlan(save,profile,done,priority) {
           if(unmet.length&&(id!=='Herblore'||unmet.some(group=>group.length!==1||bare(group[0].Type)!=='ItemStatistic'||
             bare(group[0].Data.Statistic)!=='HerbloreItemGained')))return null;
 
-          const cost=inputs(r.node), a=actionStats(r.node);
+          const a=actionStats(r.node);
           if (!a.seconds||!a.earned) return null;
           const count=Math.max(1,Math.ceil(work/a.earned));
+          const {cost,count:ingredientCount}=recipeCost(r.node,count);
           let prep=0, cash=0;
           for(const input of cost.Items||[]){
-            const shortage=Math.max(0,count*input.Quantity-qty(stock,input.Item));
+            const shortage=Math.max(0,Math.ceil(ingredientCount*input.Quantity)-qty(stock,input.Item));
             if(!shortage)continue;
             const path=m.paths.get(input.Item);
             if(path){prep+=shortage*path.seconds;cash+=shortage*path.cash;continue;}
@@ -928,7 +983,7 @@ function* completionRoutePlan(save,profile,done,priority) {
             prep+=source.weight;
           }
           for(const currency of cost.Currencies||[]){
-            const missing=Math.max(0,currency.Quantity*count-qty(wallet,currency.Currency));
+            const missing=Math.max(0,Math.ceil(currency.Quantity*ingredientCount)-qty(wallet,currency.Currency));
             if(missing&&bare(currency.Currency)!=='GoldPieces')return null;
             cash+=missing;
           }
@@ -969,13 +1024,13 @@ function* completionRoutePlan(save,profile,done,priority) {
         break;
       }
       if(optionalTool(id,best,next))continue;
-      const possible=inputs(best.node);
-      supplies(possible,best.count);
+      const ingredients=batchSupplies(best.node,best.count);
       const count=Math.max(0,Math.min(best.count,Math.ceil((trainingXP(next)-qty(xp,id))/best.earned)));
       if(count<best.count){
-        const surplus=best.count-count;
-        for(const item of possible.Items||[])addStock(item.Item,surplus*item.Quantity);
-        for(const coin of possible.Currencies||[])wallet.set(coin.Currency,qty(wallet,coin.Currency)+surplus*coin.Quantity);
+        const {count:required}=recipeCost(best.node,count);
+        const surplus=row=>Math.max(0,Math.ceil(ingredients.count*row.Quantity)-Math.ceil(required*row.Quantity));
+        for(const item of ingredients.cost.Items||[])addStock(item.Item,surplus(item));
+        for(const coin of ingredients.cost.Currencies||[])wallet.set(coin.Currency,qty(wallet,coin.Currency)+surplus(coin));
       }
       if(!count)continue;
       grant(id,best.earned*count);
@@ -1476,7 +1531,7 @@ function* completionRoutePlan(save,profile,done,priority) {
       if(action.type==='HuntingAnimal')prepareHunt(action,repetitions);
       const a=actionStats(action);
       const usesRegrowth=t==='FarmingHarvestRecipe'&&action.type==='FarmingRecipe';
-      supplies(inputs(action),usesRegrowth?farmingBatch(action,repetitions).plants:repetitions);
+      batchSupplies(action,usesRegrowth?farmingBatch(action,repetitions).plants:repetitions);
       if(t==='FarmingPlantRecipe')planted.set(action.key,qty(planted,action.key)+repetitions);
       else {
         recordAction(action,repetitions,a.seconds!=null);
@@ -1671,6 +1726,14 @@ function* completionRoutePlan(save,profile,done,priority) {
   }
   yield* finishSkills(earlyGuild?earlyLevel:99);
   phase='Mastery Guild';
+  if(earlyGloves){
+    const gloves=publicNode('Item','BanditGloves');
+    if(gloves&&!equipped.has(gloves.id)){
+      obtain(gloves);
+      equipThievingTool(gloves);
+    }
+    yield progress();
+  }
   const guildRows=byGroup.get('guild');
   for(const [i,row] of (priority==='rare-first'?rareGuildTasks(guildRows):guildRows).entries()){
     guild(row);
