@@ -124,7 +124,7 @@
 .save-luck-drop :is(.save-luck-quantity,.save-luck-source,.save-luck-entity,.row-link,a,span) {
   display:inline; vertical-align:baseline; font-family:inherit; font-size:inherit; line-height:inherit;
 }
-.save-luck-drop .icon { display:inline-block; width:24px; height:24px; object-fit:contain; vertical-align:middle; margin:0 .3rem 0 0; }
+.save-luck-card .save-luck-drop .icon { display:inline-block; width:24px; height:24px; object-fit:contain; vertical-align:middle; margin:0 .3rem 0 0; }
 .save-luck-expected { margin-top:auto !important; color:var(--muted); }
 .save-luck-entity { display:inline-flex; align-items:center; gap:.3rem; vertical-align:middle; }
 .save-luck-entity > .icon { width:24px; height:24px; object-fit:contain; flex:none; margin:0; }
