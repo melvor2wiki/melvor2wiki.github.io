@@ -153,7 +153,7 @@ function wikiSaveLuck(save,analysis,demo=false) {
     pool.push({tables,drops,count:record.count});
     for (const drop of drops) thieving.push([node,drop,record.count,false]);
   }
-  const percent=p=>p===0?'≈0%':publicChanceDisplay(p);
+  const percent=p=>p===0?'0%':publicChanceDisplay(p);
   for(const entry of [...rows,...thieving])entry.push(demo?null:wikiLuckTails(entry[1],entry[2]));
   const merged=[...rows,...thieving];
   const headline=['low','high'].flatMap(direction=>{
@@ -168,13 +168,13 @@ function wikiSaveLuck(save,analysis,demo=false) {
   }).join('');
   const dropComparison = (entries,source,basis) => {
     entries.sort((a,b)=>wikiLuckOrder(a)-wikiLuckOrder(b)||b[1].expected-a[1].expected);
-    const chance=(p,approx,colour='')=>p==null?'—':sortValue('<span'+(colour?' class="luck-row-'+colour+'"':'')+'>'+(approx?'~':'')+wikiLuckPercent(p)+'</span>',p,true);
+    const chance=(p,approx,colour='')=>p==null?'—':sortValue('<span'+(colour?' class="luck-row-'+colour+'"':'')+'>'+wikiLuckPercent(p)+'</span>',p,true);
     return wikiSaveDetails('Compare '+wikiSaveNumber(entries.length)+' drops',
       table([source,'Item',basis,'Base chance per roll','Recorded qty','Avg. expected qty','This bad or worse','This good or better'],
         entries.map(([node,d,count,estimated,tails])=>{
           const colour=wikiLuckClass(d,tails);
           return [wikiLuckLink(node,wikiLuckIcons()),wikiLuckLink(publicNode('Item',d.id),wikiLuckIcons()),
-            estimated?sortValue('~'+number(count),count,true):numericCell(count),percent(d.p),
+            numericCell(count),percent(d.p),
             sortValue('<span'+(colour?' class="luck-row-'+colour+'"':'')+'>'+number(d.observed)+'</span>',d.observed,true),
             demo?'—':numericCell(d.expected),chance(tails?.low,tails?.approx,colour==='low'?colour:''),chance(tails?.high,tails?.approx,colour==='high'?colour:'')];
         }),true));
@@ -204,9 +204,9 @@ function wikiSaveLuck(save,analysis,demo=false) {
       '<div class="save-luck-score save-luck-overall '+colour+'"><strong>'+number(score)+'<span>/10</span></strong><span>'+grade+'</span></div>')+
     '<p class="save-luck-explanation">5 is average for the recorded Monster and Thieving drops at base odds. The score adjusts for stack sizes. Pets, guaranteed loot and historical boosts are outside this comparison.</p></div>';
   return gauge+(headline?'<div class="save-luck-highlights">'+headline+'</div>':'')+
-    '<p class="wiki-note">Red and green mark outcomes with a 10% or lower chance of being this unlucky or lucky at base odds. Other results are neutral. Some estimates are approximate; demo play and historical bonuses may affect the comparison.</p>'+
+    '<p class="wiki-note">Red and green mark outcomes with a 10% or lower chance of being this unlucky or lucky at base odds. Other results are neutral. Probabilities may be approximate or rounded; demo play and historical bonuses may affect the comparison.</p>'+
     wikiSaveSection('save-luck','Recorded drops',
-    (rows.length?'<h3>Monster drops</h3><p>Compares your observed totals at base odds. ~ marks estimated eligible kills after known dungeon clears or approximate probabilities. Unfinished runs and historical boosts can affect the comparison.</p>'+
+    (rows.length?'<h3>Monster drops</h3><p>Compares your observed totals at base odds. Eligible kills may be estimated after known dungeon clears. Unfinished runs and historical boosts can affect the comparison.</p>'+
       dropComparison(rows,'Monster','Kills'):'')+
     (thieving.length?'<h3>Thieving drops</h3><p>Base odds already include the chance that the common or rare table rolls. Comparisons use recorded successful stages. Completion rewards and historical loot buffs need separate data.</p>'+
       dropComparison(thieving,'Target','Successful stages'):'')+
