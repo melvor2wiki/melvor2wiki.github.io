@@ -360,7 +360,7 @@ function wikiSaveFolderHelp() {
   const path = String.raw`%APPDATA%\Games By Malcs\Melvor Idle 2\steam`;
   return '<div class="save-folder"><div class="save-folder-path"><input type="text" aria-label="Windows save folder" value="'+escape(path)+'" readonly spellcheck="false">'+
     '<button type="button" data-copy-save-folder>Copy folder path</button></div>'+
-    '<p>In the Windows picker, press Alt + D and paste the path. Open your Steam ID folder, locate your character’s .sav or .bak file, and select it. Import the file again whenever you want to refresh your stats.</p>'+
+    '<p>In the Windows picker, press Alt + D and paste the path. Open your Steam ID folder, locate your character’s .sav or .bak file, and select it. Chrome and Edge reuse your last save folder for Browse and Auto-Read.</p>'+
     '<p class="save-folder-status" role="status"></p></div>';
 }
 
@@ -532,6 +532,7 @@ function wikiSaveControls(settings=false){
   if(!settings)return '<div data-save-overview class="save-overview"><span data-save-overview-info></span> <a href="#/save">Save Analyzer</a></div>';
   return '<div class="save-file-panel"><div class="save-controls"><label for="wiki-save-file">Save (.sav or .bak)</label>'+
     '<input type="file" id="wiki-save-file" accept=".sav,.bak,application/octet-stream">'+
+    '<button id="wiki-save-browse" type="button" aria-label="Browse for a save (.sav or .bak)" hidden>Browse…</button>'+
     '<button id="wiki-save-clear" type="button" hidden>Clear save</button>'+
     '<span id="wiki-save-date" hidden></span></div>'+
     '<div class="save-controls" data-save-link-controls><label><input type="checkbox" data-save-auto aria-describedby="wiki-save-link-status" disabled> Auto-Read Save</label>'+
@@ -547,6 +548,13 @@ function wikiSaveBrowserName(){
     [/Firefox\/|FxiOS\//,'Firefox'],[/Chromium\//,'Chromium'],[/Chrome\/|CriOS\//,'Chrome'],[/Safari\//,'Safari']
   ])if(match.test(ua))return name;
   return 'This browser';
+}
+
+async function wikiPickSaveFile(){
+  // Both controls use the default picker history, including older Auto-Read selections.
+  const [handle]=await window.showOpenFilePicker({multiple:false,
+    types:[{description:'Melvor Idle 2 save',accept:{'application/octet-stream':['.sav','.bak']}}]});
+  return handle;
 }
 
 function wikiBindSaveControls(container,render){
@@ -570,6 +578,11 @@ function wikiBindSaveControls(container,render){
   const auto=container.querySelector('[data-save-auto]'), connect=container.querySelector('[data-save-link]');
   const syncStatus=container.querySelector('#wiki-save-link-status');
   const supported=typeof window.showOpenFilePicker==='function';
+  const browse=container.querySelector('#wiki-save-browse');
+  const fieldLabel=field.labels[0];
+  if(supported)fieldLabel.htmlFor=browse.id;
+  field.hidden=supported;
+  browse.hidden=!supported;
   auto.closest('[data-save-link-controls]').toggleAttribute('data-manual-only',!supported);
   wikiBindSaveFolderHelp(container);
   wikiLocalSaveWatch(field,state=>{
@@ -578,6 +591,7 @@ function wikiBindSaveControls(container,render){
     date.hidden=!date.textContent;
     auto.checked=Boolean(state.handle||state.linking);
     auto.disabled=!supported||state.busy;
+    browse.disabled=state.busy;
     connect.disabled=state.busy;
     connect.hidden=!supported||!state.handle||!['permission','missing','retry'].includes(state.sync);
     connect.textContent=state.sync==='permission'?'Resume Auto-Read':['missing','retry'].includes(state.sync)?'Relink save':'Link save for Auto-Read';
@@ -591,9 +605,7 @@ function wikiBindSaveControls(container,render){
     if(state.sync==='cache'&&!state.record)status.textContent='Could not restore the previous import. Choose the save again.';
     if(previous!==state.record){previous=state.record;render(state.record?.save||null,state.record);}
   });
-  field.addEventListener('change',async()=>{
-    const file=field.files[0];
-    field.value='';
+  const importSave=async file=>{
     if(!file)return;
     status.textContent='Reading save…';
     const state=wikiLocalSaveState(),epoch=++state.epoch;
@@ -612,6 +624,27 @@ function wikiBindSaveControls(container,render){
     }finally{
       if(epoch===state.epoch){state.busy=false;wikiLocalSaveNotify();}
     }
+  };
+  field.addEventListener('change',()=>{
+    const file=field.files[0];
+    field.value='';
+    importSave(file);
+  });
+  browse.addEventListener('click',async()=>{
+    const state=wikiLocalSaveState(),epoch=state.epoch;
+    try{
+      const handle=await wikiPickSaveFile();
+      if(!handle||epoch!==state.epoch||!browse.isConnected)return;
+      const file=await handle.getFile();
+      if(epoch===state.epoch&&browse.isConnected)await importSave(file);
+    }catch(error){
+      if(error.name==='AbortError'||epoch!==state.epoch||!browse.isConnected)return;
+      fieldLabel.htmlFor=field.id;
+      field.hidden=false;
+      browse.hidden=true;
+      field.focus();
+      status.textContent='Use the file input to browse for your save.';
+    }
   });
   const linkSave=async()=>{
     const state=wikiLocalSaveState(),epoch=++state.epoch;
@@ -619,8 +652,7 @@ function wikiBindSaveControls(container,render){
     wikiLocalSaveNotify();
     status.textContent='';
     try{
-      const handle=state.sync==='permission'?state.handle:(await window.showOpenFilePicker({multiple:false,
-        types:[{description:'Melvor Idle 2 save',accept:{'application/octet-stream':['.sav','.bak']}}]}))[0];
+      const handle=state.sync==='permission'?state.handle:await wikiPickSaveFile();
       if(!handle||epoch!==state.epoch)return;
       if(state.sync==='permission'&&await handle.requestPermission({mode:'read'})!=='granted')return;
       if(epoch!==state.epoch)return;
