@@ -26,13 +26,13 @@ function wikiSaveTraining(save,analysis) {
   const rows = [...save.skills].map(([skill,xp]) => {
     const level=profile.levelFor(skill), candidates=training.get(skill)||[], best=candidates[0];
     const guide = payload.guides.skills[skill] ? '<a href="'+escape(route('guide',{id:skill}))+'">Training guide</a>' : '—';
-    return [wikiSaveRef('Skill',skill),numericCell(level),numericCell(xp),level===99?'Max level':numericCell(trainingXP(level+1)-xp),
-      best?link(best.node,true):guide,best?numericCell(best.activeRate*3600):'—',
-      best?.sustain?numericCell(best.sustain*3600):'—',wikiSaveDuration(best?.time)];
+    return [wikiSaveRef('Skill',skill),numericCell(level),trainingWholeXPCell(xp),level===99?'Max level':trainingWholeXPCell(Math.ceil(trainingXP(level+1)-xp)),
+      best?link(best.node,true):guide,best?trainingWholeXPCell(best.activeRate*3600):'—',
+      best?.sustain?trainingWholeXPCell(best.sustain*3600):'—',wikiSaveDuration(best?.time)];
   });
   const comparisons = [...training].map(([skill,choices]) => wikiSaveDetails(escape(human(skill)),
     table(['Action','Avg. action time','XP/h in action','XP/h incl. supplies','Actions from bank','Time to next level','Supply route'],choices.slice(0,12).map(choice => [
-      link(choice.node,true),wikiSaveDuration(choice.activeTime),numericCell(choice.activeRate*3600),choice.sustain?numericCell(choice.sustain*3600):'—',
+      link(choice.node,true),wikiSaveDuration(choice.activeTime),trainingWholeXPCell(choice.activeRate*3600),choice.sustain?trainingWholeXPCell(choice.sustain*3600):'—',
       Number.isFinite(choice.stockActions)?numericCell(choice.stockActions):'—',
       wikiSaveDuration(choice.time),[...new Set(moneyRouteSteps(choice.inputs).map(({path})=>link(path.node,true)))].join('<br>')||'—'
     ]),true)));
@@ -164,17 +164,20 @@ function wikiSaveLuck(save,analysis,demo=false) {
     const [node,drop,tries,estimated,tails]=selected;
     const card={direction,item:drop.id,source:node.key,tries,estimated,got:drop.observed,
       expected:drop.expected,probability:tails[direction],approx:tails.approx};
-    return [wikiLuckCardMarkup(card)+'<p><button type="button" data-luck-share="'+escape(JSON.stringify(card))+
-      '">Copy share link</button> <span role="status"></span></p>'];
+    return [wikiLuckCardMarkup(card,wikiLuckIcons())];
   }).join('');
   const dropComparison = (entries,source,basis) => {
-    entries.sort(([,a,,,at],[,b,,,bt])=>(at?.low??1)-(bt?.low??1)||b.expected-a.expected);
-    const chance=(p,approx)=>p==null?'—':sortValue((approx?'~':'')+wikiLuckPercent(p),p,true);
+    entries.sort((a,b)=>wikiLuckOrder(a)-wikiLuckOrder(b)||b[1].expected-a[1].expected);
+    const chance=(p,approx,colour='')=>p==null?'—':sortValue('<span'+(colour?' class="luck-row-'+colour+'"':'')+'>'+(approx?'~':'')+wikiLuckPercent(p)+'</span>',p,true);
     return wikiSaveDetails('Compare '+wikiSaveNumber(entries.length)+' drops',
       table([source,'Item',basis,'Base chance per roll','Recorded qty','Avg. expected qty','This bad or worse','This good or better'],
-        entries.map(([node,d,count,estimated,tails])=>[link(node,true),wikiSaveRef('Item',d.id),
-          estimated?sortValue('~'+number(count),count,true):numericCell(count),percent(d.p),
-          numericCell(d.observed),demo?'—':numericCell(d.expected),chance(tails?.low,tails?.approx),chance(tails?.high,tails?.approx)]),true));
+        entries.map(([node,d,count,estimated,tails])=>{
+          const colour=wikiLuckClass(d,tails);
+          return [wikiLuckLink(node,wikiLuckIcons()),wikiLuckLink(publicNode('Item',d.id),wikiLuckIcons()),
+            estimated?sortValue('~'+number(count),count,true):numericCell(count),percent(d.p),
+            sortValue('<span'+(colour?' class="luck-row-'+colour+'"':'')+'>'+number(d.observed)+'</span>',d.observed,true),
+            demo?'—':numericCell(d.expected),chance(tails?.low,tails?.approx,colour==='low'?colour:''),chance(tails?.high,tails?.approx,colour==='high'?colour:'')];
+        }),true));
   };
   const pets=[];
   for (const [skill,entries] of save.pets) {
@@ -188,8 +191,8 @@ function wikiSaveLuck(save,analysis,demo=false) {
       const chance=!demo&&eligible&&Number.isFinite(xp)?-Math.expm1(-xp/scale):null;
       const rate=analysis.training.get(skill)?.[0]?.sustain;
       const timeAt = p => !unlocked&&eligible&&rate>0 ? wikiSaveDuration(-Math.log1p(-p)*scale/rate) : '—';
-      pets.push([link(pet,true),wikiSaveRef('Skill',skill),unlocked?'Unlocked':'Locked',
-        chance==null?'—':numericCell(xp),chance==null?'—':percent(chance),
+      pets.push([wikiLuckLink(pet,wikiLuckIcons()),wikiLuckLink(publicNode('Skill',skill),wikiLuckIcons()),unlocked?'Unlocked':'Locked',
+        chance==null?'—':trainingWholeXPCell(xp),chance==null?'—':percent(chance),
         timeAt(.5),timeAt(.99)]);
     }
   }
@@ -198,10 +201,10 @@ function wikiSaveLuck(save,analysis,demo=false) {
   const colour=score<2?'low':score<4?'below':score<6?'middle':score<8?'above':'high';
   const gauge='<div class="save-luck-summary"><h2>Overall luck</h2>'+
     (score===null?'<p>'+(demo?'Lifetime odds are paused because the save includes demo play.':'More recorded drops are needed for a score.')+'</p>':
-      '<p class="save-luck-score '+colour+'"><strong>'+number(score)+' <span>/ 10</span></strong> '+grade+'</p>')+
+      '<div class="save-luck-score save-luck-overall '+colour+'"><strong>'+number(score)+'<span>/10</span></strong><span>'+grade+'</span></div>')+
     '<p class="save-luck-explanation">5 is average for the recorded Monster and Thieving drops at base odds. The score adjusts for stack sizes. Pets, guaranteed loot and historical boosts are outside this comparison.</p></div>';
-  return gauge+(headline?'<div class="save-luck-highlights">'+headline+'</div><p><label><input type="checkbox" data-luck-name> Include character name in copied links</label></p>':'')+
-    '<p><label><input type="checkbox" data-luck-demo'+(demo?' checked':'')+'> This save includes demo play</label></p>'+
+  return gauge+(headline?'<div class="save-luck-highlights">'+headline+'</div>':'')+
+    '<p class="wiki-note">Red and green mark outcomes with a 10% or lower chance of being this unlucky or lucky at base odds. Other results are neutral. Some estimates are approximate; demo play and historical bonuses may affect the comparison.</p>'+
     wikiSaveSection('save-luck','Recorded drops',
     (rows.length?'<h3>Monster drops</h3><p>Compares your observed totals at base odds. ~ marks estimated eligible kills after known dungeon clears or approximate probabilities. Unfinished runs and historical boosts can affect the comparison.</p>'+
       dropComparison(rows,'Monster','Kills'):'')+
@@ -566,16 +569,17 @@ function wikiSavePage(params,legacyCombat=false,subpage=''){
   const combatMode=legacyCombat||params.get('view')==='combat';
   const links=entries=>'<nav class="save-shortcuts" aria-label="Save pages">'+entries.map(([href,label,active])=>
     '<a class="save-combat-action" href="'+href+'"'+(active?' aria-current="page"':'')+'>'+label+'</a>').join('')+'</nav>';
-  const pages=combatMode?'':'<nav class="save-report-links" aria-label="Save reports">'+tabs.map(([,label,path])=>
+  const pages=combatMode?'':'<nav class="save-report-links" aria-label="Save reports">'+tabs.filter(([id])=>id!=='luck').map(([,label,path])=>
     '<a href="#/'+path+'"'+(selected?.[2]===path?' aria-current="page"':'')+'>'+label+'</a>').join('')+'</nav>';
-  const coins=publicNode('Currency','GoldPieces');
-  const shortcuts=!combatMode&&!selected?links([['#/combat-planner',combatSwordsIcon()+'Combat Planner'],['#/completion?save=1',completionGuideIcon()+'100% Training Guide'],
-    ['#/money?view=personal',(coins?icon(coins):'')+'Money Making']]):'';
+  const coins=publicNode('Currency','GoldPieces'),orb=publicNode('Item','DrownedOrb');
+  const shortcuts=!combatMode&&(!selected||selected[0]==='luck')?links([['#/combat-planner',combatSwordsIcon()+'Combat Planner'],['#/completion?save=1',completionGuideIcon()+'100% Training Guide'],
+    ['#/money?view=personal',(coins?icon(coins):'')+'Money Making'],['#/save-luck',(orb?icon(orb):'')+'Luck and Drops',selected?.[0]==='luck']]):'';
   main.innerHTML='<h1>'+(combatMode?'Combat Planner':selected?.[1]||'Save Analyzer')+'</h1>'+wikiSaveControls(!combatMode&&!selected)+shortcuts+pages+
     '<div id="wiki-save-report"></div>';
   const report=main.querySelector('#wiki-save-report');
   const combat=combatMode?combatPlannerPage(report,params,null):null;
-  wikiBindSaveControls(main,save=>{
+  let luckIconsRequested=false;
+  const renderReport=save=>{
     if(combat){combat.loadSave(save);return;}
     if(!selected){
       report.textContent=save?'Choose a report above.':'Choose a save to see your reports.';
@@ -584,13 +588,12 @@ function wikiSavePage(params,legacyCombat=false,subpage=''){
     const analysis=()=>wikiLocalSaveState().analysis ||=wikiSaveAdvice(save);
     wikiSavePrivateMarkup(report,save?(wikiSaveReport(save,selected[0],analysis,params.get('demo')==='1')||'<p>No records in this section.</p>'):
       '<p>Select a save to view this report.</p>');
-    if(save&&selected[0]==='luck'){
-      wikiLuckBindShare(report,save);
-      report.querySelector('[data-luck-demo]')?.addEventListener('change',event=>{
-        location.hash=route('save-luck',event.target.checked?{demo:1}:{});
-      });
+    if(save&&selected[0]==='luck'&&!luckIconsRequested){
+      luckIconsRequested=true;
+      wikiLuckLoadIcons().then(()=>{if(report.isConnected)renderReport(wikiLocalSaveState().record?.save||null);});
     }
-  });
+  };
+  wikiBindSaveControls(main,renderReport);
 }
 
 function wikiSaveHomeWelcome(){

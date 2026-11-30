@@ -51,16 +51,45 @@ function wikiLuckPercent(p) {
   return p>0?escape(number(p*100))+'%':'—';
 }
 
-function wikiLuckCardMarkup(card) {
+function wikiLuckIcons() {
+  return wikiLuckIcons.kit ||= {};
+}
+function wikiLuckLoadIcons() {
+  if(location.protocol==='file:')return Promise.resolve();
+  return wikiLuckLoadIcons.pending ||= Promise.allSettled([import('./combat-icons.js'),import('./guide-icons.js')]).then(modules=>{
+    for(const result of modules)if(result.status==='fulfilled')Object.assign(wikiLuckIcons(),result.value.default);
+  });
+}
+function wikiLuckLink(node,images) {
+  if(!node)return '—';
+  if(!images)return link(node,true);
+  const src=privateWikiIcon(node,images);
+  const artwork=typeof src==='string'&&/^data:image\/(?:png|webp|jpeg|gif);base64,[A-Za-z0-9+/=]+$/.test(src)
+    ?'<img class="icon" alt="" src="'+escape(src)+'">':'';
+  return '<span class="save-luck-entity">'+artwork+link(node)+'</span>';
+}
+// Mid-distribution percentile handles discrete stacks and zero-drop ties.
+function wikiLuckOrder(entry) {
+  const tails=entry[4];
+  return tails&&Number.isFinite(tails.low)&&Number.isFinite(tails.high)
+    ?(tails.low+1-tails.high)/2:Infinity;
+}
+function wikiLuckClass(drop,tails) {
+  if(!tails)return '';
+  if(drop.observed<drop.expected&&tails.low<=.1)return 'low';
+  if(drop.observed>drop.expected&&tails.high<=.1)return 'high';
+  return '';
+}
+function wikiLuckCardMarkup(card,images=null) {
   const item=publicNode('Item',card.item), source=byKey.get(card.source);
   if(!item||!source)return '';
-  const title=card.direction==='high'?'Best drop streak':'Worst drop streak';
+  const title=card.direction==='high'?'Best drop luck':'Worst drop luck';
   const basis=source.type==='Enemy'?'kills':'successful stages';
-  return '<section class="save-luck-card"><h3>'+title+'</h3><p><strong>'+number(card.got)+' × '+link(item,true)+'</strong> from '+
-    (card.estimated?'~':'')+number(card.tries)+' '+basis+' · '+link(source,true)+'</p>'+
-    '<p class="save-luck-score '+(card.direction==='high'?'high':'low')+'"><strong>'+wikiLuckPercent(card.probability)+'</strong> '+
-    (card.direction==='high'?'this good or better':'this bad or worse')+'</p>'+
-    '<p>Expected '+number(card.expected)+' at base odds.'+(card.approx?' Probability is approximate.':'')+'</p></section>';
+  return '<section class="save-luck-card"><h3>'+title+'</h3><p class="save-luck-drop"><strong>'+number(card.got)+' × '+wikiLuckLink(item,images)+'</strong> from '+
+    (card.estimated?'~':'')+number(card.tries)+' '+basis+' · '+wikiLuckLink(source,images)+'</p>'+
+    '<div class="save-luck-score '+(card.direction==='high'?'high':'low')+'"><strong'+(card.approx?' title="Approximate probability"':'')+'>'+wikiLuckPercent(card.probability)+'</strong><span>'+
+    (card.direction==='high'?'Chance of doing this good or better':'Chance of doing this bad or worse')+'</span></div>'+
+    '<p class="save-luck-expected">Expected '+number(card.expected)+'</p></section>';
 }
 
 function wikiLuckShared(params) {
@@ -77,25 +106,3 @@ function wikiLuckShared(params) {
   return true;
 }
 
-function wikiLuckBindShare(container,save) {
-  container.onclick=async event=>{
-    const button=event.target.closest('[data-luck-share]');
-    if(!button)return;
-    const card=JSON.parse(button.dataset.luckShare);
-    if(container.querySelector('[data-luck-name]')?.checked&&typeof save.character==='string')card.name=save.character.slice(0,48);
-    const hash=route('save-luck',{card:JSON.stringify(card)});
-    const url=new URL(hash,location.href);
-    const output=button.nextElementSibling;
-    try {
-      await navigator.clipboard.writeText(url.href);
-      output.textContent='Link copied';
-    } catch{
-      const field=document.createElement('input');
-      field.readOnly=true;
-      field.value=url.href;
-      field.setAttribute('aria-label','Link to copy');
-      output.replaceChildren(field);
-      field.select();
-    }
-  };
-}

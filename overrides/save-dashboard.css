@@ -98,9 +98,11 @@
 #wiki-save-report > section+section { margin-top:2rem; }
 .wiki-sidebar .save-analyzer-link { font-weight:700; }
 .save-luck-summary { margin-block:1.25rem; }
-.save-luck-score { display:flex; align-items:baseline; flex-wrap:wrap; gap:.25rem .9rem; color:var(--luck); font-size:1.2rem; }
-.save-luck-score strong { font-size:2.5rem; line-height:1.2; }
-.save-luck-score strong span { font-size:1.1rem; }
+.save-luck-score { display:flex; flex-direction:column; align-items:flex-start; gap:.2rem; color:var(--luck); font-size:1.05rem; }
+.save-luck-score strong { font-size:2.5rem; line-height:1.15; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.save-luck-overall strong { font-size:3.5rem; }
+.save-luck-overall strong span { font-size:1.45rem; margin-inline-start:.12em; }
+.save-luck-overall > span { font-size:1.15rem; }
 .save-luck-score.low { --luck:#ee6059; }
 .save-luck-score.below { --luck:#ef913c; }
 .save-luck-score.middle { --luck:#e5c255; }
@@ -113,10 +115,18 @@
 .save-steam-path { margin:.65rem 0; }
 
 
-.save-luck-highlights { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem 1rem; }
-.save-luck-card { padding: .85rem 1rem; background:var(--panel); border:1px solid var(--line); }
-.save-luck-card h3 { margin-top:0; }
-.save-luck-card p:last-child { margin-bottom:0; }
+.save-luck-highlights { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; max-width:76rem; margin:1rem 0; }
+.save-luck-card { display:flex; flex-direction:column; gap:.7rem; padding:1rem; min-width:0; background:var(--panel); border:1px solid var(--line); }
+.save-luck-card h3,.save-luck-card p { margin:0; }
+.save-luck-card .save-luck-score { margin:.2rem 0; }
+.save-luck-expected { margin-top:auto !important; color:var(--muted); }
+.save-luck-entity { display:inline-flex; align-items:center; gap:.3rem; vertical-align:middle; }
+.save-luck-entity > .icon { width:24px; height:24px; object-fit:contain; flex:none; margin:0; }
+.luck-row-low { color:#ee6059; font-weight:600; }
+.luck-row-high { color:#3ec83e; font-weight:600; }
+.completion-wip { font-family:inherit; font-size:.55em; font-weight:400; color:var(--muted); white-space:nowrap; }
 @media (max-width:680px) { .save-luck-highlights { grid-template-columns:1fr; } }
 #money-explorer .combat-fields { margin-block:.65rem; }
 #money-explorer input[type="number"] { width:8rem; }
+
+#training-plan input[name="currentXP"],#training-manual input[name="currentXP"],#farming-training input[name="currentXP"],#training-manual input[name="rate"],#farming-training input[name="rate"] { width:12ch; max-width:100%; }

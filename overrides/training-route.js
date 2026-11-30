@@ -150,7 +150,7 @@ function trainingStartPlanner(skill) {
       xpBonus:Number(values.get('xpBonus')),speed:Number(values.get('speed'))};
     const plan=trainingPlan(skill,profile), {ranges}=plan;
     const remaining=Math.max(0,trainingXP(to)-currentXP);
-    const heading='<p><strong>'+number(remaining)+' XP left to level '+to+'</strong>'+
+    const heading='<p><strong>'+trainingWholeXP(Math.ceil(remaining))+' XP left to level '+to+'</strong>'+
       (plan.reached>=to?' · Estimated time <strong>'+trainingTime(plan.seconds)+'</strong>':'')+'</p>';
     if (!ranges.length) {
       result.innerHTML=heading+(remaining?'<p>No continuous route at this level. Check the skill page for unlocks.</p>':'');
@@ -184,14 +184,33 @@ function trainingBaitCost(xp,perAction,preservation) {
   return perAction>0?number(Math.ceil(xp/perAction)*(1-preservation/100)):'—';
 }
 
+// Formatting is presentation only: retain exact imported XP until the user edits it.
+function trainingWholeXP(value) {
+  return Number.isFinite(value)?wikiSaveInteger.format(Math.floor(Math.max(0,value))):'—';
+}
+function trainingWholeXPCell(value) {
+  return sortValue(trainingWholeXP(value),Number.isFinite(value)?value:null,true);
+}
+function trainingXPInputValue(field) {
+  if(field.dataset.exactXP!==undefined&&field.value===trainingWholeXP(Number(field.dataset.exactXP)))return Number(field.dataset.exactXP);
+  const input=field.value.trim();
+  if(!input||!/^(?:\d+|\d{1,3}(?:\.\d{3})+)$/.test(input))return NaN;
+  const value=Number(input.replaceAll('.',''));
+  return Number.isSafeInteger(value)&&value>=0?value:NaN;
+}
+function trainingFormatXPInput(field) {
+  const value=trainingXPInputValue(field);
+  field.setCustomValidity(!field.value.trim()||Number.isFinite(value)?'':'Enter a whole XP amount, for example 100.000.');
+  if(Number.isFinite(value))field.value=trainingWholeXP(value);
+}
 function trainingTargetFields() {
   return '<label>Current level <input name="from" type="number" min="1" max="99" value="1" required></label> '+
     '<label>Target level <input name="to" type="number" min="1" max="99" value="99" required></label> '+
-    '<label>Current total XP <input name="currentXP" type="number" min="0" step="any" placeholder="Optional"></label> ';
+    '<label>Current total XP <input name="currentXP" type="text" inputmode="numeric" autocomplete="off" placeholder="Optional"></label> ';
 }
 
 function trainingTargetValues(form) {
-  const currentXP=form.elements.currentXP.valueAsNumber, from=form.elements.from.valueAsNumber;
+  const currentXP=trainingXPInputValue(form.elements.currentXP), from=form.elements.from.valueAsNumber;
   return {from:Number.isFinite(currentXP)?Math.max(1,Math.min(99,wikiSaveLevel(currentXP))):from,
     to:form.elements.to.valueAsNumber,currentXP:Number.isFinite(currentXP)?currentXP:trainingXP(from)};
 }
@@ -200,19 +219,30 @@ function trainingTargetEvents(form,skill,render) {
   let timer;
   form.addEventListener('submit',event=>event.preventDefault());
   form.addEventListener('input',event=>{
-    if(event.target===form.elements.from)form.elements.currentXP.value='';
-    if(event.target===form.elements.currentXP&&Number.isFinite(event.target.valueAsNumber))
-      form.elements.from.value=trainingTargetValues(form).from;
+    if(event.target===form.elements.from){
+      form.elements.currentXP.value='';
+      delete form.elements.currentXP.dataset.exactXP;
+      form.elements.currentXP.setCustomValidity('');
+    }
+    if(event.target===form.elements.currentXP||event.target===form.elements.rate){
+      delete event.target.dataset.exactXP;
+      const valid=trainingXPInputValue(event.target);
+      event.target.setCustomValidity(!event.target.value.trim()||Number.isFinite(valid)?'':'Enter a whole XP amount, for example 100.000.');
+      if(event.target===form.elements.currentXP&&Number.isFinite(valid))form.elements.from.value=trainingTargetValues(form).from;
+    }
     clearTimeout(timer);
     timer=setTimeout(()=>{if(form.reportValidity())render();},200);
   });
+  form.elements.currentXP.addEventListener('blur',()=>trainingFormatXPInput(form.elements.currentXP));
+  form.elements.rate?.addEventListener('blur',()=>trainingFormatXPInput(form.elements.rate));
   wikiSaveCache('read').then(file=>{
     if(!file||!form.isConnected||form.elements.currentXP.value||form.elements.from.value!=='1')return null;
     return wikiSaveInflate(file).then(wikiSaveParse);
   }).then(save=>{
     const xp=save?.skills.get(skill);
     if(!form.isConnected||!Number.isFinite(xp)||form.elements.currentXP.value||form.elements.from.value!=='1')return;
-    form.elements.currentXP.value=xp;
+    form.elements.currentXP.dataset.exactXP=String(xp);
+    form.elements.currentXP.value=trainingWholeXP(xp);
     form.elements.from.value=trainingTargetValues(form).from;
     render();
   }).catch(()=>{});
@@ -221,7 +251,7 @@ function trainingTargetEvents(form,skill,render) {
 
 function trainingManualSection() {
   return '<form id="training-manual">'+trainingTargetFields()+
-    '<label>Effective XP/hour <input name="rate" type="number" min="0" step="any" placeholder="Optional"></label></form>'+
+    '<label>Effective XP/hour <input name="rate" type="text" inputmode="numeric" autocomplete="off" placeholder="Optional"></label></form>'+
     '<p id="training-manual-result" aria-live="polite"></p>'+
     '<p>Use your measured XP/hour for the route below to estimate time to the selected level.</p>';
 }
@@ -232,8 +262,8 @@ function trainingStartManual(skill) {
   const result=main.querySelector('#training-manual-result');
   trainingTargetEvents(form,skill,()=>{
     const {to,currentXP}=trainingTargetValues(form);
-    const left=Math.max(0,trainingXP(to)-currentXP), rate=form.elements.rate.valueAsNumber;
-    result.innerHTML='<strong>'+number(left)+' XP left to level '+to+'</strong>'+
+    const left=Math.max(0,trainingXP(to)-currentXP), rate=trainingXPInputValue(form.elements.rate);
+    result.innerHTML='<strong>'+trainingWholeXP(Math.ceil(left))+' XP left to level '+to+'</strong>'+
       (rate>0||!left?' · Estimated time <strong>'+trainingTime(left?left*3600/rate:0)+'</strong>':'');
   });
 }

@@ -190,7 +190,7 @@ function farmingTrainingSection() {
   return '<p>'+readerText(readerNotes('Farming')[0])+'</p>'+
     '<form id="farming-training">'+trainingTargetFields()+
     '<label>Other skills at level <input name="support" type="number" min="1" max="99" value="99" required></label> '+
-    '<label>Effective XP/hour <input name="rate" type="number" min="0" step="any" placeholder="Optional"></label> '+
+    '<label>Effective XP/hour <input name="rate" type="text" inputmode="numeric" autocomplete="off" placeholder="Optional"></label> '+
     '<label><input name="banked" type="checkbox"> Use banked planting supplies</label></form>'+
     '<div id="farming-training-result" aria-live="polite"></div>'+
     '<h3>What to grow</h3>'+
@@ -205,8 +205,8 @@ function farmingStartTraining() {
   const render=()=>{
     const profile={...trainingTargetValues(form),support:form.elements.support.valueAsNumber,banked:form.elements.banked.checked};
     const acquire=farmingSeedModel(profile.support),plan=farmingTrainingPlan(crops,profile,acquire);
-    const remaining=Math.max(0,trainingXP(profile.to)-profile.currentXP),measuredRate=form.elements.rate.valueAsNumber;
-    result.innerHTML='<p><strong>'+number(remaining)+' XP left to level '+profile.to+'</strong>'+
+    const remaining=Math.max(0,trainingXP(profile.to)-profile.currentXP),measuredRate=trainingXPInputValue(form.elements.rate);
+    result.innerHTML='<p><strong>'+trainingWholeXP(Math.ceil(remaining))+' XP left to level '+profile.to+'</strong>'+
       (plan.reached>=profile.to&&remaining?' · Estimated elapsed time <strong>'+farmingDuration(plan.elapsed)+'</strong>':'')+
       (measuredRate>0&&remaining?' · At your measured rate <strong>'+farmingDuration(remaining*3600/measuredRate)+'</strong>':'')+'</p>'+
       (plan.reached<profile.to?'<p>The timed route ends at level '+plan.reached+'. Check seed sources or select banked planting supplies.</p>':'');

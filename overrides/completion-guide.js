@@ -87,7 +87,7 @@ let completionRecentPlan=null;
 function completionGuidePage(params) {
   const {groups}=completionGuideCatalog();
   const guide=main;
-  guide.innerHTML='<h1>100% Training Guide</h1>'+
+  guide.innerHTML='<h1>100% Training Guide <span class="completion-wip">(Work in progress)</span></h1>'+
     '<p>Plan the six categories in the in-game Completion Log. Dungeon clears, shop purchases and Astrology nodes enter the route when they unlock or speed up a completion goal.</p>'+
     wikiSaveControls() + '<button type="button" id="completion-fresh" hidden>Preview fresh character</button>'+
     '<div class="combat-fields"><button type="button" id="completion-quick-mode" aria-pressed="true">Completion Guide</button>'+

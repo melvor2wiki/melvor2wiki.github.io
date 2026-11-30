@@ -290,10 +290,12 @@ combat_nav = 'navRow("Combat", combatSkills.map(navSkill))'
 assert app.count(combat_nav) == 1, 'Unexpected combat navigation markup'
 app = app.replace(combat_nav, 'navRow("Combat", [...combatSkills.map(navSkill), combatStatsEffectsLink()])')
 app = app.replace('<h1>Skill Training Guides</h1><p>', "<h1>Skill Training Guides</h1><p>'+completionGuideHref()+'</p><p>", 1)
+app = app.replace('navRow("Other",', 'navRow("Others",', 1)
 app = app.replace(other_nav, other_nav + """    moneyNavLink(),
     completionGuideHref(),
-    '<a class="row-link" href="#/idle">' + combatSwordsIcon() + 'Can I Idle?</a>',
     '<a class="row-link" href="#/save">Save Analyzer</a>',
+    '<a class="row-link" href="#/combat-planner">' + combatSwordsIcon() + 'Combat Planner</a>',
+    '<a class="row-link" href="#/idle">' + combatSwordsIcon() + 'Can I Idle?</a>',
 """, 1)
 app = app.replace("escape(payload.build) + '</div>'", "escape(payload.build) + ' · <a href=\"#/patch\">' + escape(payload.gameVersion) + '</a></div>'", 1)
 for character in '\u2013\u2014\u2019\u00d7\u00b7':
