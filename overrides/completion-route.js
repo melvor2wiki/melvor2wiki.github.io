@@ -53,8 +53,10 @@ function completionRouteGates(node) {
 
 function* completionRoutePlan(save,profile,done,priority) {
   const {byGroup,places,sources,byproducts,rankings,times,types,owners,thresholds}=completionRouteData();
-  const overlapGuild=priority==='guild-overlap';
-  const armourFocus=priority==='armour-focus'||overlapGuild;
+  const earlyFishing=priority.endsWith('-fishing');
+  const strategy=earlyFishing?priority.slice(0,-8):priority;
+  const overlapGuild=strategy==='guild-overlap';
+  const armourFocus=strategy==='armour-focus'||overlapGuild;
   const quoteSources=armourFocus||priority==='source-aware'||priority==='rare-first';
   const armourBenchmark=enemy=>armourFocus&&/^Dracolith(Ravager|Spitfire|Tyrant)$/.test(bare(enemy.id));
   let quotingHunt=false;
@@ -323,6 +325,8 @@ function* completionRoutePlan(save,profile,done,priority) {
     n=>bare(n.data.Provides.Bonuses.Component[0].LocalContext?.Component?.Entity));
   function bonusesFor(node,id,item) {
     const totals={};
+    const position={Recipe:node.id,Constellation:node.id,Category:node.data.Category,Subcategory:node.data.Subcategory,
+      RecipeType:node.data.RecipeType,Location:node.data.Location,Item:item};
     for(const [upgrade,rank] of purchased) {
       if(!rank)continue;
       const shop=publicNode('ShopPurchase',upgrade);
@@ -331,7 +335,7 @@ function* completionRoutePlan(save,profile,done,priority) {
       for(const mod of skillBonuses.get(upgrade)) {
         const context=mod.LocalContext||{};
         if(bare(context.Component?.Entity)!==id||mod.Condition||mod.Scaling||mod.FromContext||
-          Object.entries(context).some(([key,value])=>value&&key!=='Component'&&({Recipe:node.id,Category:node.data.Category,Subcategory:node.data.Subcategory,Item:item})[key]!==value))continue;
+          Object.entries(context).some(([key,value])=>value&&key!=='Component'&&position[key]!==value))continue;
         const key=mod.Stat?.Name;
         if(key)totals[key]=(totals[key]||0)+mod.Value*rank;
       }
@@ -351,7 +355,7 @@ function* completionRoutePlan(save,profile,done,priority) {
     for (const set of records) for (const mod of set?.Component||[]) {
       const scope=mod.LocalContext||{};
       if(bare(scope.Component?.Entity)!==id||mod.Condition||mod.Scaling||mod.FromContext||
-        Object.entries(scope).some(([key,value])=>value&&key!=='Component'&&({Recipe:node.id,Category:node.data.Category,Subcategory:node.data.Subcategory,Item:item})[key]!==value))continue;
+        Object.entries(scope).some(([key,value])=>value&&key!=='Component'&&position[key]!==value))continue;
       const key=mod.Stat?.Name;
       if(key)totals[key]=(totals[key]||0)+mod.Value;
     }
@@ -385,6 +389,15 @@ function* completionRoutePlan(save,profile,done,priority) {
         const min=interval('Min'),max=Math.max(min,interval('Max'));
         if(Number.isFinite(min)&&Number.isFinite(max))return {
           skill,seconds:(min+max)/2000,earned:(entry.r.xp+(mods.FlatXPGained||0))*(1+aggregate.PercentXPGained)};
+      }
+      if(skill==='Woodcutting'||node.type==='ArtisanRecipe'){
+        const values={FlatInterval:aggregate.FlatInterval,PercentInterval:aggregate.PercentInterval,
+          FlatXPGained:mods.FlatXPGained||0,PercentXPGained:aggregate.PercentXPGained};
+        for(const name of skill==='Woodcutting'?['FlatMaxHealth','PercentMaxHealth','DoubleDamageChance','WeakSpotChance','InstantCutChance']:
+          ['SkipStepChance'])values[name]=mods[name]||0;
+        const boosted=readerBoostedRate(entry.r,level(skill),skill,Object.entries(values)
+          .filter(([,Value])=>Value).map(([Name,Value])=>({Stat:{Name},Value})),true);
+        if(boosted?.seconds>0&&boosted.xp>0)return {skill,seconds:boosted.seconds,earned:boosted.xp};
       }
       const earned=entry.r.xp*
         (skill==='Cooking'?moneySuccess({skill,n:node},level(skill)):entry.r.successChance??1);
@@ -627,6 +640,67 @@ function* completionRoutePlan(save,profile,done,priority) {
       !running.has(r.node.key)&&(!matchSkill||skillFor(r.node)===matchSkill||
       matchSkill==='Combat'&&['Enemy','Dungeon','CombatArea'].includes(r.node.type)));
   };
+  const probability=p=>Math.max(0,Math.min(1,p));
+  function focusFishing(node,item,mods){
+    const location=publicNode('FishingLocation',node.data.Location), requirements=location?.data.PriorityRequirements;
+    const products=node.data.RandomProducts||[], target=products.find(row=>row.Item===item);
+    if(!target||!requirements?.length||!requirements.every(req=>test(req,location)))return 0;
+    const fish=probability(((node.data.BaseFishChance??node.data.FishChance)+(mods.FlatFishChance||0))*(1+(mods.IncreasedFishChance||0)));
+    const total=products.reduce((sum,row)=>sum+row.Weight,0);
+    return total>0?fish*target.Weight/total:0;
+  }
+  function completionDropRolls(method,id,focus=0) {
+    const node=method.node, kind=node.type, skill=skillFor(node), mods=bonusesFor(node,skill,id);
+    const rate={...method.rates};
+    for(const [field,stat] of [['rare','PercentRareLootChance'],['common','PercentCommonLootChance']]){
+      if(rate[field]!=null)rate[field]=probability(rate[field]*(1+(mods[stat]||0)));
+    }
+    if(rate.fish!=null){
+      const fish=probability((rate.fish+(mods.FlatFishChance||0))*(1+(mods.IncreasedFishChance||0)));
+      rate.fish=fish+(1-fish)*probability(mods.JunkRerollChance||0);
+    }
+    if(rate.specialFlat!=null)rate.secondSpecial=probability(mods.SecondSpecialItemChance||0);
+    const property=method.property;
+    const hit=property==='RandomProductsPerHit', cut=property==='RandomProductsPerCut';
+    if(rate.itemRate!=null){
+      const common=({BarItem:'BarItemChance',StoneItem:'StoneItemChance',EssenceItem:'EssenceItemChance'})[property];
+      if(common)rate.itemRate=probability(mods[common]||0);
+      if(hit||cut){
+        const trigger=hit?'Hit':'Cut';
+        rate.itemRate=probability((rate.itemRate+(mods['FlatOn'+trigger+'ItemChance']||0))*(1+(mods['PercentOn'+trigger+'ItemChance']||0)));
+      }
+    }
+    const specialMods=item=>{
+      const values=item===id?mods:bonusesFor(node,skill,item);
+      return {flat:values.FlatSpecialProductChance||0,relative:values.IncreasedSpecialProductChance||0,quantity:values.FlatSpecialProductQuantity||0};
+    };
+    const rolls=dropAdjustedRolls(method,rate,rate.specialFlat!=null?specialMods:undefined);
+    const doubles=['FishingRecipe','WoodcuttingRecipe','ThievingRecipe'].includes(kind)?probability(mods.DoublingChance||0):0;
+    const stealth=kind==='ThievingRecipe'?thievingTiming(node,level(skill),mods):null;
+    const fortune=stealth?(mods.FlatFortune||0)+(stealth.chance<1?(mods.FlatFortuneUnderSuccess||0):0):0;
+    const quantity=kind==='WoodcuttingRecipe'?(hit?mods.FlatOnHitItemQuantity:cut?mods.FlatOnCutItemQuantity:
+      property==='Product'?mods.FlatProductQuantity:0)||0:0;
+    const adjusted=rolls.map((group,index)=>group.flatMap((row,position)=>{
+      const focused=kind==='FishingRecipe'&&method.roll==='main catch'&&focus>0;
+      const p=focused?(position===0?focus:0)+(1-focus)*row.p:row.p;
+      if(doubles&&method.rolls[index][0]?.specialId&&position===1){
+        const half=row.low/2;
+        return [{low:row.low,high:row.high,p:p*(1-doubles)**2},
+          {low:3*half,high:3*half,p:2*p*doubles*(1-doubles)},
+          {low:2*row.low,high:2*row.high,p:p*doubles**2}];
+      }
+      if(!doubles&&!fortune&&!quantity)return [{...row,p}];
+      const units=fortune?Array.from({length:row.high-row.low+1},(_,i)=>Math.max(0,Math.floor((row.low+i)*(1+fortune/100)))):null;
+      const stacks=units?units.map(q=>({low:q,high:q,p:p/units.length})):
+        [{low:Math.max(0,row.low+Math.trunc(quantity)),high:Math.max(0,row.high+Math.trunc(quantity)),p}];
+      return doubles?stacks.flatMap(stack=>stack.low===stack.high?
+        [{...stack,p:stack.p*(1-doubles)},{p:stack.p*doubles,low:2*stack.low,high:2*stack.high}]:
+        Array.from({length:stack.high-stack.low+1},(_,i)=>i+stack.low).flatMap(q=>[
+          {low:q,high:q,p:stack.p*(1-doubles)/(stack.high-stack.low+1)},
+          {low:2*q,high:2*q,p:stack.p*doubles/(stack.high-stack.low+1)}])):stacks;
+    }));
+    return {rolls:adjusted,mods};
+  }
   function itemOption(item,count,skill,quoteParents=new Set()) {
     count=Math.ceil(count);
     const possible=candidatesFor(item.id,skill);
@@ -642,23 +716,8 @@ function* completionRoutePlan(save,profile,done,priority) {
         if (activeQuest||save?.quests.get(node.id)?.status===3||finished.has(node.key)) return null;
         return {...r,actions:1,expected:null,weight:1000,seconds:null};
       }
-      const mods=bonusesFor(node,skillFor(node));
-      const clamp=p=>Math.min(1,Math.max(0,p));
-      const rates={...method?.rates};
-      for(const [field,stat] of [['rare','PercentRareLootChance'],['common','PercentCommonLootChance']]){
-        if(rates[field]!=null)rates[field]=clamp(rates[field]*(1+(mods[stat]||0)));
-      }
-      if(rates.fish!=null){
-        const chance=clamp((rates.fish+(mods.FlatFishChance||0))*(1+(mods.IncreasedFishChance||0)));
-        rates.fish=chance+(1-chance)*clamp(mods.JunkRerollChance||0);
-      }
-      if(rates.specialFlat!=null){
-        rates.specialFlat=mods.FlatSpecialProductChance||0;
-        rates.specialRelative=mods.IncreasedSpecialProductChance||0;
-        rates.secondSpecial=clamp(mods.SecondSpecialItemChance||0);
-      }
-      if(rates.itemRate===0&&node.type==='MiningRecipe'&&/^BarItem/.test(method.roll))rates.itemRate=clamp(mods.BarItemChance||0);
-      const rolls=method?.rolls?.length&&dropAdjustedRolls(method,rates);
+      const focus=method?.property==='RandomProducts'?focusFishing(node,item.id,bonusesFor(node,'Fishing')):0;
+      const {rolls,mods}=method?.rolls?.length?completionDropRolls(method,item.id,focus):{mods:bonusesFor(node,skillFor(node))};
       const rows=rolls?rolls.flat().filter(row=>row.p>0):[];
       const success=node.type==='CookingRecipe'?moneySuccess({skill:'Cooking',n:node},level('Cooking')):1;
       let per=rolls?dropRollChance(rolls)*success:method?.p??null;
@@ -680,10 +739,13 @@ function* completionRoutePlan(save,profile,done,priority) {
       if(mine?.quantity>0&&count>1)actions=Math.ceil(count/mine.quantity);
       if(node.type==='ShopPurchase'&&node.data.DefaultBuyLimit&&actions>node.data.DefaultBuyLimit-qty(purchased,node.id))return null;
       const fromDrop=method?.min?(method.min+(method.max||method.min))/2:null;
+      const hitSeconds=/per hit/.test(method?.name||'')?Math.max(.25,
+        ((node.data.BaseInterval+(mods.FlatInterval||0)+(mods.GlobalFlatActionInterval||0))*
+        (1+(mods.PercentInterval||0)+(mods.GlobalPercentActionInterval||0)))/1000):null;
       const interval=['Enemy','Dungeon'].includes(node.type)?null:method&&node.type==='ThievingRecipe'?(()=>{
         const t=thievingTiming(node,level('Thieving'),mods);
         return method.trigger==='completion'?t.seconds:t.seconds/t.wins;
-      })():(a.seconds!=null&&!/per hit/.test(method?.name||'')?a.seconds:fromDrop??a.seconds);
+      })():(hitSeconds??a.seconds??fromDrop);
       const batch=node.type==='ItemUpgrade'||node.type==='ShopPurchase'&&node.data.AllowBulkPurchase;
       const seconds=batch&&actions>0?1:passiveEstimate(node,interval,actions);
       const repeat=actions??count;
@@ -721,27 +783,23 @@ function* completionRoutePlan(save,profile,done,priority) {
       },0)+(grossInputs.Currencies||[]).reduce((sum,x)=>sum+gold(x.Quantity*inputActions),0);
       const penalty=completionRouteGates(node).reduce((sum,g)=>sum+(g.some(r=>test(r,node))?0:Math.min(...g.map(gateCost))),0);
       const weight=directCost+(prep??materials)+penalty*(priority==='balanced'?4:1);
-      return Number.isFinite(weight)?{...r,actions,seconds,per,fixed,output,weight}:null;
+      return Number.isFinite(weight)?{...r,actions,seconds,per,fixed,output,weight,focus}:null;
     }).filter(Boolean);
     ranked.sort((a,b)=>a.weight-b.weight||Number(b.fixed)-Number(a.fixed));
     return ranked[0];
   }
-  function saveByproducts(node,target,method,actions){
+  function saveByproducts(node,target,method,actions,focus=0){
     if(!(actions>1)||!method)return;
     const mods=bonusesFor(node,skillFor(node));
     const timing=node.type==='ThievingRecipe'?thievingTiming(node,level('Thieving'),mods):null;
     const candidates=byproducts.get(node.key)||[];
     for(const {item,method:other} of candidates){
       if(item===target||node.type==='Enemy'&&/^Drops\/FixedItems/.test(other.roll))continue;
-      const rolls=dropAdjustedRolls(other,other.rates||{}).flat();
+      const rolls=completionDropRolls(other,item.id).rolls.flat();
       const stages=timing?.wins||1;
       const factor=method.trigger===other.trigger?1:timing?(other.trigger==='completion'?1/stages:stages):0;
-      const average=rolls.reduce((sum,row)=>{
-        const stat=row.rate?.field==='rare'?'PercentRareLootChance':row.rate?.field==='common'?'PercentCommonLootChance':null;
-        const p=stat?Math.min(1,row.rate.base*(1+(mods[stat]||0)))*row.rate.weight:row.p;
-        return sum+p*(row.low+row.high)/2;
-      },0);
-      const expected=actions*factor*average;
+      const average=rolls.reduce((sum,row)=>sum+row.p*(row.low+row.high)/2,0);
+      const expected=actions*factor*average*(other.roll==='main catch'?1-focus:1);
       // Keep a reserve only for common byproducts of a long batch. Their first acquisition remains a Completion Log check.
       if(expected>=10)stock.set(item.id,qty(stock,item.id)+Math.floor(expected*.85));
     }
@@ -767,7 +825,7 @@ function* completionRoutePlan(save,profile,done,priority) {
       running.delete(key);
       return false;
     }
-    const {node,actions,per,fixed,method,species}=option;
+    const {node,actions,per,fixed,method,species,focus}=option;
     let seconds=option.seconds;
     if(node.type!=='Enemy'&&node.type!=='Dungeon')gates(node);
     if(node.type==='HuntingAnimal') prepareHunt(node,actions||1);
@@ -795,9 +853,9 @@ function* completionRoutePlan(save,profile,done,priority) {
         if(node.type==='FarmingRecipe')planted.set(node.key,qty(planted,node.key)+plantings);
       }
       add(per===1?'Obtain':'Repeat until obtained',node,{target:item,amount:remaining,seconds,
-        extra:{method,actions,species},note:node.type==='FarmingRecipe'?'Uses parallel plots and reuses trees for their regrowth cycles before planting again.':node.type==='RanchingAnimal'?'Elapsed production time with the planned herd. Includes base maturity time for a new herd.':per===1&&!fixed?'Check output quantity after each action.':per!==1?'Stop when the required quantity is in the bank.':''});
+        extra:{method:method&&{...method,p:per},actions,species,priorityCatch:focus?item:null},note:node.type==='FarmingRecipe'?'Uses parallel plots and reuses trees for their regrowth cycles before planting again.':node.type==='RanchingAnimal'?'Elapsed production time with the planned herd. Includes base maturity time for a new herd.':per===1&&!fixed?'Check output quantity after each action.':per!==1?'Stop when the required quantity is in the bank.':''});
     }
-    saveByproducts(node,item,method,actions);
+    saveByproducts(node,item,method,actions,focus);
     if (forceSkill) {
       addStock(item.id,Math.max(0,original+remaining-qty(stock,item.id)));
       if(!fixed||node.type==='Enemy'||node.type==='Dungeon'){
@@ -1582,6 +1640,11 @@ function* completionRoutePlan(save,profile,done,priority) {
   }
   phase='Side quests';
   for (const {node} of sideQuests) {quest(node);completed++;yield progress();}
+  if(earlyFishing){
+    const location=publicNode('FishingLocation',publicNode('FishingRecipe','SharkCove')?.data.Location);
+    for(const requirement of location?.data.PriorityRequirements||[])if(!test(requirement,location))condition(requirement,location);
+    yield progress();
+  }
   function* finishSkills(target){
     phase='Level '+target;
     for(const id of order){train(id,target);completed++;yield progress();}
@@ -1686,6 +1749,7 @@ function completionRouteStep(step,named) {
     options.sale?'Sell '+named(options.sale):'',
     options.coinSupplies?.length?'Food sources '+options.coinSupplies.map(node=>named(node)).join(' / '):'',
     options.species?'Required species '+named(options.species):'',
+    options.priorityCatch?'Set priority catch to '+named(options.priorityCatch)+' for this batch, then clear it.':'',
 
 
     options.condition?wikiTaskCondition(options.condition,node):'',

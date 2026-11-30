@@ -66,7 +66,8 @@ function completionGuideStory(save,named) {
       'Reach the Hitpoints requirements and clear Venom Pit and Blackstone Gauntlet the required number of times. Use Combat Planner to find a setup for each harder dungeon.'],
     ['Level without wasting supplies',all('Skill',['Mining','Smithing','Runecrafting','Herblore','Beastcrafting']),
       all('ShopPurchase',['CopperPickaxeHead','CopperAxeHead']),
-      'Get faster tools before a long grind if they repay their cost. Train on actions that make something the next skill actually consumes. Finish quests and guild tasks while the same actions still award useful XP.'],
+      'Get faster tools before a long grind if they repay their cost. Train on actions that make something the next skill actually consumes. Finish quests and guild tasks while the same actions still award useful XP. '+
+      (save?'Use priority catch when your Fishing rank allows it.':'Reach Skilled Angler before the long fishing batches so you can set a priority catch.')],
     ['Dracolith scale hunt',all('Skill',['Astrology','Smithing','Attack','Strength']),
       ref('AstrologyNode','IridanMajor2')+' / '+ref('Item','DragonruneGreatsword'),
       'Unlock the bar recipe and forge the greatsword before chasing scales. Use Slash to break through armour in the modeled setup. Keep the common ore, bars and gems from the hunt for later tasks. Check incoming damage and food before idling.'],
@@ -227,7 +228,7 @@ function completionGuidePage(params) {
       }
       // A late-game save benefits more from the battle benchmarks than from rebuilding the early Guild order.
       const published=typeof completionPublishedPriority==='string'?completionPublishedPriority:'source-aware';
-      const priority=save&&published==='guild-overlap'?'armour-focus':published;
+      const priority=save&&published.startsWith('guild-overlap')?'armour-focus':published;
       const run=completionRoutePlan(save,profile,isDone,priority);
       const started=performance.now();
       let checkpoint=started, lastUpdate=0, lastPhase='';
