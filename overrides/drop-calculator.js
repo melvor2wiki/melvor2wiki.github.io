@@ -971,7 +971,7 @@ function dropEstimateBind(sources, {pet,guide=false} = {}) {
     });
   }
   refresh();
-  wikiLocalSaveStart().then(()=>{if(section.isConnected)wikiLocalSavePoll();});
+  wikiLocalSaveStart();
   dropEstimateBind.observer?.disconnect();
   if(typeof IntersectionObserver==='function'){
     const observer=new IntersectionObserver(entries=>{

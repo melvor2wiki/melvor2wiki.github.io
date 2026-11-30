@@ -17,7 +17,6 @@
 
 #wiki-save-date { font-weight:700; }
 .save-file-panel { margin:1rem 0 1.25rem; }
-.save-controls [data-save-auto-label]:not([hidden]) { display:inline-flex; align-items:center; gap:.35rem; }
 
 .save-shortcuts .save-combat-action {
   display: inline-flex;

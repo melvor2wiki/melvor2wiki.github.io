@@ -360,7 +360,7 @@ function wikiSaveFolderHelp() {
   const path = String.raw`%APPDATA%\Games By Malcs\Melvor Idle 2\steam`;
   return '<div class="save-folder"><div class="save-folder-path"><input type="text" aria-label="Windows save folder" value="'+escape(path)+'" readonly spellcheck="false">'+
     '<button type="button" data-copy-save-folder>Copy folder path</button></div>'+
-    '<p>In the Windows picker, press Alt + D and paste the path. Open your Steam ID folder.</p>'+
+    '<p>In the Windows picker, press Alt + D and paste the path. Open your Steam ID folder, locate your character’s .sav or .bak file, and select it. Import the file again whenever you want to refresh your stats.</p>'+
     '<p class="save-folder-status" role="status"></p></div>';
 }
 
@@ -405,7 +405,7 @@ function wikiSaveCache(mode,file,key='latest') {
 }
 
 function wikiLocalSaveState(){
-  return wikiLocalSaveState.current ||= {record:null,folder:null,permission:'',timer:0,epoch:0,reading:false,signature:'',analysis:null,ready:null,views:new Map()};
+  return wikiLocalSaveState.current ||= {record:null,epoch:0,analysis:null,ready:null,views:new Map()};
 }
 
 function wikiLocalSaveNotify(){
@@ -422,11 +422,10 @@ function wikiLocalSaveWatch(node,render){
   wikiLocalSaveStart();
 }
 
-async function wikiLocalSaveImport(file,epoch,remember,signature=''){
+async function wikiLocalSaveImport(file,epoch,remember){
   if(file.size<16||file.size>8*1024*1024)throw new Error('Choose a .sav or .bak file under 8 MB.');
   const save=wikiSaveParse(await wikiSaveInflate(file)), state=wikiLocalSaveState();
   if(epoch!==state.epoch)return false;
-  state.signature=signature||state.signature;
   wikiLocalSaveAccept(file,save);
   if(remember)wikiSaveCache('write',file).catch(()=>{});
   return true;
@@ -439,47 +438,16 @@ function wikiLocalSaveAccept(file,save){
   wikiLocalSaveNotify();
 }
 
-async function wikiLocalSavePoll() {
-  const state=wikiLocalSaveState(),handle=state.folder, epoch=state.epoch;
-  if(!handle||state.reading)return;
-  state.reading=true;
-  try{
-    const permission=await handle.queryPermission({mode:'read'});
-    if(handle!==state.folder||epoch!==state.epoch)return;
-    const changed=permission!==state.permission;
-    state.permission=permission;
-    if(changed)wikiLocalSaveNotify();
-    if(permission!=='granted')return;
-    const files=[];
-    for await(const entry of handle.values()){
-      if(entry.kind!=='file'||! /\.(sav|bak)$/i.test(entry.name))continue;
-      const file=await entry.getFile().catch(()=>null);
-      if(file&&file.size>=16&&file.size<=8*1024*1024)files.push(file);
-    }
-    files.sort((a,b)=>Number(!/\.sav$/i.test(a.name))-Number(!/\.sav$/i.test(b.name))||b.lastModified-a.lastModified||a.name.localeCompare(b.name));
-    for(const file of files.slice(0,4)){
-      if(handle!==state.folder||epoch!==state.epoch)return;
-      const key=[file.name,file.lastModified,file.size].join('/');
-      if(key===state.signature)return;
-      if(await wikiLocalSaveImport(file,epoch,true,key).catch(()=>false))return;
-    }
-  }catch {
-    if(handle===state.folder&&epoch===state.epoch){state.permission='prompt';wikiLocalSaveNotify();}
-  }finally{state.reading=false;}
-}
-
 function wikiLocalSaveStart(){
   const state=wikiLocalSaveState();
   if(state.ready)return state.ready;
   return state.ready=(async()=>{
-    const [file,folder]=await Promise.all([wikiSaveCache('read'),wikiSaveCache('read',null,'watch-folder')].map(p=>p.catch(()=>null)));
+    // Discard the legacy directory handle; retain the manually imported save.
+    const [file]=await Promise.all([
+      wikiSaveCache('read').catch(()=>null),
+      wikiSaveCache('remove',null,'watch-folder').catch(()=>{})
+    ]);
     if(state.epoch===0&&file)await wikiLocalSaveImport(file,0,false).catch(()=>{});
-    if(state.epoch===0&&folder?.kind==='directory'){
-      state.folder=folder;
-      await wikiLocalSavePoll();
-    }
-    state.timer=setInterval(wikiLocalSavePoll,60000);
-    document.addEventListener('visibilitychange',()=>{if(!document.hidden)wikiLocalSavePoll();});
   })();
 }
 
@@ -488,8 +456,8 @@ function wikiSaveControls(settings=false){
   return '<div class="save-file-panel"><div class="save-controls"><label for="wiki-save-file">Save (.sav or .bak)</label>'+
     '<input type="file" id="wiki-save-file" accept=".sav,.bak,application/octet-stream">'+
     '<button id="wiki-save-clear" type="button" hidden>Clear save</button>'+
-    '<span id="wiki-save-date" hidden></span>'+
-    '<label data-save-auto-label hidden><input type="checkbox" data-save-auto> <span>Enable Auto-Read Save</span></label></div>'+
+    '<span id="wiki-save-date" hidden></span></div>'+
+    '<p class="wiki-note">Import your save manually. All tools share the last imported save on this device. Import a newer file to update them.</p>'+
     '<details class="save-steam-path"><summary>Steam folder path</summary>'+wikiSaveFolderHelp()+'</details>'+
     '<p id="wiki-save-status" role="status"></p></div>';
 }
@@ -509,28 +477,16 @@ function wikiBindSaveControls(container,render){
       info.textContent=state.record?displayDate(state.record)||'Save loaded':'Import or update your save in';
       if(previous!==state.record){previous=state.record;render(state.record?.save||null,state.record);}
     });
-    wikiLocalSaveStart().then(()=>{if(overview.isConnected)wikiLocalSavePoll();});
     return;
   }
   const status=container.querySelector('#wiki-save-status'),date=container.querySelector('#wiki-save-date');
-  const auto=container.querySelector('[data-save-auto]'),label=container.querySelector('[data-save-auto-label]');
   wikiBindSaveFolderHelp(container);
   wikiLocalSaveWatch(field,state=>{
     clear.hidden=!state.record;
-    const supported=typeof window.showDirectoryPicker==='function';
-    label.hidden=false;
-    auto.disabled=!supported;
-    auto.checked=Boolean(state.folder&&state.permission==='granted');
-    label.lastElementChild.textContent=state.folder&&!auto.checked?'Resume Auto-Read Save':'Auto-Read Save';
-    label.title=supported?'Read the selected save folder every 60 seconds':'Automatic folder access is unavailable in this browser. You can choose a save file above.';
     date.textContent=displayDate(state.record);
     date.hidden=!date.textContent;
-    if(!supported)status.textContent='Auto-Read needs a browser with folder access. You can import the save manually.';
-    else if(state.folder)status.textContent=auto.checked?'Auto-read on · read-only · checks every 60 seconds.':
-      'Auto-read paused. Resume to grant read access again.';
     if(previous!==state.record){previous=state.record;render(state.record?.save||null,state.record);}
   });
-  wikiLocalSaveStart().then(()=>{if(field.isConnected)wikiLocalSavePoll();});
   field.addEventListener('change',async()=>{
     const file=field.files[0];
     field.value='';
@@ -540,47 +496,14 @@ function wikiBindSaveControls(container,render){
       if(await wikiLocalSaveImport(file,++wikiLocalSaveState().epoch,true))status.textContent='Save loaded on this device.';
     }catch(error){status.textContent=error.message==='Unsupported save version'?'Unsupported save version.':'Could not read the save. Use a complete .sav or .bak under 8 MB.';}
   });
-  const stop=async()=>{
-    const state=wikiLocalSaveState();
-    ++state.epoch;
-    Object.assign(state,{folder:null,permission:'',signature:''});
-    wikiLocalSaveNotify();
-    await wikiSaveCache('remove',null,'watch-folder');
-  };
-  auto.addEventListener('change',async()=>{
-    const state=wikiLocalSaveState();
-    auto.disabled=true;
-    try{
-      if(!auto.checked){
-        await stop();
-        status.textContent='Auto-read off.';
-        return;
-      }
-      if(state.folder){
-        state.permission=await state.folder.requestPermission({mode:'read'});
-      }else{
-        const epoch=state.epoch;
-        const handle=await window.showDirectoryPicker({id:'melvor-steam-save',mode:'read'});
-        if(epoch!==state.epoch)return;
-        ++state.epoch;
-        state.folder=handle;
-        state.signature='';
-        await wikiSaveCache('write',handle,'watch-folder').catch(()=>{});
-      }
-      wikiLocalSaveNotify();
-      await wikiLocalSavePoll();
-    }catch(error){if(error.name!=='AbortError')status.textContent='Could not update read-only folder access.';}
-    finally{
-      auto.disabled=false;
-      auto.checked=Boolean(state.folder&&state.permission==='granted');
-    }
-  });
   clear.addEventListener('click',async()=>{
-    const stopped=stop(), state=wikiLocalSaveState();
+    const state=wikiLocalSaveState(),epoch=++state.epoch;
     state.record=state.analysis=null;
     wikiLocalSaveNotify();
-    try{await Promise.all([stopped,wikiSaveCache('remove')]);status.textContent='Local import cleared.';}
-    catch{status.textContent='Could not clear browser storage.';}
+    try{
+      await Promise.all([wikiSaveCache('remove'),wikiSaveCache('remove',null,'watch-folder')]);
+      if(epoch===state.epoch)status.textContent='Local import cleared.';
+    }catch{if(epoch===state.epoch)status.textContent='Could not clear browser storage.';}
   });
 }
 
