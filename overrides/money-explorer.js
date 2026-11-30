@@ -1,6 +1,6 @@
 function moneyViewTabs(view) {
   return '<nav class="save-shortcuts" aria-label="Money making views">'+
-    [['','Best Overall'],['personal','Best for My Save']]
+    [['','Best Overall'],['personal','Best for My Save'],['all','All Methods']]
       .map(([id,name])=>'<a class="save-combat-action" href="'+route('money',id?{view:id}:{})+'"'+
         (id===(view||'')?' aria-current="page"':'')+'>'+name+'</a>').join('')+'</nav>';
 }
@@ -155,10 +155,11 @@ function moneyExplorer(params) {
     '<label>Level <input type="number" name="level" min="1" max="99" value="'+level+'"></label>'+
     '<label>Search <input name="q" type="search" maxlength="80" value="'+escape(query)+'" placeholder="Action, skill or area"></label>'+
     '<label>Ingredients <select name="ingredients">'+moneyOption('gather','Gather and craft',ingredients)+moneyOption('bank','Use banked stock',ingredients)+'</select></label>'+
-    '</div><div class="combat-fields">'+
+    '</div><details class="money-estimate-options"'+(settings.kills||settings.clears||settings.hunts||settings.cost?' open':'')+
+    '><summary>Combat and hunting rates</summary><div class="combat-fields">'+
     [['kills','Kills/hour'],['clears','Clears/hour'],['hunts','Successful hunts/hour'],['cost','Supplies per kill, clear or hunt (GP)']]
       .map(([key,label])=>'<label>'+label+' <input name="'+key+'" type="number" min="0" max="1000000000" step="any" value="'+(settings[key]||'')+'"></label>').join('')+
-    '</div><div class="combat-fields"><label><input name="open" type="checkbox" value="1"'+(open?' checked':'')+'> Open containers when worth more</label>'+
+    '</div></details><div class="combat-fields"><label><input name="open" type="checkbox" value="1"'+(open?' checked':'')+'> Open containers when worth more</label>'+
     '<label><input name="save" type="checkbox" value="1"'+(bySave?' checked':'')+'> Use my save</label><button>Compare</button></div></form>'+
     '<div id="money-explorer-save">'+(bySave?wikiSaveControls():'')+'</div><div id="money-explorer-result" aria-live="polite"></div>';
   const panel=main.querySelector('#money-explorer-result'), form=main.querySelector('#money-explorer');

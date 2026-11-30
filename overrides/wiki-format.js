@@ -169,7 +169,10 @@ function publicRoute(screen, params) {
     return true;
   }
   if (screen === 'idle') {idlePage(params);return true;}
-  if (screen === 'activity') {playerActivityPage(params);return true;}
+  if (screen === 'activity') {
+    main.innerHTML='<h1>Player Activity</h1><p><a href="https://db.melvor.aevv.net/live">View Player Activity on aevv</a></p>';
+    return true;
+  }
   if (screen === 'combat-planner') {wikiSavePage(params,true);return true;}
   if (screen === 'patch') {wikiPatchPage();return true;}
   if (screen === 'save') {wikiSavePage(params);return true;}

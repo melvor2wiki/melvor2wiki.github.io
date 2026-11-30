@@ -240,7 +240,7 @@ app+='\n'+(root/'overrides/drop-calculator.js').read_text(encoding='utf-8')
 app+='\n'+(root/'overrides/training-route.js').read_text(encoding='utf-8')
 app+='\n'+(root/'overrides/farming-training.js').read_text(encoding='utf-8')
 app+='\n'+(root/'overrides/mining-training.js').read_text(encoding='utf-8')
-for module in ['save-reader','save-analysis','save-luck','save-dashboard','combat-model','combat-optimizer','combat-planner','upgrade-advisor','completion-route','completion-guide','patch-current','player-activity']:
+for module in ['save-reader','save-analysis','save-luck','save-dashboard','combat-model','combat-optimizer','combat-planner','upgrade-advisor','completion-route','completion-guide','patch-current']:
     app+='\n'+(root/'overrides'/f'{module}.js').read_text(encoding='utf-8')
 shutil.copytree(root/'overrides/save-vendor',out/'save-vendor',dirs_exist_ok=True)
 shutil.copytree(root/'overrides/combat-stat-icons',out/'assets/combat-stat-icons',dirs_exist_ok=True)
@@ -308,7 +308,7 @@ style.write_text(style.read_text(encoding='utf-8')+'\n'+(root/'overrides/suggest
 for module in ['wiki-format','training-guides','entity-pages','skill-cleanup','training-reader','layout-polish','idle-calculator','save-dashboard','combat-planner','analytics','combat-stats-effects']:
     style.write_text(style.read_text(encoding='utf-8')+'\n'+(root/'overrides'/f'{module}.css').read_text(encoding='utf-8-sig'),encoding='utf-8')
 html=out/'index.html'
-html.write_text(html.read_text(encoding='utf-8').replace("connect-src 'none'",'connect-src https://ijmztvsjdzypvxnlicbf.supabase.co https://raw.githubusercontent.com').replace('<strong>Melvor 2 Wiki</strong>','<strong>MELVOR 2</strong>'),encoding='utf-8')
+html.write_text(html.read_text(encoding='utf-8').replace("connect-src 'none'",'connect-src https://ijmztvsjdzypvxnlicbf.supabase.co').replace('<strong>Melvor 2 Wiki</strong>','<strong>MELVOR 2</strong>'),encoding='utf-8')
 markup=html.read_text(encoding='utf-8')
 markup,count=re.subn(r'(<div class="sidebar-group"><h3>Tools</h3>).*?(<a href="https://db\.melvor\.aevv\.net/live"[^<]*</a>)(</div>)',
     r'\1<a class="save-analyzer-link" href="#/save">Save Analyzer</a><a href="#/combat-planner">Combat Planner</a><a href="#/idle">Can I Idle?</a>\2\3', markup)
