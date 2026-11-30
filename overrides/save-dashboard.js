@@ -406,7 +406,7 @@ function wikiSaveCache(mode,file,key='latest') {
 
 function wikiLocalSaveState(){
   return wikiLocalSaveState.current ||= {record:null,epoch:0,analysis:null,ready:null,views:new Map(),
-    handle:null,signature:'',sync:'',reading:false,busy:false,storage:Promise.resolve()};
+    cacheFailed:false,storage:Promise.resolve()};
 }
 
 function wikiLocalSaveNotify(){
@@ -423,7 +423,7 @@ function wikiLocalSaveWatch(node,render){
   }
   wikiLocalSaveState().views.set(node,render);
   render(wikiLocalSaveState());
-  wikiLocalSaveStart().then(()=>{if(node.isConnected)wikiLocalSavePoll();});
+  wikiLocalSaveStart();
 }
 
 async function wikiLocalSaveDecode(file,copy=false){
@@ -446,85 +446,30 @@ function wikiLocalSaveAccept(record){
   wikiLocalSaveNotify();
 }
 
-function wikiLocalSaveSignature(file){
-  return file.lastModified+'/'+file.size;
-}
-
-function wikiLocalSaveDisconnect(state,clear=false){
-  ++state.epoch;
-  Object.assign(state,{handle:null,sync:'',signature:'',busy:false,linking:false});
-  if(clear)state.record=state.analysis=null;
-  wikiLocalSaveNotify();
-  return state.epoch;
-}
-
-async function wikiLocalSavePoll(){
-  const state=wikiLocalSaveState(),handle=state.handle,epoch=state.epoch;
-  if(!handle||state.reading||state.busy||document.hidden)return;
-  const current=()=>state.epoch===epoch&&state.handle===handle;
-  state.reading=true;
-  try{
-    if(await handle.queryPermission({mode:'read'})!=='granted'){
-      if(current()&&state.sync!=='permission'){state.sync='permission';wikiLocalSaveNotify();}
-      return;
-    }
-    const file=await handle.getFile();
-    const signature=wikiLocalSaveSignature(file);
-    if(!current())return;
-    const changed=signature!==state.signature;
-    if(changed){
-      const record=await wikiLocalSaveDecode(file,true);
-      if(!current())return;
-      state.signature=signature;
-      state.sync='active';
-      wikiLocalSaveStore(['write',record.file]).catch(()=>{});
-      wikiLocalSaveAccept(record);
-    }else if(state.sync!=='active'){
-      state.sync='active';
-      wikiLocalSaveNotify();
-    }
-  }catch(error){
-    if(!current())return;
-    const message=error.name==='NotAllowedError'?'permission':error.name==='NotFoundError'?'missing':'retry';
-    if(message!==state.sync){state.sync=message;wikiLocalSaveNotify();}
-  }finally{
-    state.reading=false;
-  }
-}
-
 function wikiLocalSaveStart(){
   const state=wikiLocalSaveState();
   if(state.ready)return state.ready;
   if(typeof BroadcastChannel==='function'){
     const channel=new BroadcastChannel('melvor-wiki-save');
     channel.onmessage=({data})=>{
-      if(data==='stop'||data==='clear')wikiLocalSaveDisconnect(state,data==='clear');
+      if(data==='clear'){++state.epoch;wikiLocalSaveAccept(null);}
     };
     state.channel=channel;
   }
   return state.ready=(async()=>{
-    // Discard the legacy directory handle; retain the manually imported save.
-    const [file,handle]=await Promise.all([
-      wikiSaveCache('read').catch(()=>null),
-      wikiSaveCache('read',null,'watch-save').catch(()=>null),
-      wikiSaveCache('remove',null,'watch-folder').catch(()=>{})
-    ]);
+    const file=await wikiSaveCache('read').catch(()=>null);
+    // Remove permissions stored by previous releases while keeping the local snapshot.
+    const linked=await wikiSaveCache('read',null,'watch-save').catch(()=>null);
+    if(linked)state.channel?.postMessage('stop');
+    wikiLocalSaveStore(['remove',null,'watch-save'],['remove',null,'watch-folder']).catch(()=>{});
     if(state.epoch===0&&file){
       try{
         const record=await wikiLocalSaveDecode(file);
         if(state.epoch===0)wikiLocalSaveAccept(record);
       }catch{
-        if(state.epoch===0)state.sync='cache';
+        if(state.epoch===0){state.cacheFailed=true;wikiLocalSaveNotify();}
       }
     }
-    if(state.epoch===0&&handle?.kind==='file'&&typeof window.showOpenFilePicker==='function'){
-      state.handle=handle;
-      state.sync='checking';
-    }
-    wikiLocalSaveNotify();
-    await wikiLocalSavePoll();
-    setInterval(wikiLocalSavePoll,60000);
-    document.addEventListener('visibilitychange',()=>{if(!document.hidden)wikiLocalSavePoll();});
   })();
 }
 
@@ -534,19 +479,8 @@ function wikiSaveControls(settings=false){
     '<input type="file" id="wiki-save-file" accept=".sav,.bak,application/octet-stream">'+
     '<button id="wiki-save-clear" type="button" hidden>Clear save</button>'+
     '<span id="wiki-save-date" hidden></span></div>'+
-    '<div class="save-controls" data-save-link-controls><label><input type="checkbox" data-save-auto aria-describedby="wiki-save-link-status" disabled> Auto-Read Save</label>'+
-    '<button type="button" data-save-link hidden>Resume Auto-Read</button><span id="wiki-save-link-status" aria-live="polite"></span></div>'+
     '<details class="save-steam-path"><summary>Steam folder path</summary>'+wikiSaveFolderHelp()+'</details>'+
     '<p id="wiki-save-status" role="status"></p></div>';
-}
-
-function wikiSaveBrowserName(){
-  const ua=navigator.userAgent;
-  for(const [match,name] of [
-    [/Edg(?:e|A|iOS)?\//,'Microsoft Edge'],[/OPR\//,'Opera'],[/Vivaldi\//,'Vivaldi'],
-    [/Firefox\/|FxiOS\//,'Firefox'],[/Chromium\//,'Chromium'],[/Chrome\/|CriOS\//,'Chrome'],[/Safari\//,'Safari']
-  ])if(match.test(ua))return name;
-  return 'This browser';
 }
 
 function wikiBindSaveControls(container,render){
@@ -567,28 +501,12 @@ function wikiBindSaveControls(container,render){
     return;
   }
   const status=container.querySelector('#wiki-save-status'),date=container.querySelector('#wiki-save-date');
-  const auto=container.querySelector('[data-save-auto]'), connect=container.querySelector('[data-save-link]');
-  const syncStatus=container.querySelector('#wiki-save-link-status');
-  const supported=typeof window.showOpenFilePicker==='function';
-  auto.closest('[data-save-link-controls]').toggleAttribute('data-manual-only',!supported);
   wikiBindSaveFolderHelp(container);
   wikiLocalSaveWatch(field,state=>{
     clear.hidden=!state.record;
     date.textContent=displayDate(state.record);
     date.hidden=!date.textContent;
-    auto.checked=Boolean(state.handle||state.linking);
-    auto.disabled=!supported||state.busy;
-    connect.disabled=state.busy;
-    connect.hidden=!supported||!state.handle||!['permission','missing','retry'].includes(state.sync);
-    connect.textContent=state.sync==='permission'?'Resume Auto-Read':['missing','retry'].includes(state.sync)?'Relink save':'Link save for Auto-Read';
-    syncStatus.textContent=!supported?wikiSaveBrowserName()+' supports manual import only. Use Chrome or Edge for Auto-Read.':({
-      active:'Auto-Read on · every 60 seconds',
-      checking:'Checking linked save…',
-      permission:'Browser permission needed to resume.',
-      missing:'Linked file moved or was replaced. Relink it to continue.',
-      retry:'Save is temporarily unreadable. The last valid copy is still loaded.'
-    })[state.sync]||'Off · select a save to turn it on.';
-    if(state.sync==='cache'&&!state.record)status.textContent='Could not restore the previous import. Choose the save again.';
+    if(state.cacheFailed&&!state.record)status.textContent='Could not restore the previous import. Choose the save again.';
     if(previous!==state.record){previous=state.record;render(state.record?.save||null,state.record);}
   });
   field.addEventListener('change',async()=>{
@@ -597,58 +515,25 @@ function wikiBindSaveControls(container,render){
     if(!file)return;
     status.textContent='Reading save…';
     const state=wikiLocalSaveState(),epoch=++state.epoch;
-    state.busy=true;
-    state.linking=false;
+    state.cacheFailed=false;
     try{
       const record=await wikiLocalSaveDecode(file,true);
       if(epoch!==state.epoch)return;
-      Object.assign(state,{handle:null,sync:'',signature:''});
-      const stored=wikiLocalSaveStore(['write',record.file],['remove',null,'watch-save']);
+      const stored=wikiLocalSaveStore(['write',record.file]);
       wikiLocalSaveAccept(record);
       const remembered=await stored.then(()=>true,()=>false);
       if(epoch===state.epoch)status.textContent=remembered?'Save loaded on this device.':'Save loaded for this tab. Browser storage is unavailable.';
     }catch(error){
       if(epoch===state.epoch)status.textContent=error.message==='Unsupported save version'?'Unsupported save version.':'Could not read the save. Use a complete .sav or .bak under 8 MB.';
-    }finally{
-      if(epoch===state.epoch){state.busy=false;wikiLocalSaveNotify();}
     }
   });
-  const linkSave=async()=>{
-    const state=wikiLocalSaveState(),epoch=++state.epoch;
-    state.busy=state.linking=true;
-    wikiLocalSaveNotify();
-    status.textContent='';
-    try{
-      const handle=state.sync==='permission'?state.handle:(await window.showOpenFilePicker({multiple:false,
-        types:[{description:'Melvor Idle 2 save',accept:{'application/octet-stream':['.sav','.bak']}}]}))[0];
-      if(!handle||epoch!==state.epoch)return;
-      if(state.sync==='permission'&&await handle.requestPermission({mode:'read'})!=='granted')return;
-      if(epoch!==state.epoch)return;
-      const file=await handle.getFile(), record=await wikiLocalSaveDecode(file,true);
-      if(epoch!==state.epoch)return;
-      Object.assign(state,{handle,signature:wikiLocalSaveSignature(file),sync:'active'});
-      const stored=wikiLocalSaveStore(['write',record.file],['write',handle,'watch-save']);
-      wikiLocalSaveAccept(record);
-      if(!await stored.then(()=>true,()=>false)&&epoch===state.epoch)status.textContent='Auto-Read is active in this tab only. Browser storage is unavailable.';
-    }catch(error){
-      if(epoch===state.epoch&&error.name!=='AbortError')status.textContent='Could not link this save. Try again or import it manually.';
-    }finally{
-      if(epoch===state.epoch){state.busy=state.linking=false;wikiLocalSaveNotify();}
-    }
-  };
-  const stopAutoRead=async()=>{
-    const state=wikiLocalSaveState(),epoch=wikiLocalSaveDisconnect(state);
-    state.channel?.postMessage('stop');
-    const stopped=await wikiLocalSaveStore(['remove',null,'watch-save']).then(()=>true,()=>false);
-    if(epoch===state.epoch)status.textContent=stopped?'Auto-Read stopped.':'Auto-Read stopped in this tab. Browser storage is unavailable.';
-  };
-  auto.addEventListener('change',()=>auto.checked?linkSave():stopAutoRead());
-  connect.addEventListener('click',linkSave);
   clear.addEventListener('click',async()=>{
-    const state=wikiLocalSaveState(),epoch=wikiLocalSaveDisconnect(state,true);
+    const state=wikiLocalSaveState(),epoch=++state.epoch;
+    state.cacheFailed=false;
+    wikiLocalSaveAccept(null);
     state.channel?.postMessage('clear');
     try{
-      await wikiLocalSaveStore(['remove'],['remove',null,'watch-save']);
+      await wikiLocalSaveStore(['remove']);
       if(epoch===state.epoch)status.textContent='Local import cleared.';
     }catch{if(epoch===state.epoch)status.textContent='Could not clear browser storage.';}
   });

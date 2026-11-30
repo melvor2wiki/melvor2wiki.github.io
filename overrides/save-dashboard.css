@@ -14,20 +14,6 @@
 .save-controls button[hidden] {
   display: none;
 }
-[data-save-link-controls] { margin-top:.65rem; }
-[data-save-link-controls] label { display:inline-flex; align-items:center; gap:.4rem; }
-#wiki-save-link-status { font-size:.9em; }
-[data-save-link-controls][data-manual-only] { color:#a5aeb9; }
-[data-manual-only] input[type="checkbox"]:disabled {
-  appearance:none;
-  width:1rem;
-  height:1rem;
-  border:1px solid #636c76;
-  border-radius:3px;
-  background:#343a42;
-  cursor:not-allowed;
-}
-
 #wiki-save-date { font-weight:700; }
 .save-file-panel { margin:1rem 0 1.25rem; }
 
