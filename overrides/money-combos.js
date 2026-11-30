@@ -5,7 +5,7 @@ function moneyOpenValue(id) {
   const fixed=(open.AlwaysDrops||[]).reduce((sum,x)=>sum+moneyAverage(x)*moneyQuote(x.Item),0);
   return Math.max(sale,fixed+moneyWeighted(open.DropTable));
 }
-function moneyCombinationCycle(entry,level,gear,base,allowPriority=true) {
+function moneyCombinationCycle(entry,level,gear,base,allowPriority=true,sidePrice=moneyOpenValue) {
   const d=entry.n.data,skill=entry.skill,mods=gear.flatMap(x=>x.mods);
   const value=(name,item)=>mods.reduce((sum,m)=>sum+((m.Stat?.Name||m.StatGroup)===name&&(!m.LocalContext?.Item||m.LocalContext.Item===item)?m.Value:0),0);
   const globalPercent=value('GlobalPercentActionInterval');
@@ -34,23 +34,24 @@ function moneyCombinationCycle(entry,level,gear,base,allowPriority=true) {
     gp=twice*catchValue;
     let remaining=1, specialValue=0;
     const specials=(d.SpecialProducts||[]).map(x=>({
-      gp:Math.max(0,(x.Quantity??1)+Math.trunc(value('FlatSpecialProductQuantity',x.Item)))*moneyOpenValue(x.Item),
+      gp:Math.max(0,(x.Quantity??1)+Math.trunc(value('FlatSpecialProductQuantity',x.Item)))*sidePrice(x.Item),
       p:clamp(x.Chance*(1+value('IncreasedSpecialProductChance',x.Item))+value('FlatSpecialProductChance',x.Item))
     })).sort((a,b)=>a.p-b.p);
     for(const x of specials){specialValue+=remaining*x.p*x.gp;remaining*=1-x.p;}
     gp+=twice*specialValue*(1+(1-remaining)*clamp(value('SecondSpecialItemChance')));
   }else if(skill==='Mining'){
-    const p=clamp(d.BaseProductChance*(1+value('PercentIncreaseRockBreakChance')));
-    const cap=p>0?Math.max(1,Math.ceil((.9999-value('FlatMinimumProspecting'))/p)):Infinity;
-    if(!Number.isFinite(cap))return null;
-    attempts=(1-(1-p)**cap)/p;
-    seconds=attempts*Math.max(250,Math.floor((d.BaseInterval+value('FlatInterval'))*(1+value('PercentInterval')+globalPercent)))/1000;
-    const mainQty=Math.max(0,d.Product.Quantity+Math.trunc(value('FlatProductQuantity')))+clamp(value('AdditionalProductQuantityChance'));
-    gp=twice*mainQty*(1+2*clamp(value('ShatterChance')))*moneyQuote(d.Product.Item);
+    const miningMods=Object.fromEntries(miningValueKeys().map(key=>[key,value(key)]));
+    miningMods.PercentInterval+=globalPercent;
+    miningMods.FlatInterval+=value('GlobalFlatActionInterval');
+    const mining=miningCycle(entry.n,miningMods);
+    if(!mining)return null;
+    attempts=mining.swings;
+    seconds=mining.active;
+    gp=mining.quantity*moneyQuote(d.Product.Item);
     if(d.BarItem)gp+=twice*clamp(value('BarItemChance'))*moneyQuote(d.BarItem);
     for(const x of d.RandomProductsPerHit||[]){
       const pHit=clamp((x.Chance+value('FlatOnHitItemChance',x.Item))*(1+value('PercentOnHitItemChance',x.Item)));
-      gp+=attempts*twice*pHit*x.Quantity*moneyOpenValue(x.Item);
+      gp+=attempts*twice*pHit*moneyAverage(x)*sidePrice(x.Item);
     }
     const config=game.EntityConfig['MelvorBase:Mining'];
     for(const [key,stat] of [['StoneItems','StoneItemChance'],['EssenceItems','EssenceItemChance']]){
@@ -70,7 +71,14 @@ function moneyCombinationCycle(entry,level,gear,base,allowPriority=true) {
     const timing=mods.filter(m=>/Interval|MaxHealth|DoubleDamageChance|InstantCutChance|WeakSpotChance/.test(m.Stat?.Name||m.StatGroup));
     const rps=readerBoostedRate(r,level,skill,timing);
     if(rps>0)seconds=1/rps;
-    for(const x of [d.Product].filter(Boolean))gp=twice*Math.max(0,x.Quantity+Math.trunc(value('FlatProductQuantity')))*moneyQuote(x.Item);
+    gp=d.Product?twice*Math.max(0,d.Product.Quantity+Math.trunc(value('FlatProductQuantity')))*moneyQuote(d.Product.Item):0;
+    const interval=Math.max(.001,(d.BaseInterval*(1+globalPercent+value('PercentInterval'))+value('FlatInterval')+value('GlobalFlatActionInterval'))/1000);
+    for(const [rows,hits] of [[d.RandomProductsPerHit,seconds/interval],[d.RandomProductsPerCut,1]])
+      for(const x of rows||[]){
+        const p=clamp((x.Chance+value(hits===1&&rows===d.RandomProductsPerCut?'FlatOnCutItemChance':'FlatOnHitItemChance',x.Item))*
+          (1+value(rows===d.RandomProductsPerCut?'PercentOnCutItemChance':'PercentOnHitItemChance',x.Item)));
+        gp+=twice*hits*p*moneyAverage(x)*sidePrice(x.Item);
+      }
   }else return null;
   let supply=inputs.reduce((sum,x)=>sum+x.qty*x.path.seconds,0);
   const consumables=[];
@@ -81,7 +89,8 @@ function moneyCombinationCycle(entry,level,gear,base,allowPriority=true) {
     cash+=qty*item.consumable.cash;
     consumables.push({qty,path:item.consumable});
   }
-  return {gp,seconds:seconds+supply,cash,actionSeconds:seconds,inputs:[...inputs,...consumables],priority};
+  const routeInputs=[...inputs,...consumables], byproducts=moneyInputByproducts(routeInputs,sidePrice);
+  return {gp:gp+byproducts,byproducts,seconds:seconds+supply,cash,actionSeconds:seconds,inputs:routeInputs,priority};
 }
 function moneyCombinationGroups(entry,level) {
   const skill=publicNode('Skill',entry.skill);
@@ -93,7 +102,7 @@ function moneyCombinationGroups(entry,level) {
     slotTypes.set(type,(slotTypes.get(type)||0)+1);
   }
   const groups=new Map(),result=[];
-  const eligible=/^(?:DoublingChance|FlatFishChance|IncreasedFishChance|JunkRerollChance|SecondSpecialItemChance|(?:Flat|Increased)SpecialProductChance|FlatSpecialProductQuantity|(?:Flat|Percent)(?:Min|Max)?Interval|GlobalPercentActionInterval|FlatMinimumProspecting|PercentIncreaseRockBreakChance|(?:Flat|Percent)OnHitItemChance|AdditionalProductQuantityChance|ShatterChance|BarItemChance|StoneItemChance|EssenceItemChance|(?:Flat|Percent)ProductQuantity|PreservationChance|PercentIngredientCost|SkipStepChance|DoubleDamageChance|InstantCutChance|WeakSpotChance|(?:Flat|Percent)MaxHealth)$/;
+  const eligible=/^(?:DoublingChance|FlatFishChance|IncreasedFishChance|JunkRerollChance|SecondSpecialItemChance|(?:Flat|Increased)SpecialProductChance|FlatSpecialProductQuantity|(?:Flat|Percent)(?:Min|Max)?Interval|Global(?:Flat|Percent)ActionInterval|FlatMinimumProspecting|PercentIncreaseRockBreakChance|(?:Flat|Percent)On(?:Hit|Cut)ItemChance|AdditionalProductQuantityChance|ShatterChance|BarItemChance|StoneItemChance|EssenceItemChance|(?:Flat|Percent)ProductQuantity|PreservationChance|PercentIngredientCost|SkipStepChance|DoubleDamageChance|InstantCutChance|WeakSpotChance|(?:Flat|Percent)MaxHealth)$/;
   for(const {node,mods} of readerBoosterPool(skill)){
     if(!moneyEligible(node,level))continue;
     const cap=node.data.Capabilities?.['MelvorBase:Toolbelt'];

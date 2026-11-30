@@ -11,7 +11,7 @@ function moneyQuote(id) {
   const price=publicNode('Item',id)?.data.SellsFor;
   return bare(price?.Currency)==='GoldPieces'?price.Quantity:0;
 }
-function moneyWeighted(rows,fortune=0) {
+function moneyWeighted(rows,fortune=0,price=moneyQuote) {
   const total=(rows||[]).reduce((sum,row)=>sum+(row.Weight||0),0);
   if(!total)return 0;
   return rows.reduce((sum,row)=>{
@@ -20,7 +20,7 @@ function moneyWeighted(rows,fortune=0) {
     let units=0;
     if(!fortune)units=moneyAverage(row);
     else for(let i=min;i<=max;i++)units+=Math.floor(i*factor)/(max-min+1);
-    return sum+units*moneyQuote(row.Item)*(row.Weight||0)/total;
+    return sum+units*price(row.Item)*(row.Weight||0)/total;
   },0);
 }
 function thievingTiming(n,level,mods={}) {
@@ -109,12 +109,15 @@ function moneyProfitTotal(cycle, revenue, label, costLabel='Supply costs') {
   rows.push(['<strong>'+label+'</strong>',moneyAmount(moneyCycleHourly(cycle))]);
   return '<h3>Hourly profit breakdown</h3>'+formatV2OriginalTable(['Source','GP/hour'],rows);
 }
-function moneyCombat(n) {
-  const drops=n.data.Drops||{};
+function moneyLootValue(drops={},price=moneyQuote) {
   const direct=(drops.FixedCurrencies||[]).filter(x=>bare(x.Currency)==='GoldPieces').reduce((sum,x)=>sum+moneyAverage(x),0);
-  const items=(drops.FixedItems||[]).reduce((sum,x)=>sum+moneyAverage(x)*moneyQuote(x.Item),0)+(drops.ItemTables||[]).reduce((sum,x)=>sum+(x.Chance??1)*moneyWeighted(x.Table),0);
+  const items=(drops.FixedItems||[]).reduce((sum,x)=>sum+moneyAverage(x)*price(x.Item),0)+
+    (drops.ItemTables||[]).reduce((sum,x)=>sum+(x.Chance??1)*moneyWeighted(x.Table,0,price),0);
+  return {direct,items,gp:direct+items};
+}
+function moneyCombat(n) {
   const stats=payload.monsters.enemies[bare(n.id)];
-  return {direct,items,gp:direct+items,stats};
+  return {...moneyLootValue(n.data.Drops),stats};
 }
 function moneyRows() {
   if(moneyRows.cached)return moneyRows.cached;
@@ -175,12 +178,11 @@ function moneyRequirementCell(entry, level) {
 function moneyInputSaleRate(cycle) {
   const supplySeconds=cycle.seconds-cycle.actionSeconds;
   if(supplySeconds<=0)return null;
-  return cycle.inputs.reduce((sum,x)=>sum+x.qty*(moneyQuote(x.path.id)-x.path.cash),0)*3600/supplySeconds;
+  return (cycle.inputs.reduce((sum,x)=>sum+x.qty*(moneyQuote(x.path.id)-x.path.cash),0)+(cycle.byproducts||0))*3600/supplySeconds;
 }
 function moneyIndex(params) {
-  const moneyTabs='<nav class="save-shortcuts" aria-label="Money making views"><a class="save-combat-action" href="#/money"'+
-    (params.get('view')==='personal'?'':' aria-current="page"')+'>Best Overall</a><a class="save-combat-action" href="#/money?view=personal"'+
-    (params.get('view')==='personal'?' aria-current="page"':'')+'>Best for My Save</a></nav>';
+  if(params.get('view')==='all'){moneyExplorer(params);return;}
+  const moneyTabs=moneyViewTabs(params.get('view'));
   if(params.get('view')==='personal'){
     main.innerHTML='<h1>Money Making Guide</h1>'+moneyTabs+wikiSaveControls()+'<div data-personal-money></div>';
     wikiSavedMoneyPanel(main);
@@ -287,8 +289,7 @@ function moneyMethod(entry,params) {
     setup=(combo?moneyCombinedDetails(combo):'')+(group==='Crafting'?wikiCosts(n.data.Ingredients,n):'')+
       (cycle?moneyRouteBoosters(entry,cycle,level):'')+
       (best?moneyProfitTotal(best,[['Sold output and loot',best.gp]],combined?'Total with the combined setup':'Total with the base setup'):'');
-    if(skill==='Fishing')details+='<p>Uses the average fishing interval and the weighted main catch. Junk and special catches are excluded from sale revenue.</p>';
-    if(skill==='Mining')details+='<p>Uses the expected break time including prospecting. Extra finds are excluded.</p>';
+    if(['Fishing','Mining','Woodcutting'].includes(skill))details+='<p>Base revenue includes modeled side drops. Containers use their own sell value in this breakdown.</p>';
   }
   main.innerHTML='<h1>'+escape(moneyStrategyName(entry))+'</h1><p>'+moneyNavLink()+' / '+link(n,true)+'</p>'+
     (profit?'<p id="money-profit"><strong>Estimated profit/hour:</strong> '+profit+'</p>':'')+

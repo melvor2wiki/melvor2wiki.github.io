@@ -2,17 +2,21 @@ function moneyRepairNumbers(level) {
   return Math.min(99,Math.max(1,Math.floor(Number(level)||99)));
 }
 function moneyGates(node) {
-  const locationType={FishingRecipe:'FishingLocation',ThievingRecipe:'ThievingLocation'}[node.type];
+  const locationType={FishingRecipe:'FishingLocation',ThievingRecipe:'ThievingLocation',HuntingAnimal:'HuntingLocation',AgilityCourse:'AgilityLocation'}[node.type];
   const location=locationType&&publicNode(locationType,node.data.Location||node.data.Category);
-  return [...guideV2ReqList(node),...(node.data.DisplayRequirements||[]),
+  return [...guideV2ReqList(node),...(node.data.DisplayRequirements||[]),...(node.data.SecondaryRequirements||[]),
     ...(location?[...guideV2ReqList(location),...(location.data.DisplayRequirements||[])]:[])];
 }
 function moneyEligible(node,level) {
-  return !moneyGates(node).some(r=>{
+  const groups=[];
+  for(const requirement of moneyGates(node)){
+    if(requirement.Data?.IsOr&&groups.length)groups.at(-1).push(requirement);
+    else groups.push([requirement]);
+  }
+  return groups.every(group=>group.some(r=>{
     const type=bare(r.Type);
-    return type==='Level'&&r.Data?.Level>level ||
-      /Quest(?:Step|Task|Active)|DemoLocked/.test(type);
-  });
+    return (type!=='Level'||r.Data?.Level<=level)&&!/Quest(?:Step|Task|Active)/.test(type);
+  }));
 }
 function moneyRecurringInputs(node) {
   const items=[...(node.data.Ingredients?.Items||[])];
@@ -28,24 +32,50 @@ function moneyRecurringInputs(node) {
 function moneySuccess(entry,level) {
   return entry.skill==='Cooking'?Math.min(1,(69+level)/(69+entry.n.data.Difficulty)):1;
 }
-function moneySourceModel(level, trainingSkill, trainingLevel, unlocked, character) {
+function moneyGatheredOutputs(entry,seconds,cycle) {
+  const {n,skill}=entry,d=n.data,items=new Map();
+  const add=(id,qty)=>{if(id&&qty>0)items.set(id,(items.get(id)||0)+qty);};
+  const roll=(row,times=1)=>add(row.Item,moneyAverage(row)*(row.Chance??1)*times);
+  if(skill==='Fishing') {
+    const fish=d.FishChance??d.BaseFishChance??0, weight=(d.RandomProducts||[]).reduce((sum,row)=>sum+row.Weight,0);
+    for(const row of d.RandomProducts||[])add(row.Item,moneyAverage(row)*row.Weight/weight*fish);
+    add(d.JunkItem,1-fish);
+    let remaining=1;
+    for(const row of [...(d.SpecialProducts||[])].sort((a,b)=>a.Chance-b.Chance)){
+      roll(row,remaining);remaining*=1-row.Chance;
+    }
+  }else if(skill==='Mining'||skill==='Woodcutting') {
+    if(d.Product)add(d.Product.Item,cycle?.quantity??moneyAverage(d.Product));
+    const hits=cycle?.swings??seconds*1000/d.BaseInterval;
+    if(Number.isFinite(hits))for(const row of d.RandomProductsPerHit||[])roll(row,hits);
+    for(const row of d.RandomProductsPerCut||[])roll(row);
+  }else{
+    for(const row of d.Products||(d.Product?[d.Product]:[]))roll(row);
+  }
+  return items;
+}
+function moneyInputByproducts(inputs,price=moneyQuote) {
+  const used=new Set(moneyRouteSteps(inputs).map(({path})=>path.id));
+  return moneyRouteSteps(inputs).reduce((sum,{path,qty})=>sum+
+    (path.entry?.group==='Gathering'?path.outputs.reduce((value,output)=>
+      value+(used.has(output.id)?0:output.qty*price(output.id)),0)*qty/path.qty:0),0);
+}
+function moneySourceModel(level, trainingSkill, trainingLevel, unlocked, character, extraSources=[]) {
   moneySourceModel.cache ||=new Map();
   const key=trainingSkill ? [level, trainingSkill, trainingLevel, Boolean(unlocked)].join('/') : level;
-  if(!character&&moneySourceModel.cache.has(key))return moneySourceModel.cache.get(key);
+  if(!character&&!extraSources.length&&moneySourceModel.cache.has(key))return moneySourceModel.cache.get(key);
   const levelFor=character?.levelFor || (skill=>skill===trainingSkill ? trainingLevel : level);
   const eligible=character?.eligible || (node=>trainingSkill ? trainingEligible(node,levelFor,unlocked) : moneyEligible(node,level));
-  const recipes=[];
+  const recipes=[...extraSources];
   for(const entry of moneyRows()){
     if(!['Gathering','Crafting'].includes(entry.group)||!eligible(entry.n)||((trainingSkill||character)&&entry.level>levelFor(entry.skill)))continue;
     const d=entry.n.data;
     const input=d.Ingredients||{},items=moneyRecurringInputs(entry.n);
     if(!items)continue;
-    const mining=entry.skill==='Mining' && character?.mining?.(entry.n);
-    const outputs=mining?[{Item:d.Product.Item,Quantity:mining.quantity}]:entry.skill==='Fishing'?(d.RandomProducts||[]).map(x=>({
-      Item:x.Item,Quantity:moneyAverage(x)*x.Weight/d.RandomProducts.reduce((sum,y)=>sum+y.Weight,0)*(d.FishChance??d.BaseFishChance??0)
-    })):d.Products||(d.Product?[d.Product]:[]);
-    recipes.push({node:entry.n,entry,time:mining?.active??character?.actionSeconds?.(entry.n)??entry.seconds,items,cash:(input.Currencies||[]).reduce((sum,x)=>sum+x.Quantity,0),
-      outputs:outputs.map(x=>({id:x.Item,qty:(x.Quantity??1)*(x.Chance??1)*moneySuccess(entry,levelFor(entry.skill))}))});
+    const mining=entry.skill==='Mining' && (character?.mining?.(entry.n)||miningCycle(entry.n));
+    const time=mining?.active??character?.actionSeconds?.(entry.n)??entry.seconds;
+    const outputs=[...moneyGatheredOutputs(entry,time,mining)].map(([id,qty])=>({id,qty:qty*moneySuccess(entry,levelFor(entry.skill))}));
+    recipes.push({node:entry.n,entry,time,items,cash:(input.Currencies||[]).reduce((sum,x)=>sum+x.Quantity,0),outputs});
   }
   for(const n of byType.get('ShopPurchase')||[]){
     const d=n.data,c=d.Costs;
@@ -83,7 +113,7 @@ function moneySourceModel(level, trainingSkill, trainingLevel, unlocked, charact
       for(const output of recipe.outputs){
         if(!output.id||!(output.qty>0)||inputs.some(x=>x.path.used.has(output.id)))continue;
         const route={id:output.id,node:recipe.node,entry:recipe.entry,qty:output.qty,actionSeconds:recipe.time,actionCash:recipe.cash,
-          seconds:seconds/output.qty,cash:cash/output.qty,inputs,
+          seconds:seconds/output.qty,cash:cash/output.qty,inputs,outputs:recipe.outputs,
           used:new Set([output.id,...inputs.flatMap(x=>[...x.path.used])])};
         if(paths.has(output.id)&&score(paths.get(output.id))<=score(route)+1e-9)continue;
         paths.set(output.id,route);changed=true;
@@ -96,7 +126,7 @@ function moneySourceModel(level, trainingSkill, trainingLevel, unlocked, charact
     return {path:x,healing};
   }).sort((a,b)=>score(a.path)/a.healing-score(b.path)/b.healing)[0];
   const result={paths,food,gpPerSecond};
-  if (character) return result;
+  if (character||extraSources.length) return result;
   if (trainingSkill) {
     const trainingKeys = [...moneySourceModel.cache.keys()].filter(key => typeof key === 'string');
     if (trainingKeys.length >= 150) moneySourceModel.cache.delete(trainingKeys[0]);
@@ -113,8 +143,12 @@ function moneySupply(entry,level) {
   if(!recurring)return null;
   const inputs=recurring.map(x=>({qty:x.Quantity,path:model.paths.get(x.Item)}));
   if(inputs.some(x=>!x.path))return null;
-  return {gp:entry.gross*moneySuccess(entry,level),cash:(ingredients.Currencies||[]).reduce((sum,x)=>sum+x.Quantity,0)+inputs.reduce((sum,x)=>sum+x.qty*x.path.cash,0),
-    seconds:entry.seconds+inputs.reduce((sum,x)=>sum+x.qty*x.path.seconds,0),actionSeconds:entry.seconds,inputs};
+  const mining=entry.skill==='Mining'&&miningCycle(entry.n);
+  const actionSeconds=mining?.active??entry.seconds;
+  const ownRevenue=[...moneyGatheredOutputs(entry,actionSeconds,mining)].reduce((sum,[id,qty])=>sum+qty*moneyQuote(id),0)*moneySuccess(entry,level);
+  const byproducts=moneyInputByproducts(inputs);
+  return {gp:ownRevenue+byproducts,byproducts,cash:(ingredients.Currencies||[]).reduce((sum,x)=>sum+x.Quantity,0)+inputs.reduce((sum,x)=>sum+x.qty*x.path.cash,0),
+    seconds:actionSeconds+inputs.reduce((sum,x)=>sum+x.qty*x.path.seconds,0),actionSeconds,inputs};
 }
 function thievingFood(n,timing,mods,model) {
   const avoidance=Math.min(1,Math.max(0,mods.DamageAvoidanceChance||0));

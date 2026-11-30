@@ -117,3 +117,11 @@
 .activity-chart canvas { display: block; max-width: 100%; height: auto; }
 .activity-total { font-size: 1.65rem; }
 [data-activity-chart] { margin-block: .75rem; }
+
+.save-luck-highlights { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem 1rem; }
+.save-luck-card { padding: .85rem 1rem; background:var(--panel); border:1px solid var(--line); }
+.save-luck-card h3 { margin-top:0; }
+.save-luck-card p:last-child { margin-bottom:0; }
+@media (max-width:680px) { .save-luck-highlights { grid-template-columns:1fr; } }
+#money-explorer .combat-fields { margin-block:.65rem; }
+#money-explorer input[type="number"] { width:8rem; }

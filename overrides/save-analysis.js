@@ -248,9 +248,11 @@ function wikiSaveAdvice(save) {
     if (inputs.some(i => !i.path)) continue;
     const mining = entry.skill==='Mining' ? profile.mining(entry.n) : null;
     const active = mining?.active ?? entry.seconds;
+    const byproducts=moneyInputByproducts(inputs);
     let cycle = entry.group==='Thieving'
       ? moneyThievingCycle(entry.n,level,wikiSaveThievingMods(save,profile,entry.n),model)
-      : {gp:mining ? mining.quantity*moneyQuote(entry.n.data.Product.Item) : entry.gross*moneySuccess(entry,level),actionSeconds:active,inputs,
+      : {gp:[...moneyGatheredOutputs(entry,active,mining)].reduce((sum,[id,qty])=>sum+moneyQuote(id)*qty,0)*moneySuccess(entry,level)+byproducts,
+        byproducts,actionSeconds:active,inputs,
         cash:(ingredients.Currencies||[]).reduce((sum,c)=>sum+c.Quantity,0)+inputs.reduce((sum,i)=>sum+i.qty*i.path.cash,0),
         seconds:active+inputs.reduce((sum,i)=>sum+i.qty*i.path.seconds,0)};
     let boosters = [];
@@ -275,23 +277,27 @@ function wikiSaveExpectedLoot(tables,excluded,record) {
     const perTable = new Map();
     for (const item of Table) {
       if (!item.Item || !(item.Weight>0)) continue;
-      const roll = (perTable.get(item.Item)||{p:0,units:0});
+      const roll = (perTable.get(item.Item)||{p:0,units:0,square:0,entries:[]});
       const probability = Chance*item.Weight/total;
       const min = item.MinQuantity??item.Quantity??1, max = item.MaxQuantity??min;
       roll.p += probability*(min>0?1:max/(max+1));
       roll.units += probability*(min+max)/2;
+      roll.square += probability*(((min+max)/2)**2+(max-min)*(max-min+2)/12);
+      roll.entries.push({p:probability,low:min,high:max});
       perTable.set(item.Item,roll);
     }
     for (const [id,values] of perTable) {
-      const roll = byItem.get(id)||{miss:1,units:0};
+      const roll = byItem.get(id)||{miss:1,units:0,variance:0,tables:[]};
       roll.miss *= 1-values.p;
       roll.units += values.units;
+      roll.variance += Math.max(0,values.square-values.units**2);
+      roll.tables.push(values.entries);
       byItem.set(id,roll);
     }
   }
   return [...byItem].filter(([id,{miss}]) => !excluded.has(id) && miss>0 && miss<1).map(([id,roll]) => {
     const observed = record.items.get(id)||0;
-    return {id,observed,expected:record.count*roll.units,p:1-roll.miss,
+    return {id,observed,expected:record.count*roll.units,p:1-roll.miss,variance:record.count*roll.variance,tables:roll.tables,
       dry:observed===0 ? Math.exp(record.count*Math.log(roll.miss)) : null};
   });
 }
