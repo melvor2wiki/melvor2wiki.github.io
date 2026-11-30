@@ -87,7 +87,7 @@ function publicLootTables(tables, node) {
     const container = node.type === 'Item', dungeon = node.type === 'Dungeon';
     const basis = container ? 'per opening' : dungeon ? 'per clear' : 'per kill';
     const heading = tables.length > 1 ? 'Loot Table ' + (index + 1) : 'Random Loot';
-    return lootTable(heading,node,items,probability,'Base chance ' + basis + '.') +
+    return lootTable(heading,node,items,probability,node.type === 'Enemy' ? '' : 'Base chance ' + basis + '.') +
       '<p>Average sale value from this loot table: <strong>' + number(expected) + ' GP</strong> ' + basis + '.</p>';
   }).join('');
 }

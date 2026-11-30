@@ -24,3 +24,10 @@
 .drop-estimate-setup dd { margin:0; min-width:0; }
 .drop-setup-value { display:inline-flex; align-items:center; gap:.4rem; max-width:100%; vertical-align:middle; }
 .drop-setup-value > .icon { width:24px; height:24px; object-fit:contain; flex:none; margin:0; }
+
+/* Compact mechanic hierarchy; icon spacing is shared with item attacks. */
+.entity-v2 .wiki-section .entity-mechanic-title { display:flex; align-items:center; gap:.45rem; flex-wrap:wrap; font-size:1rem; font-weight:600; margin:.65rem 0 .4rem; }
+.entity-mechanic-title > .icon { flex:none; margin:0; }
+.entity-v2 #infos .entity-info-group > h3 { font-size:1.08rem; font-weight:600; margin:.9rem 0 .45rem; }
+.entity-v2 #infos .entity-info-group:last-child > :last-child { border-bottom:0; }
+.entity-v2 #infos .entity-attack ul, .entity-v2 #infos .entity-passive ul { margin:.35rem 0 .6rem; }

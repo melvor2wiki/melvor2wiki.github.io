@@ -100,3 +100,6 @@ h1, .field dt, .field dd, .entity-infobox dt, .entity-infobox dd,
   .entity-infobox dl { grid-template-columns:minmax(0, 1fr); }
   .entity-infobox dd { border-inline-start:0; border-block-start:0; }
 }
+
+/* Keep wiki headings and controls in the existing body typeface. No separate serif headings. */
+body :is(h1,h2,h3,h4,h5,h6,button,input,select,textarea,legend,summary) { font-family:inherit !important; }

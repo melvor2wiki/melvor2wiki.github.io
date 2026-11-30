@@ -182,7 +182,7 @@ function entityV2Attack(a, chance) {
     (h.Damage || []).map(entityV2Damage).join(' + ') + ((h.Count ?? 1) > 1 ? '; ' + number(h.Interval / 1000) + ' s between hits' : '') + '.</li>').join('');
   const effects = [...(d.PreHitEffects || []).map(x => entityV2AppliedEffect(x, 'Before hit')), ...(d.OnHitEffects || []).map(x => entityV2AppliedEffect(x, 'On hit'))].join('');
   const image = icon(a);
-  return '<div class="entity-attack"><h3>' + image + escape(a.name) + ' <span class="entity-chance">(' + number(chance * 100) + '%)</span></h3>' +
+  return '<div class="entity-attack"><h4 class="entity-mechanic-title">' + image + '<span>' + escape(a.name) + ' <span class="entity-chance">(' + number(chance * 100) + '%)</span></span></h4>' +
     '<ul>' + hits + effects + '</ul><p class="wiki-note">' + (d.IsAvoidable === false ? 'Cannot be avoided.' : 'Can be avoided.') +
     (d.DamageType ? ' Damage type: ' + escape(human(d.DamageType)) + '.' : '') + '</p></div>';
 }
@@ -196,7 +196,7 @@ function entityV2Trigger(trigger) {
 }
 function entityV2Passive(p) {
   const b = p.data.Modifiers || {}, numeric = wikiAllBonusText({Global:b.Global, Component:b.Component}, p);
-  return '<div class="entity-passive"><h3>' + icon(p) + escape(p.name) + '</h3>' +
+  return '<div class="entity-passive"><h4 class="entity-mechanic-title">' + icon(p) + '<span>' + escape(p.name) + '</span></h4>' +
     (numeric !== '—' ? '<p>' + numeric + '</p>' : '') +
     (b.CombatEffect?.length ? '<ul>' + b.CombatEffect.map(r => entityV2AppliedEffect({...r.Modifier, Chance:r.Chance}, entityV2Trigger(r.Modifier?.Trigger))).join('') + '</ul>' : '') + '</div>';
 }
@@ -344,11 +344,16 @@ function publicMonster(n) {
   const total=[...weights.values()].reduce((sum,chance)=>sum+chance,0), normalChance=Math.max(0,1-total);
   const attackBody=(normal&&normalChance>0?entityV2Attack(normal,normalChance):'')+
     [...weights].map(([id,chance])=>{const attack=publicNode('Attack',id);return attack?entityV2Attack(attack,chance/Math.max(1,total)):'';}).join('');
-  if(attackBody)sections.push({id:'attacks',title:'Attacks',body:attackBody});
-  if(passives.length)sections.push({id:'passives',title:'Passives',body:passives.map(r=>{const p=publicNode('CombatPassive',typeof r==='string'?r:r.Passive);return p?entityV2Passive(p):'';}).join('')});
+  const passiveBody=passives.map(r=>{const p=publicNode('CombatPassive',typeof r==='string'?r:r.Passive);return p?entityV2Passive(p):'';}).join('');
   const fixed=[...(drops.FixedItems || []),...(drops.FixedCurrencies || [])], tables=(drops.ItemTables || []).filter(t=>t.Table?.length);
-  if(fixed.length || tables.length)sections.push({id:'drops',title:'Drops',body:(fixed.length?'<h3>Always Drops</h3>'+publicRows(fixed,n):'')+(tables.length?'<h3>Loot</h3>'+publicLootTables(tables,n):'')+publicEnemyValue(n)});
+  sections.push({id:'drops',title:'Drops',body:'<h3>Always Drops</h3>'+
+    (fixed.length?publicRows(fixed,n):table(['Item','Sell Price per Unit'],[['—','—']],true))+
+    (tables.length?publicLootTables(tables,n):'')+(fixed.length||tables.length?publicEnemyValue(n):'')});
   const tasks=entityV2Tasks(n);if(tasks)sections.push(tasks);
+  const mechanics=[{id:'attacks',title:'Attacks',body:attackBody},{id:'passives',title:'Passives',body:passiveBody}]
+    .filter(group=>group.body);
+  if(mechanics.length)sections.push({id:'infos',title:'Infos',children:mechanics,
+    body:mechanics.map(group=>'<div class="entity-info-group" id="'+group.id+'"><h3>'+escape(group.title)+'</h3>'+group.body+'</div>').join('')});
   const info=[['Category','Monster'],['Combat Style',s.maxHits.map(h=>escape(h.style)).filter((x,i,a)=>a.indexOf(x)===i).join(', ')],['Damage Type',escape(human(n.data.DamageType))],['Element',escape(human(n.data.Element))]];
   if(entityV2HasRequirements(n))info.push(['Requirements',entityV2Requirements(n)]);
   entityV2Render(n,info,sections,'<p><a href="'+escape(route('save',{view:'combat',q:n.name}))+'">Compare loadouts for this monster</a></p>');return true;
