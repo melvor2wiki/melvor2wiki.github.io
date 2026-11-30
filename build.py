@@ -291,12 +291,14 @@ assert app.count(combat_nav) == 1, 'Unexpected combat navigation markup'
 app = app.replace(combat_nav, 'navRow("Combat", [...combatSkills.map(navSkill), combatStatsEffectsLink()])')
 app = app.replace('<h1>Skill Training Guides</h1><p>', "<h1>Skill Training Guides</h1><p>'+completionGuideHref()+'</p><p>", 1)
 app = app.replace('navRow("Other",', 'navRow("Others",', 1)
-app = app.replace(other_nav, other_nav + """    moneyNavLink(),
-    completionGuideHref(),
-    '<a class="row-link" href="#/save">Save Analyzer</a>',
-    '<a class="row-link" href="#/combat-planner">' + combatSwordsIcon() + 'Combat Planner</a>',
+other_activity = '    \'<a href="https://db.melvor.aevv.net/live" target="_blank" rel="noopener">Player Activity ↗</a>\',\n'
+assert app.count(other_nav + other_activity) == 1, 'Unexpected home tools navigation'
+app = app.replace(other_nav + other_activity, """    '<a class="row-link" href="#/save">Save Analyzer</a>',
     '<a class="row-link" href="#/idle">' + combatSwordsIcon() + 'Can I Idle?</a>',
-""", 1)
+    completionGuideHref(),
+    moneyNavLink(),
+    '<a class="row-link" href="#/save-luck">' + icon(publicNode('Item','DrownedOrb')) + ' How Lucky Are You?</a>',
+""" + other_activity + other_nav, 1)
 app = app.replace("escape(payload.build) + '</div>'", "escape(payload.build) + ' · <a href=\"#/patch\">' + escape(payload.gameVersion) + '</a></div>'", 1)
 for character in '\u2013\u2014\u2019\u00d7\u00b7':
     assert character.encode('utf-8').decode('cp1252') not in app, 'Corrupted text in app.js'
@@ -314,7 +316,7 @@ html=out/'index.html'
 html.write_text(html.read_text(encoding='utf-8').replace("connect-src 'none'",'connect-src https://ijmztvsjdzypvxnlicbf.supabase.co').replace('<strong>Melvor 2 Wiki</strong>','<strong>MELVOR 2</strong>'),encoding='utf-8')
 markup=html.read_text(encoding='utf-8')
 markup,count=re.subn(r'(<div class="sidebar-group"><h3>Tools</h3>).*?(<a href="https://db\.melvor\.aevv\.net/live"[^<]*</a>)(</div>)',
-    r'\1<a class="save-analyzer-link" href="#/save">Save Analyzer</a><a href="#/combat-planner">Combat Planner</a><a href="#/idle">Can I Idle?</a>\2\3', markup)
+    r'\1<a class="save-analyzer-link" href="#/save">Save Analyzer</a><a href="#/idle">Can I Idle?</a><a href="#/completion">100% Training Guide</a><a href="#/money">Money Making Guide</a><a href="#/save-luck">How Lucky Are You?</a>\2\3', markup)
 assert count == 1, 'Unexpected sidebar tools markup'
 markup = markup.replace('<a href="#/categoria?id=equipment">Equipment</a><a href="#/categoria?id=enemies">Monsters</a>',
                         '<a href="#/categoria?id=combat">Combat</a>')
