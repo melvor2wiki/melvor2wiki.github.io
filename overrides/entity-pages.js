@@ -104,12 +104,20 @@ function entityV2SlayerMasters(enemy) {
   }
   return [...(entityV2SlayerMasters.index.get(enemy.id)?.values()||[])];
 }
-function entityV2SlayerMasterRow(enemy) {
-  const masters=entityV2SlayerMasters(enemy);
-  if(!masters.length)return '';
+function entityV2SlayerMasterRows(enemy) {
   const slayer=publicNode('Skill','Slayer'),fallback=slayer?icon(slayer):combatSwordsIcon();
-  return '<dl class="entity-slayer-masters"><dt>Slayer Master:</dt><dd>'+
-    masters.map(master=>entityV2CombatReference(master,master.name,fallback)).join('')+'</dd></dl>';
+  return entityV2SlayerMasters(enemy).map(master=>[
+    entityV2CombatReference(master,master.name+' (Slayer Master)',fallback),
+    entityV2Requirements(master)||'—'
+  ]);
+}
+function entityV2MonsterFixedDrops(drops) {
+  return [...(drops.FixedItems||[]),...(drops.FixedCurrencies||[]).filter(row=>{
+    if(bare(row.Currency)!=='GoldPieces')return true;
+    const min=row.MinQuantity??row.Quantity;
+    const max=row.MaxQuantity??min;
+    return Number.isFinite(max)&&max>0;
+  })];
 }
 function entityV2RecordFacts(n) {
   const d = n.data, rows = [];
@@ -378,9 +386,9 @@ function publicMonster(n) {
     [combatStatsTopicLink('Armour'),number(s.armour)],[combatStatsTopicLink('MaximumWard','Ward'),number(s.ward)]];
   const levelRows=(n.data.Levels || []).map(r=>[entityV2Named('Skill',r.Key),number(r.Value)]);
   sections.push({id:'combat',title:'Combat',body:'<div class="entity-combat-tables">'+table(['Statistic','Value'],stats)+ (levelRows.length ? table(['Skill','Level'],levelRows) : '') + '</div><p class="wiki-note">Base values before active effects, target defenses and the combat triangle. Damage reduction depends on power and protection ratings.</p>'});
-  const slayerMasters=entityV2SlayerMasterRow(n);
-  if(s.locations?.length||slayerMasters)sections.push({id:'locations',title:'Locations',
-    body:(s.locations?.length?table(['Location','Requirements'],s.locations.map(l=>{const a=publicNode(l.type,l.id);return [entityV2Named(l.type,l.id),a?requirements(a):'—'];}),true):'')+slayerMasters});
+  const locations=(s.locations||[]).map(l=>{const a=publicNode(l.type,l.id);return [entityV2Named(l.type,l.id),a?requirements(a):'—'];});
+  locations.push(...entityV2SlayerMasterRows(n));
+  if(locations.length)sections.push({id:'locations',title:'Locations',body:table(['Location','Requirements'],locations,true)});
   const normal=publicNode('Attack','MelvorBase:Normal');
   const weights=new Map();
   for(const row of attacks){
@@ -391,9 +399,9 @@ function publicMonster(n) {
   const attackBody=(normal&&normalChance>0?entityV2Attack(normal,normalChance):'')+
     [...weights].map(([id,chance])=>{const attack=publicNode('Attack',id);return attack?entityV2Attack(attack,chance/Math.max(1,total)):'';}).join('');
   const passiveBody=passives.map(r=>{const p=publicNode('CombatPassive',typeof r==='string'?r:r.Passive);return p?entityV2Passive(p):'';}).join('');
-  const fixed=[...(drops.FixedItems || []),...(drops.FixedCurrencies || [])], tables=(drops.ItemTables || []).filter(t=>t.Table?.length);
+  const fixed=entityV2MonsterFixedDrops(drops), tables=(drops.ItemTables || []).filter(t=>t.Table?.length);
   sections.push({id:'drops',title:'Drops',body:'<h3>Always Drops</h3>'+
-    (fixed.length?publicRows(fixed,n):table(['Item','Sell Price per Unit'],[['—','—']],true))+
+    (fixed.length?publicRows(fixed,n):formatV2OriginalTable(['Item','Sell Price per Unit'],[['—','—']],true))+
     (tables.length?publicLootTables(tables,n):'')+(fixed.length||tables.length?publicEnemyValue(n):'')});
   const tasks=entityV2Tasks(n);if(tasks)sections.push(tasks);
   const mechanics=[{id:'attacks',title:'Attacks',body:attackBody},{id:'passives',title:'Passives',body:passiveBody}]
