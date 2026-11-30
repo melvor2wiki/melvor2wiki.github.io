@@ -100,29 +100,56 @@ function wikiSaveThievingHistory(save) {
     table(['Target','Successful stages','Time stealing','Time stunned','Direct gold','Loot sale value','XP','Loot'],rows,true)) : '';
 }
 
-function wikiSaveLuckScore(pool){
-  let actual=0,expected=0,variance=0;
+function wikiSaveLuckMoments(pool) {
+  let actual=0,expected=0,variance=0,thirdBound=0,rolls=0;
   for(const {tables,drops,count} of pool){
-    const sizes=new Map(drops.map(d=>[d.id,d.expected/(count*d.p)]));
-    for(const drop of drops)actual+=drop.observed/sizes.get(drop.id);
+    if(!Number.isSafeInteger(count)||count<=0)continue;
+    const weights=new Map();
+    for(const d of drops){
+      if(!(d.p>0&&d.p<1&&d.expected>0&&Number.isFinite(d.expected)&&Number.isSafeInteger(d.observed)&&d.observed>=0))continue;
+      // Normalize by mean stack on a successful roll; reward rarer item types logarithmically.
+      weights.set(d.id,(1-Math.log(d.p))/(d.expected/(count*d.p)));
+    }
+    if(!weights.size)continue;
+    for(const d of drops)if(weights.has(d.id))actual+=d.observed*weights.get(d.id);
     for(const {Chance=1,Table=[]} of tables){
-      const weight=Table.reduce((sum,entry)=>sum+(entry.Weight||0),0);
-      if(!weight)continue;
-      let mean=0, second=0;
-      for(const entry of Table){
-        const average=sizes.get(entry.Item);
-        if(!(average>0))continue;
-        const low=entry.MinQuantity??entry.Quantity??1, high=entry.MaxQuantity??low, width=high-low;
-        const midpoint=(low+high)/2, probability=Chance*(entry.Weight||0)/weight;
-        mean+=probability*midpoint/average;
-        second+=probability*(midpoint**2+width*(width+2)/12)/average**2;
+      const total=Table.reduce((sum,e)=>sum+(e.Weight||0),0);
+      if(!(total>0))continue;
+      const outcomes=[];
+      let mass=0,mean=0;
+      for(const e of Table){
+        const w=weights.get(e.Item),p=Chance*(e.Weight||0)/total;
+        if(!(w>0&&p>0))continue;
+        const low=e.MinQuantity??e.Quantity??1,high=e.MaxQuantity??low,width=high-low;
+        const midpoint=(low+high)/2*w;
+        outcomes.push({p,midpoint,within:width*(width+2)/12*w*w,low:low*w,high:high*w});
+        mass+=p;mean+=p*midpoint;
       }
-      expected+=mean*count;
-      variance+=Math.max(0,second-mean**2)*count;
+      if(!outcomes.length)continue;
+      const miss=Math.max(0,1-mass);
+      // A table rolls one mutually exclusive outcome; include covariance implicitly.
+      let v=miss*mean*mean, maxDeviation=miss>0?Math.abs(mean):0;
+      for(const o of outcomes){
+        v+=o.p*(o.within+(o.midpoint-mean)**2);
+        maxDeviation=Math.max(maxDeviation,Math.abs(o.low-mean),Math.abs(o.high-mean));
+      }
+      expected+=count*mean;variance+=count*v;
+      // Upper bound on the third absolute central moment for Berry–Esseen.
+      thirdBound+=count*v*maxDeviation;rolls+=count;
     }
   }
-  if(expected<10||variance<4)return null;
-  return Math.round(100/(1+Math.exp(-1.6*(actual-expected)/Math.sqrt(variance))))/10;
+  return {actual,expected,variance,thirdBound,rolls};
+}
+
+function wikiSaveLuckScore(pool){
+  const {actual,expected,variance,thirdBound}=wikiSaveLuckMoments(pool);
+  if(!(expected>0&&variance>0)||!Number.isFinite(actual+expected+variance+thirdBound))return null;
+  const sigma=Math.sqrt(variance);
+  // Only publish an approximate normal percentile when the conservative
+  // Berry–Esseen bound is small enough. Avoid false precision for sparse loot.
+  if(.56*thirdBound/(variance*sigma)>.10)return null;
+  const percentile=wikiLuckNormalTail((expected-actual)/sigma);
+  return Math.round(100*Math.max(0,Math.min(1,percentile)))/10;
 }
 
 function wikiSaveLuck(save,analysis,demo=false) {
@@ -180,12 +207,12 @@ function wikiSaveLuck(save,analysis,demo=false) {
         }),true));
   };
   const score=demo?null:wikiSaveLuckScore(pool);
-  const grade=score<2?'Very unlucky':score<4?'Unlucky':score<6?'About average':score<8?'Lucky':'Very lucky';
-  const colour=score<2?'low':score<4?'below':score<6?'middle':score<8?'above':'high';
+  const grade=score<=1?'Very unlucky':score<3?'Unlucky':score<=7?'About average':score<9?'Lucky':'Very lucky';
+  const colour=score<=1?'low':score<3?'below':score<=7?'middle':score<9?'above':'high';
   const gauge='<div class="save-luck-summary"><h2>Overall luck</h2>'+
-    (score===null?'<p>'+(demo?'Lifetime odds are paused because the save includes demo play.':'More recorded drops are needed for a score.')+'</p>':
+    (score===null?'<p>'+(demo?'Lifetime odds are paused because the save includes demo play.':'More statistically informative recorded drops are needed for a reliable score.')+'</p>':
       '<div class="save-luck-score save-luck-overall '+colour+'"><strong>'+number(score)+'<span>/10</span></strong><span>'+grade+'</span></div>')+
-    '<p class="save-luck-explanation">5 is average for the recorded Monster and Thieving drops at base odds. The score adjusts for stack sizes. Guaranteed loot and historical boosts are outside this comparison.</p></div>';
+    '<p class="save-luck-explanation">Approximate percentile of your rarity-weighted Monster and Thieving loot at base odds: 5 is typical, 1 means roughly the bottom 10%, and 9 the top 10% of equivalent attempts. Stack sizes are normalized. Guaranteed loot and uncertain dungeon records are excluded; historical boosts are not modeled.</p></div>';
   return gauge+(headline?'<div class="save-luck-highlights">'+headline+'</div>':'')+
     '<p class="wiki-note">Red and green mark outcomes with a 10% or lower chance of being this unlucky or lucky at base odds. Other results are neutral. Probabilities may be approximate or rounded; demo play and historical bonuses may affect the comparison.</p>'+
     wikiSaveSection('save-luck','Recorded drops',
