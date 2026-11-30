@@ -104,3 +104,8 @@ h1, .field dt, .field dd, .entity-infobox dt, .entity-infobox dd,
 /* Article titles use the original bundled Main Page typeface. */
 .wiki-content :is(h1,h2,h3,h4,h5,h6), main :is(h1,h2,h3,h4,h5,h6) { font-family:'PT Serif', Palatino, Georgia, serif !important; }
 body :is(button,input,select,textarea,legend,summary) { font-family:inherit !important; }
+/* Combat mechanic labels use the body typeface, not the article heading typeface. */
+.entity-v2 .wiki-section .entity-mechanic-title,
+.entity-v2 #infos .entity-info-group > h3 { font-family:inherit !important; }
+.entity-mechanic-title .entity-chance { font-family:inherit; font-size:inherit; font-weight:400; }
+
