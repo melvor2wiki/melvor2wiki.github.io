@@ -12,16 +12,15 @@
 .drop-estimate-save > p { margin:.4rem 0; }
 .drop-estimate-folder { margin-top:.55rem; }
 .drop-estimate-odds:empty { display:none; }
-.drop-estimate-layout { display:grid; grid-template-columns:minmax(0, max-content) minmax(14rem, 25rem); gap:1rem; align-items:start; }
+.drop-estimate-layout { display:block; }
 .drop-estimate-result { min-width:0; }
 .drop-estimate-result table { min-width:0; width:auto; margin-top:0; }
 .drop-estimate-result > .table-wrap { margin-top:0; }
 .drop-estimate-result th, .drop-estimate-result td { white-space:normal; }
-.drop-estimate-setup { border:1px solid var(--line); padding:.65rem .85rem; overflow-wrap:anywhere; }
-.drop-estimate-layout .drop-estimate-setup h3 { margin:0 0 .5rem; }
-.drop-estimate-setup dl { display:grid; grid-template-columns:minmax(5rem, 1fr) minmax(0, 2fr); gap:.3rem .55rem; }
+.drop-estimate-setup { margin-top:1rem; overflow-wrap:anywhere; }
+.drop-estimate-setup > p:first-child { margin:0 0 .55rem; }
+.drop-estimate-setup dl { display:grid; grid-template-columns:minmax(0,max-content) minmax(0,1fr); gap:.35rem 1rem; align-items:center; max-width:34rem; margin:.5rem 0 .85rem; }
 .drop-estimate-setup dt { font-weight:600; }
-.drop-estimate-setup dd { margin:0; }
-@media(max-width:850px) {
-  .drop-estimate-layout { grid-template-columns:minmax(0, 1fr); }
-}
+.drop-estimate-setup dd { margin:0; min-width:0; }
+.drop-setup-value { display:inline-flex; align-items:center; gap:.4rem; max-width:100%; vertical-align:middle; }
+.drop-setup-value > .icon { width:24px; height:24px; object-fit:contain; flex:none; margin:0; }

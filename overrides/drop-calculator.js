@@ -707,26 +707,39 @@ function dropXPPets() {
     .sort((a,b)=>collator.compare(a.name,b.name));
 }
 
-function dropSetupLink(node) {
-  // Keep saved inventory choices out of image requests.
-  return node ? link(node) : '—';
+function dropSetupLink(node,images) {
+  if (!node) return '—';
+  // Render embedded artwork only, never inventory-dependent image requests.
+  const src=images&&privateWikiIcon(node,images);
+  const artwork=typeof src==='string'&&/^data:image\/(?:png|webp|jpeg|gif);base64,[A-Za-z0-9+/=]+$/.test(src)?
+    '<img class="icon" src="'+escape(src)+'" alt="">':'';
+  return images?'<span class="drop-setup-value">'+artwork+link(node)+'</span>':link(node);
 }
 
-function dropBestSetupMarkup(row, baseline, skill, profile, job, method, lockedLevel=0) {
+function dropSetupConfirmed(row,baseline,lockedLevel) {
+  return dropSetupMatches(row,baseline)&&!lockedLevel&&!row.dropTradeoff&&!row.deaths&&
+    !row.player?.input.assumedStance&&!row.player?.input.assumedPrayers;
+}
+
+function dropBestSetupMarkup(row, baseline, skill, profile, job, method, lockedLevel=0, images={}) {
   const heading='<p><strong>Best owned setup:</strong></p>';
   if (!profile) return heading+'<p>Import your save to compare gear you own.</p>';
   if (job) return heading+'<p role="status">'+escape(job)+'</p>';
   if (!row) return heading+'<p>No eligible setup found for this source.</p>';
+  if (dropSetupConfirmed(row,baseline,lockedLevel))
+    return '<p class="text-success"><strong>You already have the best setup equipped!</strong></p>';
   const data=[];
   const add=(label,node)=>{if (node) data.push([label,node]);};
   if (row.player) {
     const {input}=row.player;
+    if (!method || row.node?.id!==method.node?.id) add('Target',row.node);
     add('Area',row.target.area);
     add('Stance',input.stance);
     for (const [id,item] of input.slots) add(publicNode('EquipmentSlot',id)?.name||human(id),item);
     add('Spell',input.spell);add('Imbuement',input.imbuement);
     add('Prayer',input.prayer);add('Second prayer',input.prayer2);add('Food',input.food);
   } else {
+    if (!method || row.node?.id!==method.node?.id) add('Action',row.node);
     for (const [id,item] of row.slots) {
       if (row.boosts&&bare(id)==='FishingPotion') continue;
       if (baseline?.slots.get(id)?.id!==item.id) add(publicNode('ToolbeltSlot',id)?.name||human(id),publicNode('Item',item.id));
@@ -734,13 +747,9 @@ function dropBestSetupMarkup(row, baseline, skill, profile, job, method, lockedL
     for(const boost of row.boosts||[]) add(boost.slot,boost.node);
   }
   const same=dropSetupMatches(row,baseline);
-  const confirmed=same&&!lockedLevel&&!row.dropTradeoff&&!row.deaths&&
-    !row.player?.input.assumedStance&&!row.player?.input.assumedPrayers;
-  return heading+(confirmed?'<p class="text-success"><strong>You already have the best setup equipped!</strong></p>':
-    '<p>'+dropSetupLink(row.node)+(same?' · Keep your saved setup for this estimate':'')+'</p>')+
-    (!same&&data.length?'<dl>'+data.map(([slot,item])=>'<dt>'+escape(slot)+'</dt><dd>'+dropSetupLink(item)+'</dd>').join('')+'</dl>':'')+
+  return heading+(same?'<p>Keep your saved setup for this estimate.</p>':'')+
+    (!same&&data.length?'<dl>'+data.map(([slot,item])=>'<dt>'+escape(slot)+':</dt><dd>'+dropSetupLink(item,images)+'</dd>').join('')+'</dl>':'')+
     (row.dropTradeoff?'<p class="wiki-note">Some alternatives are faster at individual confidence targets, but none improves every displayed target. Showing your saved setup.</p>':'')+
-    (confirmed?'<p class="wiki-note">Best among evaluated comparable setups, not an exhaustive guarantee.</p>':'')+
     (row.player?'<p class="wiki-note">'+
       (row.advanced.length?'Combat benchmark. Unmodeled effects include '+escape(row.advanced.join(', '))+'. ':
         'Seeded Combat Planner trials include respawn. ')+
@@ -765,6 +774,8 @@ function dropEstimateBind(sources, {pet,guide=false} = {}) {
   const fields=Object.fromEntries(names.map(name=>[name,form.elements.namedItem(name)]));
   const confidences=[.5,.9,.95,.99], edits=new Map();
   let save,profile,combatContext,combatBuild,run=0;
+  const setupImages={};
+  let setupImagesStarted=false;
   let method,skill,xpFactor,currentPet,baseline,best,job,usingCombat,lockedLevel,controlsBound=false;
 
   function setDefault(name,value,visible) {
@@ -814,8 +825,19 @@ function dropEstimateBind(sources, {pet,guide=false} = {}) {
       (baseline?.sampled===false?' Current combat time is a benchmark.':'')+
       (baseline?.deaths?' Current trials include deaths and exclude time to restart.':'')+
       (baseline&&baseline.supply===false?' The saved bank cannot fund this action.':'')+
-      (currentPet&&xp!=null?' Timed estimates use modeled XP. Clear the manual XP field to restore them.':'')+'</p>';
-    panel.innerHTML=dropBestSetupMarkup(best,baseline,skill,profile,job,method,lockedLevel);
+      (currentPet&&xp!=null?' Timed estimates use modeled XP. Clear the manual XP field to restore them.':'')+
+      (!job&&dropSetupConfirmed(best,baseline,lockedLevel)?' Best among evaluated comparable setups, not an exhaustive guarantee.'+
+        (best.player?(best.advanced.length?' Unmodeled effects include '+escape(best.advanced.join(', '))+'.':'')+
+          ' Food, ammunition, runes and prayer-point replenishment are excluded.':' Replenishment and conditional effects are excluded.'):'')+'</p>';
+    panel.innerHTML=dropBestSetupMarkup(best,baseline,skill,profile,job,method,lockedLevel,setupImages);
+    if (profile&&!setupImagesStarted&&location.protocol!=='file:') {
+      setupImagesStarted=true;
+      // The exact same two public bundles are requested regardless of owned gear.
+      Promise.allSettled([import('./combat-icons.js'),import('./guide-icons.js')]).then(modules=>{
+        for (const module of modules) if(module.status==='fulfilled') Object.assign(setupImages,module.value.default);
+        if (section.isConnected) render();
+      });
+    }
   }
 
   function loadInputs() {
