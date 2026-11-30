@@ -168,7 +168,8 @@ function farmingSourceName(method) {
   const skill=({Enemy:'Combat',Dungeon:'Combat',ThievingRecipe:'Thieving',WoodcuttingRecipe:'Woodcutting',
     HuntingAnimal:'Hunting',ShopPurchase:'Shop',Item:'Open',FarmingRecipe:'Farming',
     FishingRecipe:'Fishing',MiningRecipe:'Mining',FiremakingRecipe:'Firemaking'})[node.type];
-  return (skill?escape(skill)+' · ':'')+link(node);
+  const skillNode=skill&&publicNode('Skill',skill);
+  return (skillNode?icon(skillNode):'')+link(node,true);
 }
 
 function farmingSourceLine(item,source) {
@@ -191,7 +192,7 @@ function farmingTrainingSection() {
     '<label>Effective XP/hour <input name="rate" type="number" min="0" step="any" placeholder="Optional"></label> '+
     '<label><input name="banked" type="checkbox"> Use banked planting supplies</label></form>'+
     '<div id="farming-training-result" aria-live="polite"></div>'+
-    '<h3>Planting supplies</h3><p>Obtained from shows one source per input. Open a seed or material for all sources.</p>'+
+    '<h3>What to grow</h3>'+
     '<div id="farming-training-sources"></div>';
 }
 
@@ -207,21 +208,16 @@ function farmingStartTraining() {
     result.innerHTML='<p><strong>'+number(remaining)+' XP left to level '+profile.to+'</strong>'+
       (plan.reached>=profile.to&&remaining?' · Estimated elapsed time <strong>'+farmingDuration(plan.elapsed)+'</strong>':'')+
       (measuredRate>0&&remaining?' · At your measured rate <strong>'+farmingDuration(remaining*3600/measuredRate)+'</strong>':'')+'</p>'+
-      (plan.reached<profile.to?'<p>The timed route ends at level '+plan.reached+'. Check seed sources or select banked planting supplies.</p>':'')+
-      (plan.stages.some(stage=>stage.choices.length)?table(['Levels','Plant by plot type','Supply work','Elapsed time'],
-        plan.stages.filter(stage=>stage.choices.length).map(stage=>[
-          sortValue(stage.from+' → '+stage.to,stage.from,true),
-          stage.choices.map(c=>escape(farmingPlotLabel(c.node))+' ×'+number(c.plots.length)+' · '+link(c.node)+
-            (c.regrows?' ('+number(c.regrows)+' regrowths)':'')).join('<br>'),
-          stage.prep?trainingTime(stage.prep):'—',
-          sortValue(farmingDuration(stage.end-stage.start),stage.end-stage.start,true)
-        ]),true):'');
-    sources.innerHTML=table(['Level','Crop','Plot type','Planting supplies','Obtained from'],crops.map(node=>{
-      const level=guideV2Level(node,'Farming');
-      const inputs=(node.data.Ingredients?.Items||[]).map(input=>publicNode('Item',input.Item));
-      return [numericCell(level),link(node,true),escape(farmingPlotLabel(node)),guideV2Quantity(node.data.Ingredients?.Items),
-        inputs.map(item=>farmingSourceLine(item,acquire(item,Math.max(level,profile.from)))).join('<br>')||'—'];
-    }),true);
+      (plan.reached<profile.to?'<p>The timed route ends at level '+plan.reached+'. Check seed sources or select banked planting supplies.</p>':'');
+    const rows=plan.stages.filter(stage=>stage.choices.length).flatMap(stage=>stage.choices.map(({node,plots})=>{
+      const inputs=node.data.Ingredients?.Items||[];
+      return [stage.from===stage.to?number(stage.from):stage.from+'–'+stage.to,link(node,true)+' ×'+number(plots.length),
+        guideV2Quantity(inputs),inputs.map(({Item})=>{
+          const item=publicNode('Item',Item);
+          return farmingSourceLine(item,acquire(item,stage.from));
+        }).join('<br>')||'—'];
+    }));
+    sources.innerHTML=rows.length?table(['Levels','Crop','Planting supplies','Obtained from'],rows):'<p>No crops needed in this level range.</p>';
   };
   trainingTargetEvents(form,'Farming',render);
 }

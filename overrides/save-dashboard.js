@@ -268,38 +268,43 @@ function wikiSaveStats(save) {
   return values?wikiSaveSection('save-stats','Recorded statistics','<p>Lifetime counters read from the save. Units follow the game counter.</p>'+values):'';
 }
 
-function wikiSaveReport(save, analysis=wikiSaveAdvice(save)) {
-  const activeSkill=publicNode('Skill',save.activeSkill);
-  const active = [activeSkill?link(activeSkill,true):'',save.activeAction?escape(human(saveShort(save.activeAction))):''].filter(Boolean).join(' · ');
+function wikiSaveReport(save, section, analysis) {
+  if(section==='combat')return wikiSaveCombatHistory(save);
+  if(section==='thieving')return wikiSaveThievingHistory(save);
+  if(section==='luck')return wikiSaveLuck(save,analysis());
+  if(section==='bank')return wikiSaveInventory(save,wikiSaveProfile(save));
+  const {groups}=completionGuideCatalog(), profile=wikiSaveProfile(save);
+  const progress=groups.filter(group=>['skills','guild','quests','items','monsters','pets'].includes(group.id)).map(group=>{
+    const points=row=>group.id==='skills'?99:group.id==='guild'?
+      (publicNode('MasteryGuildCategory',row.node.data.Category)?.data.BasePoints||0):1;
+    const total=group.rows.reduce((sum,row)=>sum+points(row),0);
+    const done=group.rows.reduce((sum,{node},i)=>{
+      if(group.id==='skills')return sum+profile.levelFor(node.id);
+      if(group.id==='guild'){
+        const skill=bare(group.rows[i].skill.id), task=save.mastery.get(skill)?.get(node.id), d=node.data;
+        return sum+((!d.TriggerGoal||task?.trigger)&&(!d.Goal||task?.complete)&&(!d.ConditionGoal||profile.test(d.ConditionGoal,node))?points(group.rows[i]):0);
+      }
+      if(group.id==='items')return sum+Number(profile.statistic({Statistic:namespaced('BankItemFound'),Item:node.id})>0);
+      if(group.id==='monsters')return sum+Number(profile.statistic({Statistic:namespaced('CombatEnemyKilled'),Enemy:node.id})>0);
+      if(group.id==='pets')return sum+Number(profile.petIds.has(node.id));
+      return sum+Number(save.quests.get(node.id)?.status===3);
+    },0);
+    return [group.id==='guild'?'Mastery Guild points':group.label,number(done)+' / '+number(total),numericCell(total?100*done/total:0,'%',2)];
+  });
   const balances=[...save.wallet].filter(([id,qty])=>qty!==0n&&id!=='GoldPieces'&&id!=='SlayerCoins');
-  const sections=[
-    wikiSaveSection('save-next-upgrade','What’s My Next Best Upgrade?','<div data-save-upgrade-advisor></div>'),
-    wikiSaveTraining(save,analysis),wikiSaveMoney(analysis),wikiSaveCombatHistory(save),wikiSaveThievingHistory(save),wikiSaveLuck(save,analysis),
-    wikiSaveTimeHistory(save),wikiSaveInventory(save,analysis.profile),wikiSaveProgress(save,analysis.profile),wikiSaveStats(save)
-  ].filter(Boolean);
-  const contents=sections.map(section=>{
-    const match=section.match(/^<section id="([^"]+)"><h2>([^<]+)<\/h2>/);
-    return '<a href="#/save?section='+match[1]+'">'+match[2]+'</a>';
-  }).join('');
-  return '<h2>'+escape(save.character||'Character')+'</h2>'+
-    '<p>'+escape([human(saveShort(save.mode)),save.demo?'Demo':''].filter(Boolean).join(' · '))+'</p>'+
-    '<dl class="save-summary"><div><dt>Total level</dt><dd>'+wikiSaveNumber(save.totalLevel)+'</dd></div>'+
+  return '<dl class="save-summary"><div><dt>Total level</dt><dd>'+number(save.totalLevel)+'</dd></div>'+
     '<div><dt>Gold</dt><dd>'+wikiSaveGP(save.gold)+'</dd></div>'+
     '<div><dt>Slayer coins</dt><dd>'+wikiSaveInteger.format(save.slayerCoins)+'</dd></div>'+
-    (active?'<div><dt>Last action</dt><dd>'+active+'</dd></div>':'')+'</dl>'+
-    (balances.length?'<p>'+balances.map(([id,qty])=>wikiSaveRef('Currency',id)+' ×'+wikiSaveInteger.format(qty)).join(' · ')+'</p>':'')+
-    (save.warnings.length?'<p>Some save sections could not be read. Advice excludes requirements that could not be verified.</p>':'')+
-    '<nav class="save-contents" aria-label="Report sections">'+contents+'</nav>'+sections.join('');
+    balances.map(([id,qty])=>'<div><dt>'+wikiSaveRef('Currency',id)+'</dt><dd>'+wikiSaveInteger.format(qty)+'</dd></div>').join('')+'</dl>'+
+    wikiSaveSection('save-completion','Completion Log',table(['Category','Progress','%'],progress))+
+    wikiSaveTraining(save,analysis())+wikiSaveTimeHistory(save)+wikiSaveProgress(save,profile)+wikiSaveStats(save);
 }
 
 function wikiSaveFolderHelp() {
   const path = String.raw`%APPDATA%\Games By Malcs\Melvor Idle 2\steam`;
-  return '<div class="save-folder"><strong>Find your Steam save on Windows</strong>'+
-    '<div class="save-folder-path"><input type="text" aria-label="Windows save folder" value="'+escape(path)+'" readonly spellcheck="false">'+
+  return '<div class="save-folder"><div class="save-folder-path"><input type="text" aria-label="Windows save folder" value="'+escape(path)+'" readonly spellcheck="false">'+
     '<button type="button" data-copy-save-folder>Copy folder path</button></div>'+
-    '<ol><li>Copy the folder path, then click <strong>Choose File</strong>.</li>'+
-    '<li>In the file window, press <kbd>Alt</kbd> + <kbd>D</kbd>, paste the path and press <kbd>Enter</kbd>.</li>'+
-    '<li>Open the numbered Steam folder and select your <code>.sav</code>. Use <code>.bak</code> to read a backup.</li></ol>'+
+    '<p>In the Windows picker, press Alt + D and paste the path. Open your Steam ID folder.</p>'+
     '<p class="save-folder-status" role="status"></p></div>';
 }
 
@@ -319,7 +324,7 @@ function wikiBindSaveFolderHelp(container) {
   });
 }
 
-function wikiSaveCache(mode,file) {
+function wikiSaveCache(mode,file,key='latest') {
   return new Promise((resolve,reject)=>{
     const request=indexedDB.open('melvor-wiki-save',1);
     let blocked=false;
@@ -334,135 +339,208 @@ function wikiSaveCache(mode,file) {
       if (blocked) { db.close(); return; }
       const transaction=db.transaction('recent',mode==='read'?'readonly':'readwrite');
       const store=transaction.objectStore('recent');
-      const operation=mode==='read'?store.get('latest'):mode==='remove'?store.delete('latest'):store.put(file,'latest');
+      let operation;
+      try{operation=mode==='read'?store.get(key):mode==='remove'?store.delete(key):store.put(file,key);}
+      catch(error){db.close();reject(error);return;}
       transaction.oncomplete=()=>{db.close();resolve(operation.result);};
       transaction.onabort=()=>{db.close();reject(transaction.error);};
     };
   });
 }
 
-function wikiSavePage(params,legacyCombat=false) {
-  main.innerHTML='<h1>Save Analyzer</h1><p>Choose your Melvor Idle 2 <code>.sav</code> or <code>.bak</code> to see your progress and compare what you can train or farm now.</p>'+
-    '<p>Your latest import is remembered on this browser. The file stays on this device. Use <strong>Clear save</strong> to remove it.</p>'+
-    '<p><a href="#/save?view=combat" id="save-combat-jump" class="save-combat-action">'+combatSwordsIcon()+'Open Combat Planner</a> <a class="save-combat-action" href="#/completion?save=1">'+completionGuideIcon()+'100% Training Guide</a></p>'+
-    '<div class="save-controls"><label for="wiki-save-file">Save file</label><input type="file" id="wiki-save-file" accept=".sav,.bak,application/octet-stream">'+
-    '<button type="button" id="wiki-save-clear" hidden>Clear save</button></div>'+wikiSaveFolderHelp()+
-    '<p role="status" aria-live="polite" id="wiki-save-status"></p><p id="wiki-save-date" hidden></p>'+
-    '<p id="wiki-save-cache-status" role="status" hidden></p>'+
-    '<div id="wiki-save-report"></div><details id="save-combat-planner"><summary>Combat Planner</summary><div></div></details>';
-  const input=main.querySelector('#wiki-save-file'), clear=main.querySelector('#wiki-save-clear');
-  const status=main.querySelector('#wiki-save-status'), report=main.querySelector('#wiki-save-report');
-  const savedAt=main.querySelector('#wiki-save-date'), cacheStatus=main.querySelector('#wiki-save-cache-status');
-  wikiBindSaveFolderHelp(main);
-  const planner=main.querySelector('#save-combat-planner');
-  let activeSave=null, combat;
-  function openPlanner() {
-    planner.open=true;
-    combat ||= combatPlannerPage(planner.lastElementChild,params,activeSave);
+function wikiLocalSaveState(){
+  return wikiLocalSaveState.current ||= {record:null,folder:null,permission:'',timer:0,epoch:0,reading:false,signature:'',analysis:null,ready:null,views:new Map()};
+}
+
+function wikiLocalSaveNotify(){
+  const state=wikiLocalSaveState();
+  for(const [node,render] of state.views){
+    if(node.isConnected) render(state);
+    else state.views.delete(node);
   }
-  planner.addEventListener('toggle',()=>{if(planner.open) openPlanner();});
-  main.querySelector('#save-combat-jump').addEventListener('click',event=>{
-    event.preventDefault();
-    openPlanner();
-    planner.scrollIntoView({block:'start'});
-  });
-  if (legacyCombat||params.get('view')==='combat') {
-    openPlanner();
-    requestAnimationFrame(()=>planner.scrollIntoView({block:'start'}));
-  }
-  let attempt=0;
-  function cacheMessage(message='') {
-    cacheStatus.textContent=message;
-    cacheStatus.hidden=!message;
-  }
-  function resetSave() {
-    if(activeSave) combat?.loadSave(null);
-    activeSave=null;
-    report.replaceChildren();
-    savedAt.hidden=true;
-    savedAt.replaceChildren();
-  }
-  clear.addEventListener('click',async ()=>{
-    const current=++attempt;
-    input.value='';
-    clear.hidden=true;
-    status.textContent='';
-    resetSave();
-    cacheMessage();
-    try { await wikiSaveCache('remove'); }
-    catch {
-      if (current!==attempt||!report.isConnected) return;
-      clear.hidden=false;
-      cacheMessage('Could not remove the remembered file. Try Clear save again or clear site data in your browser.');
+}
+
+function wikiLocalSaveWatch(node,render){
+  wikiLocalSaveState().views.set(node,render);
+  render(wikiLocalSaveState());
+  wikiLocalSaveStart();
+}
+
+async function wikiLocalSaveImport(file,epoch,remember,signature=''){
+  if(file.size<16||file.size>8*1024*1024)throw new Error('Choose a .sav or .bak file under 8 MB.');
+  const save=wikiSaveParse(await wikiSaveInflate(file)), state=wikiLocalSaveState();
+  if(epoch!==state.epoch)return false;
+  state.signature=signature||state.signature;
+  wikiLocalSaveAccept(file,save);
+  if(remember)wikiSaveCache('write',file).catch(()=>{});
+  return true;
+}
+
+function wikiLocalSaveAccept(file,save){
+  const state=wikiLocalSaveState();
+  state.record={file,save};
+  state.analysis=null;
+  wikiLocalSaveNotify();
+}
+
+async function wikiLocalSavePoll() {
+  const state=wikiLocalSaveState(),handle=state.folder, epoch=state.epoch;
+  if(!handle||state.reading)return;
+  state.reading=true;
+  try{
+    const permission=await handle.queryPermission({mode:'read'});
+    if(handle!==state.folder||epoch!==state.epoch)return;
+    const changed=permission!==state.permission;
+    state.permission=permission;
+    if(changed)wikiLocalSaveNotify();
+    if(permission!=='granted')return;
+    const files=[];
+    for await(const entry of handle.values()){
+      if(entry.kind!=='file'||! /\.(sav|bak)$/i.test(entry.name))continue;
+      const file=await entry.getFile().catch(()=>null);
+      if(file&&file.size>=16&&file.size<=8*1024*1024)files.push(file);
     }
+    files.sort((a,b)=>Number(!/\.sav$/i.test(a.name))-Number(!/\.sav$/i.test(b.name))||b.lastModified-a.lastModified||a.name.localeCompare(b.name));
+    for(const file of files.slice(0,4)){
+      if(handle!==state.folder||epoch!==state.epoch)return;
+      const key=[file.name,file.lastModified,file.size].join('/');
+      if(key===state.signature)return;
+      if(await wikiLocalSaveImport(file,epoch,true,key).catch(()=>false))return;
+    }
+  }catch {
+    if(handle===state.folder&&epoch===state.epoch){state.permission='prompt';wikiLocalSaveNotify();}
+  }finally{state.reading=false;}
+}
+
+function wikiLocalSaveStart(){
+  const state=wikiLocalSaveState();
+  if(state.ready)return state.ready;
+  return state.ready=(async()=>{
+    const [file,folder]=await Promise.all([wikiSaveCache('read'),wikiSaveCache('read',null,'watch-folder')].map(p=>p.catch(()=>null)));
+    if(state.epoch===0&&file)await wikiLocalSaveImport(file,0,false).catch(()=>{});
+    if(state.epoch===0&&folder?.kind==='directory'){
+      state.folder=folder;
+      await wikiLocalSavePoll();
+    }
+    state.timer=setInterval(wikiLocalSavePoll,60000);
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)wikiLocalSavePoll();});
+  })();
+}
+
+function wikiSaveControls(){
+  return '<div class="save-controls"><label for="wiki-save-file">Save (.sav or .bak)</label>'+
+    '<input type="file" id="wiki-save-file" accept=".sav,.bak,application/octet-stream">'+
+    '<button id="wiki-save-clear" type="button" hidden>Clear save</button>'+
+    '<button type="button" data-save-auto hidden>Enable auto-read</button>'+
+    '<button type="button" data-save-auto-off hidden>Disable auto-read</button></div>'+
+    '<details class="save-steam-path"><summary>Steam folder path</summary>'+wikiSaveFolderHelp()+'</details>'+
+    '<p id="wiki-save-date" hidden></p><p id="wiki-save-status" role="status"></p>';
+}
+
+function wikiBindSaveControls(container,render){
+  const field=container.querySelector('#wiki-save-file'),clear=container.querySelector('#wiki-save-clear');
+  const status=container.querySelector('#wiki-save-status'),date=container.querySelector('#wiki-save-date');
+  const auto=container.querySelector('[data-save-auto]'),off=container.querySelector('[data-save-auto-off]');
+  let previous;
+  wikiBindSaveFolderHelp(container);
+  wikiLocalSaveWatch(field,state=>{
+    clear.hidden=!state.record;
+    const compatible=typeof window.showDirectoryPicker==='function';
+    auto.hidden=!compatible||Boolean(state.folder&&state.permission==='granted');
+    off.hidden=!state.folder;
+    auto.textContent=state.folder?'Resume auto-read':'Enable auto-read';
+    const stamp=state.record?new Date(Number((state.record.save.ticks-621355968000000000n)/10000n)):null;
+    date.hidden=!stamp||!Number.isFinite(stamp.getTime())||stamp.getFullYear()<1900;
+    date.textContent=date.hidden?'':'Save date '+stamp.toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'});
+    if(state.folder)status.textContent=state.permission==='granted'?'Auto-read on · read-only · checks every 60 seconds.':
+      'Auto-read paused. Resume to grant read access again.';
+    if(previous!==state.record){previous=state.record;render(state.record?.save||null);}
   });
-  report.addEventListener('click',event=>{
-    const href=event.target.closest('.save-contents a')?.getAttribute('href');
-    if (!href) return;
-    event.preventDefault();
-    report.querySelector('#'+href.split('=').at(-1))?.scrollIntoView({block:'start'});
+  field.addEventListener('change',async()=>{
+    const file=field.files[0];
+    field.value='';
+    if(!file)return;
+    status.textContent='Reading save…';
+    try{
+      if(await wikiLocalSaveImport(file,++wikiLocalSaveState().epoch,true))status.textContent='Save loaded on this device.';
+    }catch(error){status.textContent=error.message==='Unsupported save version'?'Unsupported save version.':'Could not read the save. Use a complete .sav or .bak under 8 MB.';}
   });
-  async function load(file,current,remember) {
-    cacheMessage();
-    clear.hidden=false;
-    if(file.size<16||file.size>8*1024*1024) { status.textContent='Choose a Melvor Idle 2 .sav or .bak file under 8 MB.'; return; }
-    if(location.protocol==='file:') { status.textContent='Open the online wiki or serve this copy over HTTP to use the save decoder.'; return; }
-    status.textContent='Reading save and comparing routes…';
-    try {
-      const bytes=await wikiSaveInflate(file);
-      if(current!==attempt||!report.isConnected) return;
-      const save=wikiSaveParse(bytes);
-      const analysis=wikiSaveAdvice(save);
-      const template = document.createElement('template');
-      template.innerHTML=wikiSaveReport(save,analysis);
-      // Even a request for item art would reveal which records the save contains.
-      for (const image of template.content.querySelectorAll('img')) image.remove();
-      report.replaceChildren(template.content);
-      activeSave=save;
-      const upgrade=report.querySelector('[data-save-upgrade-advisor]');
-      requestAnimationFrame(() => {
-        if (!upgrade?.isConnected || current!==attempt) return;
-        try { upgradeSaveAdvisor(save,analysis,upgrade); }
-        catch (error) {
-          upgrade.textContent='Could not compare upgrade payback for this save.';
-          console.error('Upgrade comparison failed',error);
-        }
-      });
-      combat?.loadSave(save);
-      const date=new Date(Number((save.ticks-621355968000000000n)/10000n));
-      savedAt.replaceChildren('In-game save date ');
-      if (Number.isNaN(date.getTime())||date.getFullYear()<1900) savedAt.append('Unknown');
-      else {
-        const time=document.createElement('time');
-        time.dateTime=date.toISOString();
-        time.textContent=date.toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'});
-        savedAt.append(time);
+  auto.addEventListener('click',async()=>{
+    const state=wikiLocalSaveState();
+    try{
+      if(state.folder){
+        state.permission=await state.folder.requestPermission({mode:'read'});
+      }else{
+        const handle=await window.showDirectoryPicker({id:'melvor-steam-save',mode:'read'});
+        ++state.epoch;
+        state.folder=handle;
+        state.signature='';
+        await wikiSaveCache('write',handle,'watch-folder').catch(()=>{});
       }
-      savedAt.hidden=false;
-      if (!remember) cacheMessage('Restored your last import from this browser.');
-    } catch(error) {
-      if(current!==attempt||!report.isConnected) return;
-      status.textContent=!remember?'Could not restore the remembered file. Choose a new save or clear it.':error?.message==='Unsupported save version'
-        ? 'This analyzer supports Melvor Idle 2 save versions 31 and 32. This file uses a different version.'
-        : 'Could not analyze this save. Try a complete Melvor Idle 2 .sav or .bak file.';
-      return;
-    }
-    if (remember) {
-      try { await wikiSaveCache('write',file.slice()); }
-      catch {
-        if (current===attempt&&report.isConnected) cacheMessage('Browser storage is unavailable. This import is available until you close the page.');
-      }
-    }
-    if (current===attempt&&report.isConnected) status.textContent='Save analyzed.';
-  }
-  input.addEventListener('change',()=>{
-    const file=input.files[0];
-    input.value='';
-    if (file) load(file,++attempt,true);
+      wikiLocalSaveNotify();
+      await wikiLocalSavePoll();
+    }catch(error){if(error.name!=='AbortError')status.textContent='Could not open the read-only save folder.';}
   });
-  if (location.protocol!=='file:') {
-    wikiSaveCache('read').then(file=>{
-      if (file&&attempt===0&&report.isConnected) return load(file,++attempt,false);
-    }).catch(()=>{});
-  }
+  const stop=async()=>{
+    ++wikiLocalSaveState().epoch;
+    Object.assign(wikiLocalSaveState(),{folder:null,permission:'',signature:''});
+    await wikiSaveCache('remove',null,'watch-folder').catch(()=>{});
+    wikiLocalSaveNotify();
+  };
+  off.addEventListener('click',async()=>{await stop();status.textContent='Auto-read off.';});
+  clear.addEventListener('click',async()=>{
+    const stopped=stop();
+    wikiLocalSaveState().record=wikiLocalSaveState().analysis=null;
+    wikiLocalSaveNotify();
+    try{await Promise.all([stopped,wikiSaveCache('remove')]);status.textContent='Local import cleared.';}
+    catch{status.textContent='Could not clear browser storage.';}
+  });
+}
+
+function wikiSavePrivateMarkup(container,html){
+  const template=document.createElement('template');
+  template.innerHTML=html;
+  for(const img of template.content.querySelectorAll('img:not([src^="data:"])'))img.remove();
+  container.replaceChildren(template.content);
+}
+
+function wikiSavedMoneyPanel(container){
+  wikiBindSaveControls(container,save=>{
+    const panel=container.querySelector('[data-personal-money]');
+    wikiSavePrivateMarkup(panel,save?wikiSaveMoney(wikiLocalSaveState().analysis ||= wikiSaveAdvice(save)):
+      '<p>Load a save to see methods available to your character.</p>');
+  });
+}
+
+function wikiSavePage(params,legacyCombat=false){
+  const aliases={'save-training':'stats','save-time':'stats','save-progress':'stats','save-stats':'stats',
+    'save-combat':'combat','save-thieving':'thieving','save-luck':'luck','save-bank':'bank'};
+  const requested=params.get('section');
+  const current=aliases[requested]||requested;
+  const section=['combat','thieving','luck','bank'].includes(current)?current:'stats';
+  const combatMode=legacyCombat||params.get('view')==='combat';
+  const tabs=[['stats','Stats'],['combat','Combat History'],['thieving','Thieving History'],['luck','Drops and Luck'],['bank','Bank and Equipment']];
+  const shortcuts='<nav class="save-shortcuts" aria-label="Save tools">'+
+    '<a class="save-combat-action" href="#/save">Save Analyzer</a>'+
+    '<a class="save-combat-action" href="#/combat-planner">'+combatSwordsIcon()+'Combat Planner</a>'+
+    '<a class="save-combat-action" href="#/completion?save=1">'+completionGuideIcon()+'100% Training Guide</a>'+
+    '<a class="save-combat-action" href="#/money?view=personal">Money Making</a></nav>';
+  main.innerHTML='<h1>'+(combatMode?'Combat Planner':'Save Analyzer')+'</h1>'+shortcuts+wikiSaveControls()+
+    (combatMode?'':'<nav class="save-contents" aria-label="Save sections">'+tabs.map(([id,label])=>
+      '<a '+(id===section?'aria-current="page" ':'')+'href="#/save?section='+id+'">'+label+'</a>').join('')+'</nav>')+
+    '<div id="wiki-save-report"></div>';
+  const report=main.querySelector('#wiki-save-report');
+  const combat=combatMode?combatPlannerPage(report,params,null):null;
+  wikiBindSaveControls(main,save=>{
+    if(combat){combat.loadSave(save);return;}
+    const analysis=()=>wikiLocalSaveState().analysis ||=wikiSaveAdvice(save);
+    wikiSavePrivateMarkup(report,save?(wikiSaveReport(save,section,analysis)||'<p>No records in this section.</p>'):'<p>Select a save to view your '+escape(tabs.find(([id])=>id===section)[1].toLowerCase())+'.</p>');
+  });
+}
+
+function wikiSaveHomeWelcome(){
+  const title=document.querySelector('#wiki-welcome-player');
+  if(title)wikiLocalSaveWatch(title,state=>{
+    title.textContent=state.record?.save.character?'Welcome, '+state.record.save.character+'!':'Welcome to the Melvor 2 Wiki!';
+  });
 }

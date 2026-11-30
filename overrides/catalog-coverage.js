@@ -1,3 +1,67 @@
+function catalogItemSkills(node,role){
+  const cache=catalogItemSkills.cache ||= new WeakMap();
+  if(!cache.has(node)){
+    const skills={source:new Set(publicOwner(node)),use:new Set()};
+    for(const ref of incoming.get(node.key)||[]){
+      const bucket=skills[ref.role];
+      if(bucket)for(const skill of publicOwner(ref.from))bucket.add(skill);
+    }
+    for(const requirement of guideV2ReqList(node)){
+      if(bare(requirement.Type)!=='Level')continue;
+      const skill=publicNode('Skill',requirement.Data?.Component?.Entity);
+      if(skill)skills.use.add(skill);
+    }
+    cache.set(node,Object.fromEntries(Object.entries(skills).map(([key,value])=>
+      [key,[...value].sort((a,b)=>collator.compare(a.name,b.name))])));
+  }
+  return cache.get(node)[role];
+}
+
+function catalogItemSkillRows(records){
+  return records.map(node=>[
+    sortValue(link(node,true),node.name),
+    ...['source','use'].map(role=>{
+      const skills=catalogItemSkills(node,role);
+      return sortValue(skills.map(skill=>link(skill,true)).join('<br>')||'—',skills.map(skill=>skill.name).join(' · '));
+    }),
+    sortValue(escape(value(node)||'—'),node.data.SellsFor?.Quantity,true)
+  ]);
+}
+
+function catalogSkillsPage(){
+  const groups=[
+    ['Combat',combatSkills],
+    ['Passive',['Farming','Ranching']],
+    ['Non-Combat',['Woodcutting','Firemaking','Fishing','Cooking','Mining','Smithing','Fletching','Crafting','Runecrafting','Hunting','Beastcrafting','Astrology','Herblore','Thieving','Agility']]
+  ];
+  main.innerHTML='<h1>Skills</h1>'+groups.map(([title,ids])=>
+    wikiSection('skills-'+title.toLowerCase(),title,table(['Skill'],ids.map(id=>[navSkill(id)])))).join('');
+}
+
+function catalogQuestPage(){
+  const quests=(byType.get('Quest')||[]).filter(node=>!node.data.IgnoreCompletion);
+  const groups=Map.groupBy(quests,node=>bare(node.data.Category||'SideQuests'));
+  const actions=node=>(node.data.Steps||[]).flatMap(step=>step.TasksInOrder||[]);
+  const entries=[...groups].sort(([a],[b])=>(/^Act/.test(a)?0:1)-(/^Act/.test(b)?0:1)||collator.compare(a,b));
+  main.innerHTML='<h1>Quests</h1>'+entries.map(([id,rows])=>{
+    const act=/^Act(\d+)$/.exec(id);
+    const title=act?'Act '+act[1]:human(id);
+    const quests=act?rows.slice().sort((a,b)=>(Number(bare(a.id).match(/\d+/)?.[0])||0)-(Number(bare(b.id).match(/\d+/)?.[0])||0)):
+      rows.slice().sort((a,b)=>collator.compare(a.name,b.name));
+    return wikiSection('quests-'+id.toLowerCase(),title,table(['Quest','Requirements','Objectives','Rewards'],quests.map(node=>{
+      const tasks=actions(node);
+      const objectives=tasks.flatMap(task=>[
+        ...(task.ConditionGoals||[]).map(goal=>wikiTaskCondition(goal,node)),
+        ...(task.Goals||[]).map(goal=>wikiTaskObjective({...node,data:{Goal:goal}})),
+        ...(task.Costs?.Items?.length||task.Costs?.Currencies?.length?['Hand in '+wikiCosts(task.Costs,node)]:[])
+      ]);
+      const reward=node.data.Rewards;
+      return [link(node,true),requirements(node),objectives.length?wikiSaveDetails('View objectives',objectives.join('<br>')):'—',
+        reward?wikiCosts({Items:reward.Items,Currencies:reward.Currency||reward.Currencies},node):'—'];
+    })));
+  }).join('');
+}
+
 function catalogSystems(node) {
   const cache=catalogSystems.cache ||= new WeakMap();
   const cached=cache.get(node);

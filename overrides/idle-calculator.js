@@ -311,7 +311,7 @@ function idlePage(params) {
   const category = params.get('group')?.toLowerCase();
   const group = groups.find(name => name.toLowerCase() === category) || legacyGroups.get(category) || '';
   const statuses = {'':'Any result',fit:'Can idle',exceeds:'Above limit',blocked:'Blocked',
-    maxhit:'Enter your max hit',review:'Review needed'};
+    maxhit:'Max hit needed',review:'Unavailable'};
   const value = (key, fallback, min, max) => {
     const raw = params.get(key);
     return raw && Number.isFinite(Number(raw)) ? Math.max(min, Math.min(max, Number(raw))) : fallback;
@@ -322,7 +322,7 @@ function idlePage(params) {
   const vulnerability = value('damage', 0, 0, 1000);
   const maxHit = value('maxhit','',1,1000000);
   const style = styles.includes(params.get('style')) ? params.get('style') : 'Melee';
-  const status = Object.hasOwn(statuses,params.get('show')) ? params.get('show') : '';
+  const status = params.get('show')!=='review'&&Object.hasOwn(statuses,params.get('show')) ? params.get('show') : '';
   const query = (params.get('q') || '').trim().slice(0, 80);
   const locationsFor = group => areas.filter(area => !area.placeholder && (!group || group === all || area.category === group));
   const locationOptions = (group, selected) => [
@@ -336,7 +336,7 @@ function idlePage(params) {
   main.innerHTML = '<h1>Can I Idle?</h1><p>Check a fight against your Auto Eat threshold with unlimited equipped food. Enter your max HP, protection rating and armour as they appear outside combat.</p>' +
     '<form id="idle-profile"><fieldset><legend>Your character</legend><div class="idle-fields">' +
     numberField('hp', 'Max HP', hp, 1, 1000000) + numberField('protection', 'Protection rating', protection, 0, 1000000) +
-    numberField('armour', 'Armour', armour, 0, 1000000) + numberField('maxhit','Your max hit (if needed)',maxHit,1,1000000) +
+    numberField('armour', 'Armour', armour, 0, 1000000) + numberField('maxhit','Max hit needed',maxHit,1,1000000) +
     '<label>Auto Eat <select name="tier">' +
     tiers.slice(1).map((rate, i) => moneyOption(i + 1, (i + 1) + ' (' + Math.round(rate * 100) + '%)', tier)).join('') +
     '</select></label><label>Combat style <select name="style">' + styles.map(name => moneyOption(name, name, style)).join('') + '</select></label></div>' +
@@ -348,7 +348,8 @@ function idlePage(params) {
     '<fieldset><legend>Encounters</legend><div class="idle-fields"><label>Category <select name="group">' +
     moneyOption('', 'Overview', group) + groups.map(name => moneyOption(name, name, group)).join('') + '</select></label><label>Location or master <select name="target">' +
     locationOptions(group, params.get('target') || '') + '</select></label><label>Find a monster or area <input type="search" name="q" maxlength="80" value="' + escape(query) +
-    '"></label><label>Result <select name="show">' + Object.entries(statuses).map(([key, label]) => moneyOption(key, label, status)).join('') +
+    '"></label><label>Result <select name="show">' + Object.entries(statuses).filter(([key])=>key!=='review')
+      .map(([key, label]) => moneyOption(key, label, status)).join('') +
     '</select></label></div></fieldset></form>' +
     '<p id="idle-threshold" aria-live="polite">Calculating Auto Eat threshold…</p><p>Start above the Auto Eat threshold with enough equipped food to keep healing above it. ' +
     'The check assumes your entered stats stay available and covers hits, armour breaks and damaging effects. Keep any ammo, runes or other supplies your setup needs.</p>' +

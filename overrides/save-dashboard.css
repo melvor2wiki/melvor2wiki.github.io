@@ -19,7 +19,7 @@
   font-weight: 700;
 }
 
-#save-combat-jump {
+.save-shortcuts .save-combat-action {
   display: inline-flex;
   align-items: center;
   gap: .55rem;
@@ -31,8 +31,8 @@
   font-weight: 700;
 }
 
-#save-combat-jump:hover,
-#save-combat-jump:focus-visible {
+.save-shortcuts .save-combat-action:hover,
+.save-shortcuts .save-combat-action:focus-visible {
   background: #33668a;
   text-decoration: none;
 }
@@ -53,10 +53,6 @@
   width: 45ch;
   max-width: 100%;
   font-family: monospace;
-}
-
-.save-folder ol {
-  margin-block: .45rem;
 }
 
 .save-folder-status:empty {
@@ -90,3 +86,9 @@
 #wiki-save-report section {
   scroll-margin-top: 4rem;
 }
+.save-shortcuts { display:flex; flex-wrap:wrap; gap:.6rem; margin:0 0 1rem; }
+.save-shortcuts a { margin:0; }
+.save-contents { padding:.35rem .7rem; gap:.4rem .9rem; }
+.save-contents a[aria-current="page"] { color:var(--text,#f8fafc); font-weight:700; }
+#wiki-save-status:empty,.save-folder-status:empty { display:none; }
+.save-steam-path { margin:.65rem 0; }

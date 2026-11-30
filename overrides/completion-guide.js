@@ -46,6 +46,9 @@ function completionGuideStory(save,named) {
     ['Opening supplies',all('Skill',['Woodcutting','Mining','Smithing','Fletching']),
       all('Item',['NormalBow','StoneArrows','CopperSword']),
       'Craft the bow and arrows for Pointy Preparation. Keep three Copper Swords for the next quest before making spare weapons.'],
+    ['Start Astrology early',ref('Skill','Astrology'),
+      ref('AstrologyConstellation','Iridan')+' / '+ref('AstrologyConstellation','Syllia'),
+      'After the starter quests, study constellations that speed up the skills you’ll train next. Take useful bonuses as they open. Save the Syllia choices for Act 2 and unlock the Iridan smithing node before the scale hunt.'],
     ['Food and steady upgrades',all('Skill',['Fishing','Cooking','Farming']),
       all('Item',['RawSardine','Shrimp'])+' / '+all('ShopPurchase',['CopperReel','SprinklersI']),
       'Fish the 15 sardines while the quest objective is active. Keep food for the next fights. Start plots early and buy watering automation when you can keep the plots supplied.'],
@@ -67,7 +70,7 @@ function completionGuideStory(save,named) {
     ['Dracolith scale hunt',all('Skill',['Astrology','Smithing','Attack','Strength']),
       ref('AstrologyNode','IridanMajor2')+' / '+ref('Item','DragonruneGreatsword'),
       'Unlock the bar recipe and forge the greatsword before chasing scales. Use Slash to break through armour in the modeled setup. Keep the common ore, bars and gems from the hunt for later tasks. Check incoming damage and food before idling.'],
-    ['Finish the log',all('Skill',['Astrology','Ranching','Hunting','Agility','Thieving']),
+    ['Finish the log',all('Skill',['Ranching','Hunting','Agility','Thieving']),
       '<a href="#/pets">Pets</a> / <a href="#/money">Money Making Guide</a>',
       'Collect missing recipes, dungeon loot and guild tasks. Leave standalone pet grinds for last so every earlier XP gain gets a chance first.']
   ];
@@ -89,9 +92,9 @@ function completionGuidePage(params) {
     '<input id="completion-file" type="file" accept=".sav,.bak,application/octet-stream">'+
     '<button type="button" id="completion-recent">Use last import</button>'+
     '<button type="button" id="completion-fresh" hidden>Fresh character</button></div><p id="completion-status" role="status"></p>'+
-    '<div class="combat-fields"><button type="button" id="completion-quick-mode" aria-pressed="true">Quick guide</button>'+
+    '<div class="combat-fields"><button type="button" id="completion-quick-mode" aria-pressed="true">Completion Guide</button>'+
     '<button type="button" id="completion-full-mode" aria-pressed="false">Full walkthrough</button></div>'+
-    '<section id="completion-simple" class="wiki-section"><h2>Quick guide</h2><div></div></section>'+
+    '<section id="completion-simple" class="wiki-section"><h2>Completion Guide</h2><div></div></section>'+
     '<section id="completion-walkthrough" class="wiki-section" hidden><h2>Full walkthrough</h2>'+
     '<div id="completion-route-summary" role="status"></div><div class="combat-fields">'+
     '<label>Phase<select id="completion-phase"></select></label>'+
@@ -192,22 +195,15 @@ function completionGuidePage(params) {
     if(planned){renderWalkthrough();return;}
     const token=++routeToken;
     const active=()=>routeSummary.isConnected&&token===routeToken;
-    if(!save&&typeof completionPreparedRoute==='function'){
-      try {
-        const compiled=await completionPreparedRoute();
-        if(active())applyRoute(compiled);
-        return;
-      }catch { if(!active())return; }
-    }
     if(saveKey&&completionRecentPlan?.key===saveKey){
       applyRoute(completionRecentPlan.route);
       return;
     }
     const attack=publicNode('Skill','Attack');
-    const sword=save?privateWikiIcon(attack,kit):icon(attack);
-    put(routeSummary,'<p class="completion-route-loading"><span class="completion-route-spinner" aria-hidden="true">'+
-      (sword?(save?'<img class="icon" alt="" src="'+escape(sword)+'">':sword):'⚔')+
-      '</span><span><strong>Building your walkthrough</strong><br><span class="completion-route-stage">Checking your progress…</span></span></p>');
+    const sword=save&&privateWikiIcon(attack,kit);
+    routeSummary.innerHTML='<p class="completion-route-loading"><span class="completion-route-spinner" aria-hidden="true">'+
+      (sword?'<img class="icon" alt="" src="'+escape(sword)+'">':icon(attack)||'⚔')+
+      '</span><span><strong>Building your walkthrough</strong><br><span class="completion-route-stage">Checking your progress…</span></span></p>';
     const stage=routeSummary.querySelector('.completion-route-stage');
     routeTable.setAttribute('aria-busy','true');
     phaseField.disabled=routeQuery.disabled=routePrev.disabled=routeNext.disabled=routePrevBottom.disabled=routeNextBottom.disabled=true;
@@ -222,6 +218,11 @@ function completionGuidePage(params) {
       return completed.get(key);
     };
     try {
+      if(!save&&typeof completionPreparedRoute==='function'){
+        const compiled=await completionPreparedRoute().catch(()=>null);
+        if(!active())return;
+        if(compiled){applyRoute(compiled);return;}
+      }
       const priority=typeof completionPublishedPriority==='string'?completionPublishedPriority:'source-aware';
       const run=completionRoutePlan(save,profile,isDone,priority);
       let checkpoint=performance.now();
@@ -319,7 +320,10 @@ function completionGuidePage(params) {
       if (!root.isConnected||token!==request) return;
       update(read,key);
       status.textContent='Checklist updated from your local save.';
-      if(remember)wikiSaveCache('write',selected.slice()).catch(()=>{});
+      if(remember){
+        wikiLocalSaveAccept(selected,read);
+        wikiSaveCache('write',selected.slice()).catch(()=>{});
+      }
     } catch {
       if (root.isConnected&&token===request) status.textContent='Could not read this Melvor Idle 2 save.';
     }

@@ -17,6 +17,10 @@ button,input,select,textarea,.button { border-radius:0 !important; }
 .completion-route-spinner .icon { width:100%; height:100%; margin:0; }
 @keyframes completion-sword-spin { to { transform:rotate(1turn); } }
 @media(prefers-reduced-motion:reduce) { .completion-route-spinner { animation:none; } }
+.xp-table-grid { display:flex; align-items:flex-start; flex-wrap:wrap; gap:1rem; }
+.xp-table-grid .table-frame { margin:0; }
+.xp-table-grid th:first-child,.xp-table-grid td:first-child { padding-inline:.35rem; width:2.65rem; }
+#wiki-welcome-player { font-size:1.5rem; }
 @media(min-width:851px) {
   .shell:has(.entity-v2),.shell:has(.training-guide-v2) { grid-template-columns:175px minmax(0,1fr); }
   .shell:has(.entity-v2) .wiki-rightbar,.shell:has(.training-guide-v2) .wiki-rightbar { display:none; }

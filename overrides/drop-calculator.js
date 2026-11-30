@@ -837,6 +837,7 @@ function dropEstimateBind(sources, {pet,guide=false} = {}) {
       if (current!==importAttempt||!section.isConnected) return;
       const decoded=wikiSaveProfile(parsed);
       if (remember) {
+        wikiLocalSaveAccept(file,parsed);
         const written=wikiSaveCache('write',file.slice()).catch(()=>false);
         showStatus('Save loaded.');
         written.then(ok=>{

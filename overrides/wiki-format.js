@@ -152,6 +152,8 @@ function formatV2Pets() {
   dropEstimateBind([],{guide:true});
 }
 function publicRoute(screen, params) {
+  if(screen==='categoria'&&params.get('id')==='skills'){catalogSkillsPage();return true;}
+  if(screen==='categoria'&&params.get('id')==='quests'){catalogQuestPage();return true;}
   if (screen === 'famiglie') {
     catalogIndex();
     return true;
@@ -180,6 +182,10 @@ function publicRoute(screen, params) {
   return false;
 }
 function publicFinishPage() {
+  queueMicrotask(()=>{
+    wikiLocalSaveStart();
+    wikiSaveHomeWelcome();
+  });
   formatV2OriginalFinishPage();
   astrologyBind();
   main.querySelectorAll('section#requirements').forEach(s => {

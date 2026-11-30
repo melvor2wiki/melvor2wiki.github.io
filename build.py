@@ -112,18 +112,22 @@ app=app.replace('dataRows(results.slice((page - 1) * pageSize, page * pageSize))
 app=app.replace('escape(typeName(node.type)), [...(owners.get(node.key) || [])].map(owner => link(owner)).join(" · ") || "—",',
     'escape(typeName(node.type)), catalogSystems(node).map(owner => link(owner)).join(" · ") || "—",')
 app=app.replace('  const ordering = params.get("ordine") || "nome";',
-    '  const itemIndex = screen === "categoria" && params.get("id") === "items";\n'
+    '  const itemIndex = screen === "categoria" && ["items","equipment"].includes(params.get("id"));\n'
     '  const requestedOrder = params.get("ordine");\n'
-    '  const ordering = itemIndex && ["tipo", "tempo", "xp"].includes(requestedOrder) ? "nome" : requestedOrder || "nome";')
+    '  const ordering = itemIndex && requestedOrder==="sistema" ? "skill-source" : itemIndex && ["tipo", "tempo", "xp"].includes(requestedOrder) ? "nome" : requestedOrder || "nome";\n'
+    '  const orderKeys = itemIndex ? ["nome","skill-source","skill-use","prezzo"] : listOrderKeys;')
 app=app.replace('sistema: n => [...(owners.get(n.key) || [])].map(owner => owner.name).join(" · "),',
-    'sistema: n => catalogSystems(n).map(owner => owner.name).join(" · "),')
+    'sistema: n => catalogSystems(n).map(owner => owner.name).join(" · "),\n'
+    '    "skill-source": n => catalogItemSkills(n,"source").map(skill=>skill.name).join(" · "),\n'
+    '    "skill-use": n => catalogItemSkills(n,"use").map(skill=>skill.name).join(" · "),')
 app=app.replace('[["nome", "Name"], ["tipo", "Type"], ["sistema", "Skill / System"],\n'
     '      ["prezzo", "Sell Price"], ["tempo", "Time"], ["xp", "XP"]], ordering)',
-    '[["nome", "Name"], ...(types.length > 1 ? [["tipo", "Type"]] : []), ["sistema", "Skill / System"],\n'
+    '[["nome", "Name"], ...(types.length > 1 ? [["tipo", "Type"]] : []), ...(itemIndex ? [["skill-source","Skill Source"],["skill-use","Skill Use"]] : [["sistema", "Skill / System"]]),\n'
     '      ["prezzo", "Sell Price"], ...(itemIndex ? [] : [["tempo", "Time"], ["xp", "XP"]])], ordering)')
 app=app.replace('table(listHeaders, dataRows(results.slice((page - 1) * pageSize, page * pageSize), screen === "famiglia"), true)',
-    'table(itemIndex ? listHeaders.slice(0, 4) : listHeaders, dataRows(results.slice((page - 1) * pageSize, page * pageSize), screen === "famiglia")'
-    '.map(row => itemIndex ? row.slice(0, 4) : row), true)')
+    'table(itemIndex ? ["Name","Skill Source","Skill Use","Sell Price"] : listHeaders, itemIndex ? '
+    'catalogItemSkillRows(results.slice((page - 1) * pageSize, page * pageSize)) : dataRows(results.slice((page - 1) * pageSize, page * pageSize), screen === "famiglia"), true)')
+app=app.replace('listOrderKeys.indexOf(ordering)', 'orderKeys.indexOf(ordering)').replace('listOrderKeys[Number(header.dataset.sortField)]','orderKeys[Number(header.dataset.sortField)]')
 app=app.replace("n.type === 'Enemy' || actionTypes.has(n.type) ||", "n.type === 'Enemy' || actionTypes.has(n.type) || catalogFeatured(n.type) ||",1)
 app=app.replace('if (name === "Magic") sections.push(...wikiSpellSections());',
     'if (name === "Magic") sections.push(...wikiSpellSections(), ["imbuements", "Magic Imbuements", catalogImbuements(false)]);')
@@ -268,6 +272,10 @@ app = app.replace("escape(title) +\n  '</strong> '", "escape(title) +\n  ':</str
 app = app.replace('["items", "equipment", "skills", "actions", "areas", "enemies", "combat"].map(navGroup)',
                   '["items", "equipment", "skills", "areas", "enemies", "combat"].map(navGroup)')
 app = app.replace('>Experience Table</a>', '>XP Table</a>').replace('<h1>Experience Table</h1>', '<h1>XP Table</h1>')
+app = app.replace('table(["Level", "Cumulative XP", "XP from Previous Level"], rows, true);',
+    '\'<div class="xp-table-grid">\' + [rows.slice(0,50),rows.slice(50)].map(part=>table(["LVL","Cumulative XP","XP from Previous Level"],part,true)).join("") + \'</div>\';')
+app = app.replace('+ escape(title) +\n  \':</strong> \'', '+ (title==="Combat" ? navGroup("combat") : escape(title)) +\n  \':</strong> \'')
+app = app.replace('<h2>Welcome to the Melvor 2 Wiki!</h2>', '<h2 id="wiki-welcome-player">Welcome to the Melvor 2 Wiki!</h2>')
 app = app.replace('    \'<a href="#/famiglie">Game Data Index</a>\',\n', '')
 app, outline_count = re.subn(r'  const outline = document.getElementById\("article-outline"\);\n.*?(?=  publicFinishPage\(\);)', '', app, flags=re.S)
 assert outline_count == 1
@@ -307,6 +315,7 @@ markup,count=re.subn(r'(<div class="sidebar-group"><h3>Tools</h3>).*?(<a href="h
 assert count == 1, 'Unexpected sidebar tools markup'
 markup = markup.replace('<a href="#/categoria?id=equipment">Equipment</a><a href="#/categoria?id=enemies">Monsters</a>',
                         '<a href="#/categoria?id=combat">Combat</a>')
+markup = markup.replace('<a href="#/categoria?id=areas">Combat Areas and Dungeons</a>', '')
 markup, rightbar_count = re.subn(r'^    <aside class="wiki-rightbar"[^\n]*</aside>\n', '', markup, flags=re.M)
 assert rightbar_count == 1, 'Unexpected article sidebar markup'
 html.write_text(markup.replace('Player Activity ↗','Player Activity ↗\ufe0e'),encoding='utf-8')
