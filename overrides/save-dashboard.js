@@ -572,7 +572,7 @@ function wikiSavePage(params,legacyCombat=false,subpage=''){
   const pages=combatMode?'':'<nav class="save-report-links" aria-label="Save reports">'+tabs.filter(([id])=>id!=='luck').map(([,label,path])=>
     '<a href="#/'+path+'"'+(selected?.[2]===path?' aria-current="page"':'')+'>'+label+'</a>').join('')+'</nav>';
   const coins=publicNode('Currency','GoldPieces'),orb=publicNode('Item','DrownedOrb');
-  const shortcuts=!combatMode&&(!selected||selected[0]==='luck')?links([['#/combat-planner',combatSwordsIcon()+'Combat Planner'],['#/completion?save=1',completionGuideIcon()+'100% Training Guide'],
+  const shortcuts=!combatMode?links([['#/combat-planner',combatSwordsIcon()+'Combat Planner'],['#/completion?save=1',completionGuideIcon()+'100% Training Guide'],
     ['#/money?view=personal',(coins?icon(coins):'')+'Money Making'],['#/save-luck',(orb?icon(orb):'')+'Luck and Drops',selected?.[0]==='luck']]):'';
   main.innerHTML='<h1>'+(combatMode?'Combat Planner':selected?.[1]||'Save Analyzer')+'</h1>'+wikiSaveControls(!combatMode&&!selected)+shortcuts+pages+
     '<div id="wiki-save-report"></div>';
