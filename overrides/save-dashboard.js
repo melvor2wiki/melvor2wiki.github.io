@@ -452,7 +452,7 @@ function wikiLocalSaveSignature(file){
 
 function wikiLocalSaveDisconnect(state,clear=false){
   ++state.epoch;
-  Object.assign(state,{handle:null,sync:'',signature:'',busy:false});
+  Object.assign(state,{handle:null,sync:'',signature:'',busy:false,linking:false});
   if(clear)state.record=state.analysis=null;
   wikiLocalSaveNotify();
   return state.epoch;
@@ -534,8 +534,8 @@ function wikiSaveControls(settings=false){
     '<input type="file" id="wiki-save-file" accept=".sav,.bak,application/octet-stream">'+
     '<button id="wiki-save-clear" type="button" hidden>Clear save</button>'+
     '<span id="wiki-save-date" hidden></span></div>'+
-    '<div class="save-controls" data-save-link-controls hidden><button type="button" data-save-link>Link save for Auto-Read</button>'+
-    '<button type="button" data-save-unlink hidden>Stop Auto-Read</button><span data-save-link-status aria-live="polite"></span></div>'+
+    '<div class="save-controls" data-save-link-controls><label><input type="checkbox" data-save-auto aria-describedby="wiki-save-link-status" disabled> Auto-Read Save</label>'+
+    '<button type="button" data-save-link hidden>Resume Auto-Read</button><span id="wiki-save-link-status" aria-live="polite"></span></div>'+
     '<details class="save-steam-path"><summary>Steam folder path</summary>'+wikiSaveFolderHelp()+'</details>'+
     '<p id="wiki-save-status" role="status"></p></div>';
 }
@@ -558,25 +558,26 @@ function wikiBindSaveControls(container,render){
     return;
   }
   const status=container.querySelector('#wiki-save-status'),date=container.querySelector('#wiki-save-date');
-  const linkControls=container.querySelector('[data-save-link-controls]'), connect=container.querySelector('[data-save-link]');
-  const unlink=container.querySelector('[data-save-unlink]'), syncStatus=container.querySelector('[data-save-link-status]');
-  linkControls.hidden=typeof window.showOpenFilePicker!=='function';
+  const auto=container.querySelector('[data-save-auto]'), connect=container.querySelector('[data-save-link]');
+  const syncStatus=container.querySelector('#wiki-save-link-status');
+  const supported=typeof window.showOpenFilePicker==='function';
   wikiBindSaveFolderHelp(container);
   wikiLocalSaveWatch(field,state=>{
     clear.hidden=!state.record;
     date.textContent=displayDate(state.record);
     date.hidden=!date.textContent;
-    unlink.hidden=!state.handle;
+    auto.checked=Boolean(state.handle||state.linking);
+    auto.disabled=!supported||state.busy;
     connect.disabled=state.busy;
-    connect.hidden=Boolean(state.handle&&['active','checking'].includes(state.sync));
+    connect.hidden=!supported||!state.handle||!['permission','missing','retry'].includes(state.sync);
     connect.textContent=state.sync==='permission'?'Resume Auto-Read':['missing','retry'].includes(state.sync)?'Relink save':'Link save for Auto-Read';
-    syncStatus.textContent=({
+    syncStatus.textContent=!supported?'This browser supports manual save import. Use desktop Chrome or Edge for Auto-Read.':({
       active:'Auto-Read on · every 60 seconds',
       checking:'Checking linked save…',
       permission:'Browser permission needed to resume.',
       missing:'Linked file moved or was replaced. Relink it to continue.',
       retry:'Save is temporarily unreadable. The last valid copy is still loaded.'
-    })[state.sync]||'';
+    })[state.sync]||'Off · select a save to turn it on.';
     if(state.sync==='cache'&&!state.record)status.textContent='Could not restore the previous import. Choose the save again.';
     if(previous!==state.record){previous=state.record;render(state.record?.save||null,state.record);}
   });
@@ -587,6 +588,7 @@ function wikiBindSaveControls(container,render){
     status.textContent='Reading save…';
     const state=wikiLocalSaveState(),epoch=++state.epoch;
     state.busy=true;
+    state.linking=false;
     try{
       const record=await wikiLocalSaveDecode(file,true);
       if(epoch!==state.epoch)return;
@@ -601,9 +603,9 @@ function wikiBindSaveControls(container,render){
       if(epoch===state.epoch){state.busy=false;wikiLocalSaveNotify();}
     }
   });
-  connect.addEventListener('click',async()=>{
+  const linkSave=async()=>{
     const state=wikiLocalSaveState(),epoch=++state.epoch;
-    state.busy=true;
+    state.busy=state.linking=true;
     wikiLocalSaveNotify();
     status.textContent='';
     try{
@@ -621,15 +623,17 @@ function wikiBindSaveControls(container,render){
     }catch(error){
       if(epoch===state.epoch&&error.name!=='AbortError')status.textContent='Could not link this save. Try again or import it manually.';
     }finally{
-      if(epoch===state.epoch){state.busy=false;wikiLocalSaveNotify();}
+      if(epoch===state.epoch){state.busy=state.linking=false;wikiLocalSaveNotify();}
     }
-  });
-  unlink.addEventListener('click',async()=>{
+  };
+  const stopAutoRead=async()=>{
     const state=wikiLocalSaveState(),epoch=wikiLocalSaveDisconnect(state);
     state.channel?.postMessage('stop');
     const stopped=await wikiLocalSaveStore(['remove',null,'watch-save']).then(()=>true,()=>false);
     if(epoch===state.epoch)status.textContent=stopped?'Auto-Read stopped.':'Auto-Read stopped in this tab. Browser storage is unavailable.';
-  });
+  };
+  auto.addEventListener('change',()=>auto.checked?linkSave():stopAutoRead());
+  connect.addEventListener('click',linkSave);
   clear.addEventListener('click',async()=>{
     const state=wikiLocalSaveState(),epoch=wikiLocalSaveDisconnect(state,true);
     state.channel?.postMessage('clear');

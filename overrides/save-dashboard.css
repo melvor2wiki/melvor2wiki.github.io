@@ -15,7 +15,8 @@
   display: none;
 }
 [data-save-link-controls] { margin-top:.65rem; }
-[data-save-link-controls][hidden] { display:none; }
+[data-save-link-controls] label { display:inline-flex; align-items:center; gap:.4rem; }
+#wiki-save-link-status { font-size:.9em; }
 
 #wiki-save-date { font-weight:700; }
 .save-file-panel { margin:1rem 0 1.25rem; }

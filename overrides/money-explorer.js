@@ -1,6 +1,6 @@
 function moneyViewTabs(view) {
   return '<nav class="save-shortcuts" aria-label="Money making views">'+
-    [['','Best Overall'],['personal','Best for My Save'],['all','All Methods']]
+    [['','Best Overall'],['personal','Best for My Save']]
       .map(([id,name])=>'<a class="save-combat-action" href="'+route('money',id?{view:id}:{})+'"'+
         (id===(view||'')?' aria-current="page"':'')+'>'+name+'</a>').join('')+'</nav>';
 }
@@ -13,8 +13,17 @@ function moneyExplorerEntries() {
     ['FarmingRecipe','Farming','Passive'],['RanchingAnimal','Ranching','Passive'],
     ['Dungeon','Combat','Clear'],['HuntingAnimal','Hunting','Hunt'],
     ['AgilityCourse','Agility','Clear'],['GrainMillRecipe','Farming','Manual'],
-    ['Enemy','Combat','Combat']
+    ['Enemy','Combat','Combat'],['ThievingRecipe','Thieving','Thieving']
   ]) for(const n of byType.get(type)||[]) if(!entries.has(n.key))add(n,skill,group);
+  for(const type of ['ArtisanRecipe','CookingRecipe','HerbloreRecipe']){
+    for(const n of byType.get(type)||[]){
+      if(entries.has(n.key))continue;
+      const skill=type==='CookingRecipe'?'Cooking':type==='HerbloreRecipe'?'Herblore':bare(publicOwner(n)[0]?.id||'');
+      const seconds=type==='HerbloreRecipe'?['Preparing','Heating','Stirring','Bottling'].reduce((sum,phase)=>
+        sum+(phase==='Bottling'?10:1)*n.data['Base'+phase+'Interval'],0)/1000:actionTime(n)/1000;
+      if(skill)add(n,skill,'Crafting',seconds);
+    }
+  }
   for(const [type,skill] of [['WoodcuttingRecipe','Woodcutting'],['MiningRecipe','Mining'],['FiremakingRecipe','Firemaking']]){
     for(const n of byType.get(type)||[]){
       if(entries.has(n.key))continue;
@@ -31,14 +40,44 @@ function moneyEncounterLocations(n) {
     .filter(node=>node?.type==='CombatArea'&&!node.data.Rewards);
 }
 
+function moneyCombatSupplyEstimate(n,level) {
+  if(!payload.monsters.enemies[bare(n.id)])return null;
+  const setup=moneyCombatEstimate({n},level).best;
+  if(!(setup?.fighting>0&&Number.isFinite(setup.seconds)))return null;
+  const supplies=setup.qty>0&&setup.food?[{Item:setup.food.path.id,Quantity:setup.qty}]:[];
+  return {time:setup.fighting+3,items:supplies,seconds:setup.seconds,cash:setup.cost};
+}
+
+function moneyDungeonSupplyEstimate(n,level) {
+  const waves=n.data.Enemies||[], items=new Map();
+  let time=0,seconds=0,cash=0;
+  if(!waves.length||moneyRecurringInputs(n)?.length!==0)return null;
+  for(const wave of waves){
+    const total=(wave.Enemies||[]).reduce((sum,row)=>sum+row.Weight,0);
+    if(!(total>0))return null;
+    for(const row of wave.Enemies){
+      const enemy=publicNode('Enemy',row.Enemy), fight=enemy&&moneyCombatSupplyEstimate(enemy,level);
+      if(!fight)return null;
+      const count=(wave.Count||1)*row.Weight/total;
+      time+=count*fight.time;
+      seconds+=count*fight.seconds;
+      cash+=count*fight.cash;
+      for(const item of fight.items)items.set(item.Item,(items.get(item.Item)||0)+count*item.Quantity);
+    }
+  }
+  return {time,seconds,cash,items:[...items].map(([Item,Quantity])=>({Item,Quantity}))};
+}
+
 function moneyExplorerSources({kills,clears,cost},profile,level) {
   const allowed=node=>profile?profile.eligible(node,null,{deferLoadout:true}):moneyEligible(node,level);
-  if(!kills&&!clears)return [];
-  return [
-    ...(kills>0?(byType.get('Enemy')||[]).filter(node=>allowed(node)&&moneyEncounterLocations(node).some(allowed))
-      .map(node=>[node,kills,node.data.Drops]):[]),
-    ...(clears>0?(byType.get('Dungeon')||[]).filter(allowed).map(node=>[node,clears,node.data.Rewards]):[])
-  ].flatMap(([node,pace,rewards])=>{
+  const enemies=(!profile||kills>0)?(byType.get('Enemy')||[]).filter(node=>allowed(node)&&moneyEncounterLocations(node).some(allowed)):[];
+  const dungeons=(!profile||clears>0)?(byType.get('Dungeon')||[]).filter(allowed):[];
+  return [...enemies,...dungeons].flatMap(node=>{
+    const dungeon=node.type==='Dungeon', pace=dungeon?clears:kills, rewards=dungeon?node.data.Rewards:node.data.Drops;
+    if(!rewards||moneyRecurringInputs(node)?.length!==0)return [];
+    const reference=pace>0?{time:3600/pace,items:[]}:
+      dungeon?moneyDungeonSupplyEstimate(node,level):moneyCombatSupplyEstimate(node,level);
+    if(!reference)return [];
     const items=new Map();
     const add=(item,qty)=>{if(item&&qty>0)items.set(item,(items.get(item)||0)+qty);};
     for(const row of rewards?.FixedItems||[])add(row.Item,moneyAverage(row));
@@ -46,7 +85,8 @@ function moneyExplorerSources({kills,clears,cost},profile,level) {
       const total=Table.reduce((sum,row)=>sum+row.Weight,0);
       if(total>0)for(const row of Table)add(row.Item,moneyAverage(row)*row.Weight*Chance/total);
     }
-    return items.size?[{node,time:3600/pace,items:[],cash:cost,outputs:[...items].map(([id,qty])=>({id,qty}))}]:[];
+    return items.size?[{node,time:reference.time,items:reference.items,cash:cost,creditOutputs:true,reference:!pace,
+      outputs:[...items].map(([id,qty])=>({id,qty}))}]:[];
   });
 }
 
@@ -75,33 +115,55 @@ function moneyExplorerCycle(entry,settings,profile,forSave) {
   if(group==='Combat') {
     const locations=moneyEncounterLocations(n);
     if(!locations.length)return {note:'No verified repeatable fight with individual loot. Check the encounter or dungeon rewards.'};
-    if(profile&&!locations.some(area=>profile.eligible(area,null,{deferLoadout:true})))return {note:'No eligible area confirmed in this save.'};
+    if(!locations.some(area=>profile?profile.eligible(area,null,{deferLoadout:true}):moneyEligible(area,level)))return {note:'No eligible area at this level.'};
     const {gp}=moneyLootValue(d.Drops,price);
     if(kills>0)return measured(kills,gp,'Per kill at your entered pace.');
-    const original=moneyRows().find(row=>row.n===n&&row.group==='Combat');
-    const base=!profile&&original?moneyCombatEstimate(original,level).best:null;
-    return base?{gp,cash:base.cost,seconds:base.seconds,note:'Reference melee setup, including food replacement.'}:
+    const base=!profile?moneyCombatSupplyEstimate(n,level):null;
+    return base?{gp,cash:base.cash+cost,seconds:base.seconds,note:'Reference melee estimate, including food replacement.'}:
       {gp,note:'Enter kills per hour for this encounter.'};
   }
-  if(n.type==='Dungeon')return measured(clears,moneyLootValue(d.Rewards,price).gp,'Per clear. Only dungeon completion rewards count.');
+  if(n.type==='Dungeon'){
+    const gp=moneyLootValue(d.Rewards,price).gp;
+    if(moneyRecurringInputs(n)?.length!==0)return {gp,note:'Required charges are unpriced.'};
+    const base=!profile&&clears===0?moneyDungeonSupplyEstimate(n,level):null;
+    if(base)return {gp,cash:base.cash+cost,seconds:base.seconds,note:'Reference melee estimate across dungeon waves, with food. Completion rewards only.'};
+    return measured(clears,gp,'Per clear. Only dungeon completion rewards count.');
+  }
   if(n.type==='AgilityCourse') {
     const reward=d.CompletionRewards||{}, entryCost=d.EntryCost||{};
     const consumes=entryCost.Items?.length||entryCost.Currencies?.some(row=>bare(row.Currency)!=='GoldPieces');
     if(consumes)return {note:'Has an entry cost outside the priced GP model.'};
     return measured(clears,moneyLootValue(reward,price).gp,'Standard completion rewards. Timed bonuses are excluded.',currencies(entryCost.Currencies||[]));
   }
-  if(group==='Hunt')return measured(hunts,products(d.Products||[]),'Ordinary species. Enter successful hunts per hour and the average trap and bait cost per success.');
+  if(group==='Hunt'){
+    const eligible=item=>profile?profile.eligible(item,skill):moneyEligible(item,level);
+    const gp=products(d.Products||[]);
+    const routes=moneyHuntRecipes(n,eligible).flatMap(recipe=>{
+      const inputs=ingredients==='gather'?recipe.items.map(row=>({qty:row.Quantity,path:settings.source.paths.get(row.Item)})):[];
+      if(inputs.some(row=>!row.path)||stock&&recipe.items.some(row=>(profile.stock.get(row.Item)||0)<Math.ceil(row.Quantity)))return [];
+      const actionSeconds=hunts>0?3600/hunts:recipe.time;
+      const byproducts=moneyInputByproducts(inputs,price);
+      const cash=cost+inputs.reduce((sum,row)=>sum+row.qty*row.path.cash,0)+
+        (ingredients==='bank'?recipe.items.reduce((sum,row)=>sum+row.Quantity*moneyQuote(row.Item),0):0);
+      return [{gp:gp+byproducts,cash,inputs,byproducts,actionSeconds,seconds:actionSeconds+inputs.reduce((sum,row)=>sum+row.qty*row.path.seconds,0),
+        note:(hunts>0?'Entered successful hunts/hour.':'Base hunting estimate with tracking and retries.')+
+          ' Includes replacement traps. Ordinary species, without bait or journal bonuses.'}];
+    });
+    return routes.sort((a,b)=>moneyCycleHourly(b)-moneyCycleHourly(a))[0]||{gp,note:'No repeatable source for a compatible trap.'};
+  }
   if(group==='Passive'){
     if(n.type==='RanchingAnimal')return {note:'Net rate needs the herd’s feeding, lifespan and replacement costs.'};
     const regrows=d.RegrowInterval>0?Math.max(0,d.Regrows||0):0;
     const seeds=d.Ingredients?.Items||[];
-    const model=ingredients==='gather'?(profile?item=>item&&settings.source.paths.get(item.id):settings.seedSource):null;
+    const model=ingredients==='gather'?item=>item&&(settings.source.paths.get(item.id)||(!profile&&settings.seedSource(item,level))):null;
     const sources=model&&seeds.map(row=>model(publicNode('Item',row.Item),level));
     if(sources?.some(source=>!source))return {note:'Seed time unavailable. Banked mode shows the sell-price opportunity cost.'};
+    if(stock&&seeds.some(row=>(profile.stock.get(row.Item)||0)<row.Quantity))return {note:'Insufficient seeds in the bank.'};
     const time=(d.BaseInterval+d.RegrowInterval*regrows)/1000;
     const seedSeconds=sources?sources.reduce((total,source,i)=>total+source.seconds*seeds[i].Quantity,0):0;
     const seedCash=sources?sources.reduce((total,source,i)=>total+(source.cash||0)*seeds[i].Quantity,0):products(seeds);
-    return {gp:products(d.Product?[d.Product]:[])*(1+regrows),cash:seedCash,seconds:time+seedSeconds,
+    const inputs=sources?sources.flatMap((path,i)=>path.used?[{path,qty:seeds[i].Quantity}]:[]):[];
+    return {gp:products(d.Product?[d.Product]:[])*(1+regrows),cash:seedCash,seconds:time+seedSeconds,actionSeconds:time,inputs,
       note:'Per plot, including regrowth. '+(sources?'Seed acquisition is counted before planting.':'Seeds use their sell value.')+' Assumes healthy crops.'};
   }
   if(n.type==='GrainMillRecipe')return {note:'Production interval unavailable in the indexed recipe.'};
@@ -112,12 +174,18 @@ function moneyExplorerCycle(entry,settings,profile,forSave) {
   const mining=skill==='Mining'&&(profile?.mining?.(n)||miningCycle(n));
   const sightings=moneySightingsInput(n,mining);
   if(sightings){
-    if(ingredients!=='bank')return {note:'Consumes a Sightings Log on every hit. Choose banked stock to estimate mining time while logs last.'};
     const {item,quantity}=sightings;
+    const gp=[...moneyGatheredOutputs(entry,mining.active,mining)].reduce((sum,[id,qty])=>sum+qty*price(id),0);
+    if(ingredients!=='bank'){
+      const path=settings.source?.paths.get(item.id);
+      if(!path)return {gp,note:'Consumes a Sightings Log on every hit. Log acquisition time is unavailable.'};
+      const inputs=[{qty:quantity,path}], byproducts=moneyInputByproducts(inputs,price);
+      return {gp:gp+byproducts,cash:path.cash*quantity,seconds:mining.active+path.seconds*quantity,actionSeconds:mining.active,inputs,byproducts,
+        note:'Includes mining and the expected time to obtain sightings logs. Astrology uses base logs per sighting.'};
+    }
     const available=profile?(profile.stock.get(item.id)||0)+(settings.save.toolbelts.get('Mining')?.get(namespaced('MiningSightingsLog'))?.id===item.id?
       settings.save.toolbelts.get('Mining').get(namespaced('MiningSightingsLog')).quantity:0):null;
     if(available!==null&&available<=0)return {note:'No matching Sightings Logs found in the save.'};
-    const gp=[...moneyGatheredOutputs(entry,mining.active,mining)].reduce((sum,[id,qty])=>sum+qty*price(id),0);
     return {gp,cash:moneyQuote(item.id)*quantity,seconds:mining.active,sightings:{item,quantity,available,interval:mining.interval},
       note:'Uses '+number(quantity)+' Sightings Logs per expected break. Rate applies while logs last.'};
   }
@@ -134,7 +202,7 @@ function moneyExplorerCycle(entry,settings,profile,forSave) {
   const cash=currencies(currenciesIn)+inputs.reduce((total,row)=>total+row.qty*row.path.cash,0)+
     (ingredients==='bank'?recurring.reduce((total,row)=>total+row.Quantity*moneyQuote(row.Item),0):0);
   const seconds=active+inputs.reduce((total,row)=>total+row.qty*row.path.seconds,0);
-  return {gp:sales+byproducts,cash,seconds,inputs,byproducts,note:ingredients==='bank'?'Banked inputs valued at shop sell prices.':'Includes time to gather and process inputs.'};
+  return {gp:sales+byproducts,cash,seconds,actionSeconds:active,inputs,byproducts,note:ingredients==='bank'?'Banked inputs valued at shop sell prices.':'Includes time to gather and process inputs.'};
 }
 
 function moneyExplorer(params) {
@@ -142,13 +210,13 @@ function moneyExplorer(params) {
   const selected=classes.includes(params.get('skill'))?params.get('skill'):'All';
   const level=moneyRepairNumbers(params.get('level')), bySave=params.get('save')==='1';
   const detail=byKey.get(params.get('action'));
-  const query=(params.get('q')||'').slice(0,80);
+  const query=(params.get('q')||params.get('method')||'').slice(0,80);
   const quantity=key=>Math.max(0,Math.min(1e9,Number(params.get(key))||0));
   const pace=quantity('pace');
   const ingredients=params.get('ingredients')==='bank'?'bank':'gather', open=params.get('open')==='1';
   const settings={level,price:open?moneyOpenValue:moneyQuote,kills:quantity('kills'),clears:quantity('clears'),
     hunts:quantity('hunts'),cost:quantity('cost'),ingredients,seedSource:farmingSeedModel(level)};
-  main.innerHTML='<h1>Money Making Guide</h1>'+moneyViewTabs('all')+
+  main.innerHTML='<h1>Money Making Guide</h1>'+moneyViewTabs('')+
     '<p>Compare the full catalog at base rates or use your save for supported setups. Choose a method to see what its estimate includes.</p>'+
     '<form id="money-explorer"><div class="combat-fields">'+
     '<label>Skill <select name="skill">'+['All',...classes].map(id=>moneyOption(id,id==='All'?'All skills':id,selected)).join('')+'</select></label>'+
@@ -156,8 +224,8 @@ function moneyExplorer(params) {
     '<label>Search <input name="q" type="search" maxlength="80" value="'+escape(query)+'" placeholder="Action, skill or area"></label>'+
     '<label>Ingredients <select name="ingredients">'+moneyOption('gather','Gather and craft',ingredients)+moneyOption('bank','Use banked stock',ingredients)+'</select></label>'+
     '</div><details class="money-estimate-options"'+(settings.kills||settings.clears||settings.hunts||settings.cost?' open':'')+
-    '><summary>Combat and hunting rates</summary><div class="combat-fields">'+
-    [['kills','Kills/hour'],['clears','Clears/hour'],['hunts','Successful hunts/hour'],['cost','Supplies per kill, clear or hunt (GP)']]
+    '><summary>Combat and hunting rates</summary><p class="wiki-note">Reference combat rates use base melee damage and food replacement. Enter your measured pace including respawns and restocking. Hunting pace excludes trap preparation.</p><div class="combat-fields">'+
+    [['kills','Kills/hour'],['clears','Clears/hour'],['hunts','Successful hunts/hour'],['cost','Extra supplies per kill, clear or hunt (GP)']]
       .map(([key,label])=>'<label>'+label+' <input name="'+key+'" type="number" min="0" max="1000000000" step="any" value="'+(settings[key]||'')+'"></label>').join('')+
     '</div></details><div class="combat-fields"><label><input name="open" type="checkbox" value="1"'+(open?' checked':'')+'> Open containers when worth more</label>'+
     '<label><input name="save" type="checkbox" value="1"'+(bySave?' checked':'')+'> Use my save</label><button>Compare</button></div></form>'+
@@ -165,15 +233,17 @@ function moneyExplorer(params) {
   const panel=main.querySelector('#money-explorer-result'), form=main.querySelector('#money-explorer');
   form.addEventListener('submit',event=>{
     event.preventDefault();
-    location.hash=route('money',{view:'all',...Object.fromEntries(new FormData(form))});
+    location.hash=route('money',Object.fromEntries(new FormData(form)));
   });
   const render=save=>{
     if(!panel.isConnected)return;
     if(bySave&&!save){panel.textContent='Import a save to compare methods available to your character.';return;}
     const analysis=save?(wikiLocalSaveState().analysis ||=wikiSaveAdvice(save)):null;
     const profile=analysis?.profile;
-    const extraSources=ingredients==='gather'?moneyExplorerSources(settings,profile,level):[];
-    settings.source=extraSources.length?moneySourceModel(level,null,null,null,profile,extraSources):analysis?.model||moneySourceModel(level);
+    const baseline=analysis?.model||moneySourceModel(level);
+    const combatSources=ingredients==='gather'?moneyExplorerSources(settings,profile,level):[];
+    const extraSources=ingredients==='gather'?[...combatSources,...moneySupplementSources(profile,level,baseline)]:[];
+    settings.source=extraSources.length?moneySourceModel(level,null,null,null,profile,extraSources):baseline;
     settings.save=save;
     settings.stock=Boolean(profile&&ingredients==='bank');
     const personal=new Map((analysis?.gold||[]).map(row=>[row.entry.n.key,row]));
@@ -181,38 +251,42 @@ function moneyExplorer(params) {
       if(selected!=='All'&&skill!==selected)return false;
       const searchable=[n.name,skill,human(n.data.Location||n.data.Category||''),...(skill==='Combat'?(payload.monsters.enemies[bare(n.id)]?.locations||[]).map(row=>row.name):[])];
       if(query&&!searchable.some(text=>text.toLowerCase().includes(query.toLowerCase())))return false;
-      if(!profile)return (!required||required<=level)&&moneyEligible(n,level);
+      if(!profile)return (!required||required<=level)&&moneyEligible(n,level,true);
       if(required>profile.levelFor(skill))return false;
       if(profile.eligible(n,skill,{deferLoadout:true}))return true;
-      if(skill!=='Mining'||ingredients!=='bank')return false;
+      if(skill!=='Mining')return false;
       const item=moneySightingsInput(n,miningCycle(n))?.item;
-      if(!item||!(profile.stock.get(item.id)>0))return false;
+      if(!item||(ingredients==='bank'?!(profile.stock.get(item.id)>0):!settings.source.paths.has(item.id)))return false;
       const slots=new Map(save.toolbelts.get('Mining')).set(namespaced('MiningSightingsLog'),{id:item.id,quantity:1});
       const withLogs={...save,toolbelts:new Map(save.toolbelts).set('Mining',slots)};
       return wikiSaveProfile(withLogs).eligible(n,skill,{deferLoadout:true});
     });
     const boostedKey=params.get('boost');
     const rows=filtered.map(entry=>{
-      const supported=ingredients==='gather'&&!open&&!extraSources.length?personal.get(entry.n.key):null;
+      const supported=ingredients==='gather'&&!open&&!settings.kills&&!settings.clears?personal.get(entry.n.key):null;
       const atLevel=profile&&entry.level?profile.levelFor(entry.skill):level;
       const custom=detail===entry.n;
       const active=custom&&pace>0?{kills:pace,clears:pace,hunts:pace}:{};
-      let cycle=moneyExplorerCycle(entry,{...settings,...active,level:atLevel},profile,supported);
+      let cycle=moneyExplorerCycle(entry,{...settings,...active,level:atLevel},profile,supported?.cycle&&entry.group==='Thieving'?supported:null);
+      if(supported?.cycle&&(!cycle.seconds||moneyCycleHourly(supported.cycle)>moneyCycleHourly(cycle)))cycle=supported.cycle;
       const canBoost=custom&&!profile&&ingredients==='gather'&&cycle.seconds>0&&
         (entry.group==='Gathering'||entry.n.type==='ArtisanRecipe');
       const boosters=canBoost?[...new Map(moneyCombinationGroups(entry,atLevel).flat()
         .map(booster=>[booster.node.key,booster])).values()]:[];
       const boost=boosters.find(option=>option.node.key===boostedKey);
       if(boost){
-        const base=moneySupply(entry,atLevel);
-        const modified=base&&moneyCombinationCycle(entry,atLevel,[boost],base,false,settings.price);
+        const modified=cycle.actionSeconds>0&&moneyCombinationCycle(entry,atLevel,[boost],cycle,false,settings.price);
         if(modified)cycle={...modified,note:'Includes '+boost.node.name+' and its repeatable supplies.'};
       }
-      return {entry,cycle,boosters,rate:cycle.seconds>0?moneyCycleHourly(cycle):null};
-    }).sort((a,b)=>(b.rate??-Infinity)-(a.rate??-Infinity)||collator.compare(a.entry.n.name,b.entry.n.name));
+      const conditional=moneyGates(entry.n).some(moneyQuestGate);
+      if(conditional)cycle={...cycle,note:'Active quest stage only. '+(cycle.note||'')};
+      return {entry,cycle,boosters,conditional,rate:cycle.seconds>0?moneyCycleHourly(cycle):null};
+    }).sort((a,b)=>Number(a.conditional)-Number(b.conditional)||(b.rate??-Infinity)-(a.rate??-Infinity)||collator.compare(a.entry.n.name,b.entry.n.name));
     const size=30,last=Math.max(1,Math.ceil(rows.length/size));
     const page=Math.min(last,Math.max(1,Math.trunc(Number(params.get('page')))||1));
-    const url=(values)=>route('money',{...Object.fromEntries(params),view:'all',...values});
+    const current=Object.fromEntries(params);
+    delete current.view;
+    const url=(values)=>route('money',{...current,...values});
     const pageNav=()=>'<p>'+ (page>1?'<a href="'+url({page:page-1})+'">Previous</a> · ':'')+
       'Page '+number(page)+' of '+number(last)+(page<last?' · <a href="'+url({page:page+1})+'">Next</a>':'')+'</p>';
     const picked=detail?rows.find(row=>row.entry.n===detail):null;
@@ -225,6 +299,7 @@ function moneyExplorer(params) {
       '<button>Update estimate</button></form>':'';
     const markup='<p>'+number(rows.length)+' methods · '+number(rows.filter(row=>row.rate!==null).length)+' with an estimate</p>'+
       (picked?'<section><h2>'+link(picked.entry.n,true)+'</h2>'+methodOptions+'<p>'+escape(picked.cycle.note||'Uses eligible boosts from your save.')+'</p>'+
+        (moneyRows().includes(picked.entry)?'<p><a href="'+moneyUrl(picked.entry.n,level)+'">Open strategy and setups</a></p>':'')+
         (picked.rate===null?(Number.isFinite(picked.cycle.gp)?'<p>Expected gross payout: '+moneyAmount(picked.cycle.gp).html+'</p>':''):
           formatV2OriginalTable(['Gross per cycle','Cost per cycle','Cycle time','Net GP/hour'],[[moneyAmount(picked.cycle.gp),moneyAmount(picked.cycle.cash),numericCell(picked.cycle.seconds,' s'),moneyAmount(picked.rate)]]))+
         (picked.cycle.byproducts>0?'<p>Included supply byproducts: '+moneyAmount(picked.cycle.byproducts).html+' per cycle.</p>':'')+
@@ -233,9 +308,9 @@ function moneyExplorer(params) {
             dropEstimateTime(picked.cycle.sightings.available*picked.cycle.sightings.interval)+' of mining':'')+'</p>':'')+
         (picked.cycle.inputs?.length?moneyRouteTable(picked.cycle.inputs):'')+
         '<p>Requirements '+guideV2Requirements(picked.entry.n)+'</p></section>':'')+
-      (rows.length?pageNav()+table(['Method','Skill','Net GP/hour','Basis'],rows.slice((page-1)*size,page*size).map(({entry,cycle,rate})=>
-        [entryLink(entry),entry.skill==='Combat'?combatSwordsIcon()+'<a href="#/categoria?id=combat">Combat</a>':guideV2Ref('Skill',entry.skill),
-          rate===null?'—':moneyAmount(rate),escape(cycle.note||'Saved setup')]),true)+pageNav():'<p>No methods match your filters.</p>');
+      (rows.length?pageNav()+table(['Method','Required skills','Net GP/hour','Basis'],rows.slice((page-1)*size,page*size).map(({entry,cycle,rate})=>
+        [entryLink(entry),moneyRequiredSkills(entry,cycle.inputs||[]),rate===null?'—':moneyAmount(rate),
+          escape(cycle.note||'Saved setup')]),true)+pageNav():'<p>No methods match your filters.</p>');
     if(profile)wikiSavePrivateMarkup(panel,markup);else panel.innerHTML=markup;
     panel.querySelector('[data-method-options]')?.addEventListener('submit',event=>{
       event.preventDefault();

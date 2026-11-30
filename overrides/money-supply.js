@@ -7,7 +7,10 @@ function moneyGates(node) {
   return [...guideV2ReqList(node),...(node.data.DisplayRequirements||[]),...(node.data.SecondaryRequirements||[]),
     ...(location?[...guideV2ReqList(location),...(location.data.DisplayRequirements||[])]:[])];
 }
-function moneyEligible(node,level) {
+function moneyQuestGate(requirement) {
+  return /^(?:QuestStepActive|QuestTaskActive|QuestActive)$/.test(bare(requirement.Type));
+}
+function moneyEligible(node,level,includeQuest=false) {
   const groups=[];
   for(const requirement of moneyGates(node)){
     if(requirement.Data?.IsOr&&groups.length)groups.at(-1).push(requirement);
@@ -15,7 +18,7 @@ function moneyEligible(node,level) {
   }
   return groups.every(group=>group.some(r=>{
     const type=bare(r.Type);
-    return (type!=='Level'||r.Data?.Level<=level)&&!/Quest(?:Step|Task|Active)/.test(type);
+    return (type!=='Level'||r.Data?.Level<=level)&&(includeQuest||!moneyQuestGate(r));
   }));
 }
 function moneyRecurringInputs(node) {
@@ -57,7 +60,7 @@ function moneyGatheredOutputs(entry,seconds,cycle) {
 function moneyInputByproducts(inputs,price=moneyQuote) {
   const used=new Set(moneyRouteSteps(inputs).map(({path})=>path.id));
   return moneyRouteSteps(inputs).reduce((sum,{path,qty})=>sum+
-    (path.entry?.group==='Gathering'?path.outputs.reduce((value,output)=>
+    (path.entry?.group==='Gathering'||path.creditOutputs?path.outputs.reduce((value,output)=>
       value+(used.has(output.id)?0:output.qty*price(output.id)),0)*qty/path.qty:0),0);
 }
 function moneySourceModel(level, trainingSkill, trainingLevel, unlocked, character, extraSources=[]) {
@@ -113,7 +116,7 @@ function moneySourceModel(level, trainingSkill, trainingLevel, unlocked, charact
       for(const output of recipe.outputs){
         if(!output.id||!(output.qty>0)||inputs.some(x=>x.path.used.has(output.id)))continue;
         const route={id:output.id,node:recipe.node,entry:recipe.entry,qty:output.qty,actionSeconds:recipe.time,actionCash:recipe.cash,
-          seconds:seconds/output.qty,cash:cash/output.qty,inputs,outputs:recipe.outputs,
+          seconds:seconds/output.qty,cash:cash/output.qty,inputs,outputs:recipe.outputs,creditOutputs:recipe.creditOutputs,reference:recipe.reference,
           used:new Set([output.id,...inputs.flatMap(x=>[...x.path.used])])};
         if(paths.has(output.id)&&score(paths.get(output.id))<=score(route)+1e-9)continue;
         paths.set(output.id,route);changed=true;
@@ -182,7 +185,7 @@ function moneyRouteSteps(inputs) {
 }
 function moneyRouteTable(inputs,finalStep) {
   const rows=moneyRouteSteps(inputs).map(({path,qty})=>[
-    link(path.node,true),guideV2Ref('Item',path.id),numericCell(qty),
+    link(path.node,true)+(path.reference?' <small>(reference melee)</small>':''),guideV2Ref('Item',path.id),numericCell(qty),
     numericCell(qty/path.qty*path.actionSeconds,' s'),moneyAmount(qty/path.qty*path.actionCash),guideV2Requirements(path.node)
   ]);
   if(finalStep){
@@ -206,7 +209,7 @@ function moneyRequiredSkills(entry,inputs) {
   }
   if(entry.group==='Combat'){
     read(entry.n);
-    const areas=moneyCombat(entry.n).stats.locations.filter(x=>x.type==='CombatArea');
+    const areas=(moneyCombat(entry.n).stats?.locations||[]).filter(x=>x.type==='CombatArea');
     if(areas.length===1){const area=publicNode(areas[0].type,areas[0].id);if(area)read(area);}
   }else{
     add(entry.skill,entry.level);
