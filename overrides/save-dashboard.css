@@ -119,6 +119,14 @@
 .save-luck-card { display:flex; flex-direction:column; gap:.7rem; padding:1rem; min-width:0; background:var(--panel); border:1px solid var(--line); }
 .save-luck-card h3,.save-luck-card p { margin:0; }
 .save-luck-card .save-luck-score { margin:.2rem 0; }
+.save-luck-drop { display:flex; flex-wrap:wrap; align-items:center; gap:.2rem .3rem; line-height:1.5; }
+.save-luck-drop > *, .save-luck-quantity, .save-luck-source { min-width:0; max-width:100%; }
+.save-luck-quantity, .save-luck-source { display:inline-flex; align-items:center; gap:.3rem; }
+.save-luck-quantity > span:first-child { flex:none; }
+.save-luck-drop .save-luck-entity { min-width:0; max-width:100%; vertical-align:initial; }
+.save-luck-drop .save-luck-entity > a { min-width:0; overflow-wrap:anywhere; }
+.save-luck-drop .row-link { display:inline-flex; align-items:center; gap:.3rem; vertical-align:initial; }
+.save-luck-drop .row-link > .icon { margin:0; }
 .save-luck-expected { margin-top:auto !important; color:var(--muted); }
 .save-luck-entity { display:inline-flex; align-items:center; gap:.3rem; vertical-align:middle; }
 .save-luck-entity > .icon { width:24px; height:24px; object-fit:contain; flex:none; margin:0; }

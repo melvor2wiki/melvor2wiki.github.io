@@ -167,8 +167,8 @@ function wikiLuckCardMarkup(card,images=null) {
   if(!item||!source)return '';
   const title=card.direction==='high'?'Best drop luck':'Worst drop luck';
   const basis=source.type==='Enemy'?'kills':'successful stages';
-  return '<section class="save-luck-card"><h3>'+title+'</h3><p class="save-luck-drop"><strong>'+number(card.got)+' × '+wikiLuckLink(item,images)+'</strong> from '+
-    number(card.tries)+' '+basis+' · '+wikiLuckLink(source,images)+'</p>'+
+  return '<section class="save-luck-card"><h3>'+title+'</h3><p class="save-luck-drop"><strong class="save-luck-quantity"><span>'+number(card.got)+' ×</span> '+wikiLuckLink(item,images)+'</strong> <span>from '+
+    number(card.tries)+' '+basis+'</span> <span class="save-luck-source"><span aria-hidden="true">·</span> '+wikiLuckLink(source,images)+'</span></p>'+
     '<div class="save-luck-score '+(card.direction==='high'?'high':'low')+'"><strong'+(card.approx?' title="Approximate probability"':'')+'>'+wikiLuckPercent(card.probability)+'</strong><span>'+
     (card.direction==='high'?'Chance of doing this good or better':'Chance of doing this bad or worse')+'</span></div>'+
     '<p class="save-luck-expected">Expected '+number(card.expected)+'</p></section>';
@@ -184,7 +184,7 @@ function wikiLuckShared(params) {
     !Number.isFinite(card.expected)||card.expected<0||!Number.isFinite(card.probability)||card.probability<0||card.probability>1)return false;
   const name=typeof card.name==='string'?card.name.trim().slice(0,48):'';
   main.innerHTML='<h1>Shared drop streak</h1>'+(name?'<p>'+escape(name)+'</p>':'')+wikiLuckCardMarkup(card)+
-    '<p><a href="#/save-luck">See your How Lucky Are You?</a></p>';
+    '<p><a href="#/save-luck">How Lucky Are You?</a></p>';
   return true;
 }
 
