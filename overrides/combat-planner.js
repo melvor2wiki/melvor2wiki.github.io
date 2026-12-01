@@ -94,7 +94,7 @@ function combatGearPicker(select, imageFor) {
   return () => {
     const selected=select.selectedOptions[0];
     label.textContent=selected?.textContent||'None';
-    trigger.title=label.textContent;
+    trigger.title=name+': '+label.textContent;
     trigger.toggleAttribute('data-empty',!select.value);
     trigger.setAttribute('aria-label',name+': '+label.textContent);
     trigger.disabled=!select.options.length;
@@ -108,30 +108,36 @@ function combatGearPicker(select, imageFor) {
 function combatPlannerSetup() {
   const slots=byType.get('EquipmentSlot')||[];
   const list=(byType.get('Item')||[]).slice().sort((a,b)=>collator.compare(a.name,b.name));
-  const select=(key,name,options)=>{
-    const fixed={Weapon:'Attack',food:'Cooking',prayer:'Prayer',prayer2:'Prayer',spell:'Magic',imbuement:'Runecrafting',tier:'Cooking'}[key];
-    const caption='<span class="combat-field-label">'+(fixed?icon(publicNode('Skill',fixed)):'')+escape(name)+'</span>';
-    return key==='stance'?'<div class="combat-stances"><span>Stance</span><select name="stance" hidden>'+options+'</select><div data-stance-choices class="combat-fields"></div></div>':key==='tier'?'<label>'+caption+'<select name="'+key+'">'+options+'</select></label>':
-      '<div class="combat-choice">'+caption+'<select aria-label="'+escape(name)+'" data-picker="'+escape(name)+'" name="'+key+'">'+options+'</select></div>';
+  const select=(key,name,options,slot)=>{
+    const position=slot?.data.GridPosition;
+    if(key==='stance')return '<div class="combat-stances"><h4>Stance</h4><select name="stance" hidden></select><div data-stance-choices></div></div>';
+    if(key==='tier')return '<label>'+escape(name)+'<select name="'+key+'">'+options+'</select></label>';
+    return '<div class="combat-choice"'+(position?' data-slot-x="'+(position.X+1)+'" data-slot-y="'+(position.Y+1)+'"':'')+
+      '><select aria-label="'+escape(name)+'" data-picker="'+escape(name)+'" name="'+key+'">'+options+'</select></div>';
   };
   const none=combatOption('','None');
   const items=type=>list.filter(x=>x.data.Capabilities?.['MelvorBase:Equipment']?.Type===type&&
     (bare(type)!=='Weapon'||x.data.Capabilities['MelvorBase:Weapon'])).map(x=>combatOption(x.id,x.name)).join('');
   const nodes=type=>none+(byType.get(type)||[]).map(x=>combatOption(x.id,x.name)).join('');
   const food=list.filter(x=>x.data.Capabilities?.['MelvorBase:Food']?.BaseHealing>0).map(x=>combatOption(x.id,x.name)).join('');
-  return '<fieldset class="combat-setup"><legend>Your setup</legend><div class="combat-fields combat-levels">'+
+  return '<section class="combat-setup combat-panel" aria-labelledby="combat-player-title"><header class="combat-panel-header">'+
+    '<h2 id="combat-player-title">Your setup</h2><button type="button" class="combat-quiet" data-reset-combat>Reset</button></header>'+
+    '<div class="combat-levels">'+
     ['Attack','Strength','Defence','Hitpoints','Ranged','Magic','Prayer','Slayer'].map(skill=>'<label><span class="combat-field-label">'+
       icon(publicNode('Skill',skill))+skill+'</span>'+
       '<input name="'+skill+'" type="number" min="1" max="99" step="1" value="'+(skill==='Hitpoints'?10:1)+'" required></label>').join('')+
-    '</div><div class="combat-fields combat-level-tools"><label>Set all levels<input type="number" min="1" max="99" step="1" data-levels-value placeholder="—"></label>'+
-    '<button type="button" data-levels-apply>Apply</button><button type="button" data-reset-combat>Reset setup</button></div>'+
+    '</div><div class="combat-level-tools"><label>Set all levels<input type="number" min="1" max="99" step="1" data-levels-value placeholder="—"></label>'+
+    '<button class="combat-quiet" type="button" data-levels-apply>Apply</button></div>'+
     '<div class="combat-loadout"><section><h3>Equipment</h3><div class="combat-slot-grid">'+
-    slots.map(x=>select(bare(x.id),x.name,(bare(x.id)==='Weapon'?'':none)+items(x.data.FitsType))).join('')+
+    slots.map(x=>select(bare(x.id),x.name,(bare(x.id)==='Weapon'?'':none)+items(x.data.FitsType),x)).join('')+
     '</div></section><section class="combat-loadout-options">'+select('stance','Stance','')+
-    '<div class="combat-fields">'+select('food','Food',none+food)+select('tier','Auto Eat',[0,1,2,3].map(x=>combatOption(String(x),x?'Tier '+x:'Off')).join(''))+
-    select('spell','Spell',nodes('MagicSpell'))+select('imbuement','Imbuement',nodes('Imbuement'))+
-    select('prayer','Prayer',nodes('Prayer'))+select('prayer2','Second prayer',nodes('Prayer'))+
-    '</div></section></div><div class="combat-key-stats"></div></fieldset>';
+    '<div class="combat-supply"><h4>Food</h4><div class="combat-mini-slots">'+select('food','Food',none+food)+
+    select('tier','Auto Eat',[0,1,2,3].map(x=>combatOption(String(x),x?'Tier '+x:'Off')).join(''))+'</div></div>'+
+    '<div class="combat-supply"><h4>Prayers</h4><div class="combat-mini-slots">'+select('prayer','Prayer',nodes('Prayer'))+
+    select('prayer2','Second prayer',nodes('Prayer'))+'</div></div>'+
+    '<div class="combat-supply"><h4>Magic</h4><div class="combat-mini-slots">'+select('spell','Spell',nodes('MagicSpell'))+
+    select('imbuement','Imbuement',nodes('Imbuement'))+'</div></div>'+
+    '</section></div><p class="combat-key-stats" role="status" hidden></p></section>';
 }
 
 function combatPlannerTargets() {
@@ -263,7 +269,8 @@ async function combatPlannerSession(target,player,hours,active,progress,trials=4
 
 function combatPlannerDetails(target,A,buildA,metric,xpSkill,hours) {
   const rate=combatPlannerRate(A,buildA,xpSkill);
-  const title='<h2>'+icon(target.node)+' '+escape(target.node.name)+'</h2>'+(target.area?'<p>'+link(target.area,true)+'</p>':'');
+  const title='<div class="combat-result-context"><h3>'+icon(target.node)+escape(target.node.name)+'</h3>'+
+    (A?.aggregate||A?.benchmark?'<span>Benchmark</span>':'')+'</div>';
   if(!rate)return title+'<p>No estimate for this matchup.</p>';
   const value=(n,unit='')=>n==null?'—':numericCell(n,unit);
   const skillIcon=id=>icon(publicNode('Skill',id));
@@ -273,7 +280,9 @@ function combatPlannerDetails(target,A,buildA,metric,xpSkill,hours) {
       wikiSaveNumber(A.kills)+' expected over '+number(hours)+' h'],
     [skillIcon(xpSkill||'Attack'),'XP per hour',value(rate.xp),xpSkill||'All earned combat XP'],
     [gpIcon,'Gold per hour',moneyAmount(rate.net??rate.value).html,rate.net==null?'Gross coins and loot value':'Net of modeled supplies'],
-    [buildA.input.food?icon(buildA.input.food):skillIcon('Cooking'),'Food per hour',value(rate.food),buildA.input.food?.name||'No food selected']
+    [buildA.input.food?icon(buildA.input.food):skillIcon('Cooking'),'Food per hour',buildA.input.food?value(rate.food):'—',buildA.input.food?.name||'No food selected'],
+    [skillIcon('Hitpoints'),'Survival over '+number(hours)+' h',A.survival==null?'—':value(A.survival*100,'%'),
+      A.survival==null?'Session estimate unavailable':number(Math.round(A.survival*A.trials))+' of '+number(A.trials)+' sessions survived']
   ];
   const stats=[
     [combatStatsStatIcon('HitChance')+' Your hit chance',value(A.probability==null?null:A.probability*100,'%')],
@@ -296,7 +305,7 @@ function combatPlannerDetails(target,A,buildA,metric,xpSkill,hours) {
   const uncertainty=A.survival==null?'':(()=>{
     const n=A.trials,p=Math.min(1,Math.max(0,A.survival)),z=1.959963984540054,den=1+z*z/n;
     const center=(p+z*z/(2*n))/den, radius=z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n))/den;
-    const percent=x=>numericCell(100*x,'%').html;
+    const percent=x=>numericCell(Math.round(10000*x)/100,'%').html;
     return '<details><summary>How to read survival</summary><p>The 95% interval for the chance of surviving '+number(hours)+' h in this model runs from '+
       percent(Math.max(0,center-radius))+' to '+percent(Math.min(1,center+radius))+'. More sessions would narrow this range. Rates include time after death. '+
       'The model uses unlimited selected supplies and carries HP between fights. Passive regeneration is excluded.</p></details>';
@@ -321,12 +330,12 @@ function combatPlannerDetails(target,A,buildA,metric,xpSkill,hours) {
     table(['Block target','Rate after block','Change'],blocks.map(x=>[link(x.row.node),numericCell(x.after),numericCell(base>0?100*(x.after/base-1):0,'%')]),true):'';
   return title+'<dl class="combat-result-summary">'+summary.map(([art,label,amount,note])=>
     '<div><dt>'+art+escape(label)+'</dt><dd>'+(amount?.html??amount)+'</dd><small>'+escape(note)+'</small></div>').join('')+'</dl>'+
-    '<p class="combat-risk-note">'+escape(risk)+' <a href="#/idle">Can I Idle?</a></p>'+uncertainty+
-    (A.advanced?.length?'<details><summary>Effects outside the model</summary><p>'+escape(A.advanced.join(' · '))+'</p></details>':'')+
-    '<div class="combat-result-breakdown"><section><h3>Fight details</h3>'+table(['Metric','Estimate'],stats)+
+    '<div class="combat-result-breakdown"><section><h4>Fight details</h4>'+table(['Metric','Estimate'],stats)+
     (breakdown.length?'<h3>XP by skill</h3>'+table(['Skill','XP per hour'],breakdown.map(([skill,xp])=>[link(skill,true),value(xp)])):'')+
-    '</section><section><h3>Expected loot</h3><p>'+(A.survival==null?'Projection from the rates above over ':'Average across simulated sessions of ')+number(hours)+' h.</p>'+
-    (lootRows.length?table(['Loot','Per hour','In '+number(hours)+' h'],lootRows,true):'<p>No loot expected in this simulation.</p>')+'</section></div>'+blockTable;
+    '</section><section><h4>Expected loot</h4>'+
+    (lootRows.length?table(['Loot','Per hour','In '+number(hours)+' h'],lootRows,true):'<p>No loot expected in this simulation.</p>')+'</section></div>'+
+    '<details class="combat-advanced"><summary>Survival and assumptions</summary><p>'+escape(risk)+' <a href="#/idle">Can I Idle?</a></p>'+uncertainty+
+    (A.advanced?.length?'<p>Effects outside the model: '+escape(A.advanced.join(' · '))+'</p>':'')+'</details>'+blockTable;
 }
 
 function combatPlannerPage(container,params,save) {
@@ -334,25 +343,31 @@ function combatPlannerPage(container,params,save) {
   const byMonster=targets.filter(x=>x.node.type==='Enemy');
   const allMonsters=[...new Map(byMonster.slice().reverse().map(x=>[x.node.id,x])).values()]
     .sort((a,b)=>collator.compare(a.node.name,b.node.name));
-  container.innerHTML='<p>Build a loadout and rank encounters by what you want to farm. Use <a href="#/idle">Can I Idle?</a> for the worst-case damage check.</p>'+
-    '<p role="status" id="combat-import-status"></p>'+
-    '<details id="combat-optimize"><summary>'+combatSwordsIcon()+' Find my best setup</summary>'+
+  container.classList.add('combat-workspace');
+  container.innerHTML='<p role="status" id="combat-import-status"></p>'+
+    '<form id="combat-planner"><div class="combat-workbench">'+combatPlannerSetup()+
+    '<section class="combat-panel combat-enemy" aria-labelledby="combat-enemy-title"><header class="combat-panel-header"><h2 id="combat-enemy-title">Encounter</h2></header>'+
+    '<label class="combat-location-label">Location<select name="encounter-location"></select></label>'+
+    '<div class="combat-location-targets" aria-label="Encounters in this location" hidden></div>'+
+    '<div class="combat-matchup"></div>'+
+    '<details class="combat-advanced"><summary>Find another encounter</summary><div class="combat-fields">'+
+    '<label>Category<select name="category">'+combatOption('','All targets')+categories.map(x=>combatOption(x,x)).join('')+'</select></label>'+
+    '<label>Search<input type="search" name="query" placeholder="Monster, dungeon or master"></label>'+
+    '<label>Rank by<select name="objective">'+[['xp','Combat XP'],...['Attack','Strength','Defence','Hitpoints','Ranged','Magic','Prayer','Slayer'].map(x=>[x,x+' XP']),['kills','Kills or clears'],['slayerCoins','Slayer Coins'],['net','Gold']].map(x=>combatOption(...x)).join('')+'</select></label>'+
+    '<button type="submit" data-rank-location>Compare encounters</button></div></details></section></div>'+
+    '<section class="combat-panel combat-output" aria-labelledby="combat-output-title"><header class="combat-panel-header"><h2 id="combat-output-title">Results</h2>'+
+    '<div class="combat-run-controls"><label>Simulation length <span><input aria-label="Simulation length in hours" type="number" name="hours" value="24" min="1" max="24" step="1" required> h</span></label>'+
+    '<button type="submit" class="combat-primary">Simulate</button></div></header>'+
+    '<p id="combat-run-status" class="combat-run-status" role="status">Choose an encounter and simulate to see your rates.</p>'+
+    '<div id="combat-target-detail"></div><div id="combat-results"></div></section></form>'+
+    '<details id="combat-optimize" class="combat-advanced"><summary>Find my best setup</summary>'+
     '<div class="combat-fields"><label>To farm <select id="combat-opt-skill">'+
     combatOption('','Combat XP')+['Attack','Strength','Defence','Hitpoints','Ranged','Magic','Prayer','Slayer'].map(x=>combatOption(x,x+' XP')).join('')+combatOption('gold','Gold')+
     '</select></label><label>Encounter <select id="combat-opt-target"></select></label>'+
     '<label class="combat-toggle"><input type="checkbox" id="combat-opt-safe"> Idle-safe setups only</label>'+
     '<button type="button" id="combat-opt-run">Optimize owned gear</button></div>'+
     '<p role="status" id="combat-opt-status"></p><div id="combat-opt-results"></div></details>'+
-    '<form id="combat-planner"><div class="combat-setups">'+combatPlannerSetup()+'</div>'+
-    '<fieldset><legend>Targets and ranking</legend><div class="combat-fields">'+
-    '<label>Category<select name="category">'+combatOption('','All targets')+categories.map(x=>combatOption(x,x)).join('')+'</select></label>'+
-    '<label>Location or master<select name="encounter-location"></select></label>'+
-    '<label>Search<input type="search" name="query" placeholder="Monster, dungeon or master"></label>'+
-    '<label>To farm<select name="objective">'+[['xp','Combat XP'],...['Attack','Strength','Defence','Hitpoints','Ranged','Magic','Prayer','Slayer'].map(x=>[x,x+' XP']),['kills','Kills or clears'],['slayerCoins','Slayer Coins'],['net','Gold']].map(x=>combatOption(...x)).join('')+'</select></label>'+
-    '<label>Simulation length (hours)<input type="number" name="hours" value="24" min="1" max="24" step="1" required></label>'+
-    '<button type="submit">Simulate</button></div><div class="combat-location-targets" aria-label="Encounters in this location" hidden></div></fieldset></form>'+
-    '<p id="combat-run-status" role="status"></p><div id="combat-results"></div><div id="combat-target-detail"></div>'+
-    '<details><summary>Simulation coverage</summary><p>Encounter rankings sample individual fights. Select an enemy to simulate continuous combat for the chosen duration. The model uses unlimited selected supplies and includes accuracy, protection, armour, combat triangle, critical hits, darkness, Auto Eat and respawn time.</p>'+
+    '<details class="combat-advanced"><summary>Simulation coverage</summary><p>Encounter rankings sample individual fights. Select an enemy to simulate continuous combat for the chosen duration. The model uses unlimited selected supplies and includes accuracy, protection, armour, combat triangle, critical hits, darkness, Auto Eat and respawn time.</p>'+
     '<p>Special attacks, ward and unsupported effects use a normal-attack benchmark. Dungeon and Slayer results combine individual fight rates; they do not give a death rate for a complete run. Costs use base sale prices and exclude prayer points and charge savings.</p></details>';
   const form=container.querySelector('#combat-planner'), root=form.querySelector('.combat-setup');
   const feedback=container.querySelector('#combat-run-status'), results=container.querySelector('#combat-results'), detail=container.querySelector('#combat-target-detail');
@@ -361,6 +376,8 @@ function combatPlannerPage(container,params,save) {
   field(form,'query').value=params.get('q')||'';
   const locationFilter=field(form,'encounter-location'), categoryFilter=field(form,'category');
   const encounterChoices=form.querySelector('.combat-location-targets');
+  const matchup=form.querySelector('.combat-matchup');
+  const runButton=form.querySelector('.combat-primary');
   let exactTarget='';
   const locationFor=row=>row.area||(row.kind?row.node:null);
   function pool(allLocations=false) {
@@ -377,10 +394,10 @@ function combatPlannerPage(container,params,save) {
       return nodes.length?'<optgroup label="'+escape(category)+'">'+nodes.map(node=>combatOption(node.id,node.name)).join('')+'</optgroup>':'';
     }).join('');
     locationFilter.value=ids.has(picked)?picked:'';
-    const local=locationFilter.value?pool(true).filter(t=>locationFor(t)?.id===locationFilter.value&&!t.kind):[];
+    const local=locationFilter.value?pool(true).filter(t=>locationFor(t)?.id===locationFilter.value):[];
     encounterChoices.hidden=!local.length;
-    encounterChoices.innerHTML=local.map(t=>'<button type="button" class="combat-target" data-encounter="'+escape(t.node.id)+'" data-encounter-name="'+escape(t.node.name)+'">'+
-      icon(t.node)+escape(t.node.name)+'</button>').join('');
+    encounterChoices.innerHTML=local.map(t=>'<button type="button" class="combat-target" data-encounter="'+escape(t.node.id)+'" aria-pressed="'+(t.node.id===exactTarget)+'">'+
+      icon(t.node)+'<span>'+escape(t.node.name)+'</span></button>').join('');
   }
   locations(params.get('q')?'':publicNode('CombatArea','GolbinForest')?.id);
   let images={};
@@ -388,9 +405,9 @@ function combatPlannerPage(container,params,save) {
   const pickers=[...root.querySelectorAll('select[data-picker]')].map(select=>combatGearPicker(select,(key,value)=>{
     const node=publicNode(pickerTypes[key]||'Item',value);
     const slot=publicNode('EquipmentSlot',key);
-    const example=slot&&publicNode('Item',[...select.options].find(option=>option.value)?.value);
     const group={food:'Cooking',spell:'Magic',imbuement:'Runecrafting',prayer:'Prayer',prayer2:'Prayer'}[key];
-    const fallback=slot?.image||example?.image||(group&&publicNode('Skill',group)?.image);
+    const type=slot&&idleData().data('EquipmentType',slot.data.FitsType);
+    const fallback=type?.Icon||(group&&publicNode('Skill',group)?.image);
     const art=node?.image||fallback;
     return art?(images[art]||imageSource(art)):'';
   }));
@@ -407,9 +424,12 @@ function combatPlannerPage(container,params,save) {
   let ownedContext=null, optimizeRun=0, optimizeChoices=[], optimizeResult=null;
   function update(root) {
     const levels=Object.fromEntries([...root.querySelectorAll('input[type=number][name]')].map(el=>[el.name,+el.value]));
+    const keyStats=root.querySelector('.combat-key-stats');
     if(Object.values(levels).some(n=>!Number.isInteger(n)||n<1||n>99)){
       const invalid=['Enter integer combat levels between 1 and 99.'];
-      root.querySelector('.combat-key-stats').textContent=invalid[0];
+      keyStats.hidden=false;
+      keyStats.textContent=invalid[0];
+      refreshMatchup({invalid});
       return {invalid};
     }
     const slots=new Map((byType.get('EquipmentSlot')||[]).flatMap(slot=>{
@@ -437,16 +457,43 @@ function combatPlannerPage(container,params,save) {
         }
       }
     }
-    const keyStats=root.querySelector('.combat-key-stats');
-    if(build.invalid.length)keyStats.textContent=build.invalid.join(' ');
-    else {
-      const styleIcon=icon(publicNode('Skill',build.style==='Melee'?'Attack':build.style));
-      keyStats.innerHTML=[[styleIcon,build.style],[icon(publicNode('Skill','Hitpoints')),number(build.hp)+' HP'],
-        [combatStatsStatIcon('MaxHit'),number(build.max)+' max hit'],[combatStatsStatIcon('AccuracyRating'),number(build.accuracy)+' accuracy'],
-        [combatStatsArt('TimeInterval_48'),number(build.interval)+' s interval'],
-        ...(build.unsupported.size?[['','Partial model']]:[])].map(([art,label])=>'<span>'+art+escape(label)+'</span>').join('');
-    }
+    keyStats.hidden=!build.invalid.length;
+    keyStats.textContent=build.invalid.join(' ');
+    refreshMatchup(build);
     return build;
+  }
+  function currentTargets(compare=false) {
+    const area=locationFilter.value, query=field(form,'query').value.trim().toLowerCase();
+    return pool(Boolean(area)).filter(target=>(!area||locationFor(target)?.id===area)&&
+      (!compare&&exactTarget?target.node.id===exactTarget:(target.node.name+' '+(target.area?.name||'')).toLowerCase().includes(query)));
+  }
+  function refreshMatchup(build) {
+    const target=currentTargets()[0];
+    for(const button of encounterChoices.querySelectorAll('[data-encounter]'))button.setAttribute('aria-pressed',String(button.dataset.encounter===target?.node.id));
+    if(!target||build.invalid.length) {
+      matchup.replaceChildren();
+      return;
+    }
+    if(target.kind) {
+      const count=target.kind==='slayer'?target.master.targets.length:target.node.data.Enemies?.reduce((sum,wave)=>sum+wave.Count,0);
+      matchup.innerHTML='<p class="combat-matchup-note">'+(count?number(count)+(target.kind==='slayer'?' possible targets':' enemies per clear'):'Encounter rates')+'</p>';
+      return;
+    }
+    const sample=combatPlannerFight(target.node,target.area,build,0,0,3600);
+    const stats=sample?.matchup;
+    if(!stats) {matchup.replaceChildren();return;}
+    const display=(n,suffix='')=>numericCell(Math.round(n*100)/100,suffix).html;
+    const style=(value,stance)=>icon(publicNode('Skill',value==='Melee'?'Attack':value))+escape(stance||value);
+    const rows=[
+      [icon(publicNode('Skill','Hitpoints'))+' Hitpoints',display(stats.playerHP),display(stats.enemyHP)],
+      [combatSwordsIcon()+' Stance',style(stats.playerStyle,stats.playerStance),style(stats.enemyStyle,stats.enemyStance)],
+      [combatStatsStatIcon('HitChance')+' Hit chance',display(sample.probability*100,'%'),display(sample.incoming*100,'%')],
+      [combatStatsStatIcon('MaxHit')+' Max hit',display(stats.playerHitMax),display(stats.enemyHitMax)],
+      [combatStatsArt('TimeInterval_48')+' Attack interval',display(stats.playerInterval,' s'),display(stats.enemyInterval,' s')],
+      [combatStatsStatIcon('Resistance')+' Resistance',display(stats.playerResistance*100,'%'),display(stats.enemyResistance*100,'%')]
+    ];
+    matchup.innerHTML='<table><thead><tr><th scope="col">Matchup</th><th scope="col">You</th><th scope="col">'+link(target.node)+'</th></tr></thead>'+
+      '<tbody>'+rows.map(([label,you,enemy])=>'<tr><th scope="row">'+label+'</th><td>'+you+'</td><td>'+enemy+'</td></tr>').join('')+'</tbody></table>';
   }
   function defaultSetup(root) {
     for (const el of root.querySelectorAll('input, select')) el.value=el.defaultValue??el.options?.[0]?.value??'';
@@ -481,8 +528,8 @@ function combatPlannerPage(container,params,save) {
     const encounter=event.target.closest('[data-encounter]');
     if(encounter) {
       exactTarget=encounter.dataset.encounter;
-      field(form,'query').value=encounter.dataset.encounterName;
-      form.requestSubmit();
+      field(form,'query').value='';
+      form.requestSubmit(runButton);
       return;
     }
     const button=event.target.closest('[data-stance]');
@@ -501,7 +548,7 @@ function combatPlannerPage(container,params,save) {
       field(form,'query').value='';
     }
     if(event.target.matches('[data-levels-value]'))return;
-    if(root.contains(event.target)&&!event.target.closest('.combat-picker-popup')){
+    if(!event.target.closest('.combat-picker-popup')&&(root.contains(event.target)||['category','encounter-location','query'].includes(event.target.name))){
       if(event.target.name==='Weapon')updateStances(root);
       update(root);
     }
@@ -512,7 +559,7 @@ function combatPlannerPage(container,params,save) {
     ++run;
     results.replaceChildren();
     detail.replaceChildren();
-    feedback.textContent='';
+    feedback.textContent='Choose an encounter and simulate to see your rates.';
   }
   const optTarget=container.querySelector('#combat-opt-target'), optSkill=container.querySelector('#combat-opt-skill');
   const optSafe=container.querySelector('#combat-opt-safe');
@@ -598,7 +645,7 @@ function combatPlannerPage(container,params,save) {
       exactTarget=target.node.id;
       field(form,'query').value=target.node.name;
       field(form,'objective').value=optSkill.value==='gold'?'net':optSkill.value||'xp';
-      form.requestSubmit();
+      form.requestSubmit(runButton);
     }
   });
   function loadSave(save) {
@@ -628,7 +675,7 @@ function combatPlannerPage(container,params,save) {
       field(root,'tier').value=String([3,2].find(t=>save.shop.get(namespaced('AutoEat'+t))>0)||1);
       updateStances(root);
       update(root);
-      importStatus.textContent='Equipment and levels loaded from your save. Check your stance and select a prayer if needed.';
+      importStatus.textContent='Setup loaded from save.';
   }
   loadSave(save);
   form.addEventListener('submit',event=>{
@@ -637,13 +684,13 @@ function combatPlannerPage(container,params,save) {
     results.replaceChildren(); detail.replaceChildren();
     if(A.invalid.length){feedback.textContent='Check your setup above.';return;}
     feedback.textContent='Simulating encounters…';
-    const area=locationFilter.value, query=field(form,'query').value.trim().toLowerCase();
     const objective=field(form,'objective'), hours=+field(form,'hours').value;
     const selected=objective.value, xpSkill=['xp','kills','net','slayerCoins'].includes(selected)?'':selected;
     const metric=xpSkill?'xp':selected;
     const label=objective.selectedOptions[0].textContent+' / h';
-    const candidates=pool(Boolean(area)).filter(target=>(!area||locationFor(target)?.id===area)&&
-      (exactTarget?target.node.id===exactTarget:(target.node.name+' '+(target.area?.name||'')).toLowerCase().includes(query)));
+    const ranking=event.submitter?.matches('[data-rank-location]');
+    const matches=currentTargets(ranking);
+    const candidates=ranking?matches:matches.slice(0,1);
     requestAnimationFrame(async()=>{
       if (!form.isConnected || current!==run) return;
       const cache=new Map(), rows=[];
@@ -655,29 +702,31 @@ function combatPlannerPage(container,params,save) {
       }
       if(!form.isConnected||current!==run)return;
       rows.sort((a,b)=>(b.rate?.[metric]??-Infinity)-(a.rate?.[metric]??-Infinity));
-      feedback.textContent=rows.length?number(rows.length)+' encounters ranked. Select one to inspect the fight.':'No encounters match your filters.';
+      feedback.textContent=rows.length?'':'No encounters match your filters.';
       if(!rows.length)return;
       const score=value=>value==null?'—':metric==='net'?moneyAmount(value):numericCell(value);
       const chart=combatPlannerChart(rows,metric,label);
-      results.innerHTML='<h2>Results</h2>'+ (chart?'<details><summary>Top encounters</summary>'+chart+'</details>':'')+
+      results.innerHTML=rows.length<2?'':'<details class="combat-advanced" open><summary>Encounter ranking · '+number(rows.length)+'</summary>'+chart+
         table(['Encounter','Location','Coverage',label],rows.map(({target,data,rate},i)=>[
           '<button type="button" class="combat-target" data-result="'+i+'">'+icon(target.node)+escape(target.node.name)+'</button>',
           target.area?link(target.area,true):escape(target.category),!data?'Unavailable':data.aggregate?(rate?.net==null?'Wave benchmark':'Sampled waves'):data.benchmark?'Benchmark':'96 sampled fights',
-          score(rate?.[metric])]),true);
+          score(rate?.[metric])]),true)+'</details>';
       async function openResult(index,scroll){
         const {target,data}=rows[index];
         const ticket=++selectedResult;
         const active=()=>form.isConnected&&current===run&&ticket===selectedResult;
-        detail.innerHTML=combatPlannerDetails(target,data,A,metric,xpSkill,hours);
         if(scroll)detail.scrollIntoView({block:'start'});
-        if(!data||data.benchmark||target.kind)return;
-        const status=document.createElement('p');
-        status.setAttribute('role','status');
-        detail.querySelector('.combat-result-summary').before(status);
-        const full=await combatPlannerSession(target,A,hours,active,message=>{status.textContent=message;});
+        if(!data||data.benchmark||target.kind) {
+          detail.innerHTML=combatPlannerDetails(target,data,A,metric,xpSkill,hours);
+          feedback.textContent='';
+          return;
+        }
+        detail.replaceChildren();
+        feedback.textContent='Simulating '+number(hours)+' h sessions…';
+        const full=await combatPlannerSession(target,A,hours,active,()=>{});
         if(!active())return;
-        if(full)detail.innerHTML=combatPlannerDetails(target,full,A,metric,xpSkill,hours);
-        else status.textContent='Continuous simulation unavailable for this encounter.';
+        detail.innerHTML=combatPlannerDetails(target,full||data,A,metric,xpSkill,hours);
+        feedback.textContent=full?'':'Continuous simulation unavailable for this encounter.';
       }
       results.onclick=event=>{
         const button=event.target.closest('[data-result]');

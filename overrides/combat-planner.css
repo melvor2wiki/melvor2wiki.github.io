@@ -163,110 +163,212 @@
 #completion-walkthrough .combat-fields { margin-block:.6rem; }
 #completion-route-table td:last-child { white-space:nowrap; }
 
-#combat-planner .combat-setup {
-  padding: .8rem 1rem 1rem;
-  background: #252d37;
+/* The simulator uses the wiki palette with one accent for active controls. */
+.combat-workspace {
+  --combat-surface: #232a33;
+  --combat-line: #455160;
+  --combat-muted: #b4c0ce;
+  --combat-accent: #65b4df;
+  min-inline-size: 0;
+  container-type: inline-size;
 }
-.combat-levels label {
-  grid-template-columns: minmax(0, 1fr) auto;
+.combat-workspace [hidden] { display: none !important; }
+.combat-workbench {
+  display: grid;
+  grid-template-columns: minmax(0, .98fr) minmax(0, 1.02fr);
+  align-items: start;
+  gap: 1rem;
+}
+.combat-panel {
+  min-inline-size: 0;
+  padding: clamp(.85rem, 2cqi, 1.3rem);
+  border: 1px solid var(--combat-line);
+  border-radius: .55rem;
+  background: var(--combat-surface);
+}
+.combat-workspace :is(h2,h3,h4) {
+  margin: 0;
+  border: 0;
+  font: inherit;
+  font-weight: 700;
+}
+.combat-panel-header {
+  min-height: 2rem;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
   align-items: center;
+  gap: .55rem .85rem;
+  margin-bottom: .85rem;
 }
-.combat-levels input[type="number"] { inline-size: 4rem; }
+.combat-panel-header h2 { font-size: 1.18rem; }
+.combat-workspace button,
+.combat-workspace input,
+.combat-workspace select { font: inherit; }
+.combat-workspace :is(button,input,select):focus-visible {
+  outline: 2px solid var(--combat-accent);
+  outline-offset: 2px;
+}
+.combat-workspace :is(input[type=number],input[type=search],select) {
+  padding: .3rem .4rem;
+  border: 1px solid var(--combat-line);
+  border-radius: .3rem;
+  background: #1e242c;
+  box-sizing: border-box;
+}
+.combat-levels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  gap: .42rem .7rem;
+}
+.combat-levels label { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) 3.15rem; align-items: center; gap: .25rem; }
+.combat-levels .combat-field-label { font-size: .82rem; gap: .28rem; }
+.combat-levels .icon { width: .95rem; height: .95rem; }
+.combat-levels input { inline-size: 100%; }
+.combat-level-tools { margin-top: .55rem; display: flex; align-items: center; gap: .45rem; color: var(--combat-muted); }
+.combat-level-tools label { display: flex; align-items: center; gap: .5rem; font-size: .8rem; }
+.combat-level-tools input { inline-size: 3.15rem; }
+.combat-workspace .combat-quiet,
+.combat-stances button {
+  background: #2c3540;
+  border: 1px solid var(--combat-line);
+  border-radius: .3rem;
+  padding: .27rem .55rem;
+  font-size: .82rem;
+}
 .combat-loadout {
   display: grid;
-  grid-template-columns: minmax(15rem, 1fr) minmax(0, 1.15fr);
-  gap: 1.1rem;
-  margin-top: .9rem;
-  border-top: 1px solid #485565;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: start;
+  gap: .85rem 1.25rem;
+  margin-top: .95rem;
+  padding-top: .9rem;
+  border-top: 1px solid var(--combat-line);
 }
-.combat-loadout h3 { font-size: 1.05rem; }
-.combat-loadout-options { padding-top: .85rem; min-width: 0; }
-.combat-slot-grid { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: .55rem; }
-.combat-slot-grid .combat-choice { position: relative; }
-.combat-slot-grid .combat-field-label {
-  justify-content: center;
-  font-size: .79rem;
-  text-align: center;
-}
-.combat-slot-grid .combat-field-label .icon { display: none; }
-.combat-slot-grid .combat-picker { width: 100%; }
-.combat-slot-grid .combat-picker-trigger {
-  height: 4.65rem;
-  padding: .35rem;
+.combat-loadout h3, .combat-loadout h4 { margin: 0 0 .45rem; font-size: .86rem; }
+.combat-slot-grid { display: grid; grid-template-columns: repeat(3, 2.85rem); grid-auto-rows: 2.85rem; gap: .3rem; }
+.combat-slot-grid [data-slot-x="1"] { grid-column: 1; }
+.combat-slot-grid [data-slot-x="2"] { grid-column: 2; }
+.combat-slot-grid [data-slot-x="3"] { grid-column: 3; }
+.combat-slot-grid [data-slot-y="1"] { grid-row: 1; }
+.combat-slot-grid [data-slot-y="2"] { grid-row: 2; }
+.combat-slot-grid [data-slot-y="3"] { grid-row: 3; }
+.combat-slot-grid [data-slot-y="4"] { grid-row: 4; }
+.combat-slot-grid [data-slot-y="5"] { grid-row: 5; }
+.combat-loadout-options { display: grid; align-content: start; gap: .62rem; min-width: 0; }
+.combat-loadout .combat-picker { width: auto; }
+.combat-loadout .combat-picker-trigger {
+  width: 2.85rem;
+  height: 2.85rem;
   display: grid;
-  justify-items: center;
+  place-items: center;
+  padding: .22rem;
+  border: 1px solid var(--combat-line);
+  border-radius: .35rem;
+  background: #2a333e;
+}
+.combat-loadout .combat-picker-trigger[data-empty] { background: #202730; }
+.combat-loadout .combat-picker-trigger[data-empty] .icon { opacity: .7; }
+.combat-loadout .combat-picker-trigger :is(.icon) { width: 2.1rem; height: 2.1rem; }
+.combat-loadout .combat-picker-trigger::after,
+.combat-loadout .combat-picker-selected { display: none; }
+.combat-loadout .combat-picker-popup { width: min(15rem, 58cqi); inset-inline: 0 auto; box-sizing: border-box; }
+.combat-loadout-options .combat-picker-popup { inset-inline: auto 0; }
+.combat-loadout .combat-picker-trigger:hover,
+.combat-loadout .combat-picker-trigger[aria-expanded=true],
+.combat-stances button[aria-pressed=true],
+.combat-location-targets button[aria-pressed=true] {
+  border-color: var(--combat-accent);
+  background: #293e50;
+}
+.combat-mini-slots, .combat-stances [data-stance-choices] { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
+.combat-mini-slots label { display: grid; gap: .12rem; margin-inline-start: .25rem; font-size: .75rem; color: var(--combat-muted); }
+.combat-stances button { display: inline-flex; gap: .23rem; align-items: center; }
+.combat-stances .icon { width: .95rem; height: .95rem; }
+.combat-key-stats { color: #ffc287; margin: .7rem 0 0; }
+.combat-location-label { display: grid; gap: .3rem; color: var(--combat-muted); font-size: .86rem; }
+.combat-location-label select { width: 100%; color: #eef4fa; }
+.combat-location-targets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 5rem), 1fr));
+  gap: .4rem;
+  margin-block: .65rem .95rem;
+}
+.combat-location-targets .combat-target {
+  min-width: 0;
+  min-height: 4.65rem;
+  display: grid;
   align-content: center;
+  justify-items: center;
   gap: .3rem;
-  border-radius: .24rem;
-  background: #303b48;
+  border: 1px solid var(--combat-line);
+  border-radius: .35rem;
+  background: #292f39;
+  text-align: center;
+  color: #e8eef5;
+  font-size: .8rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
 }
-.combat-slot-grid .combat-picker-trigger:hover,
-.combat-slot-grid .combat-picker-trigger[aria-expanded=true],
-.combat-stances button[aria-pressed=true] {
-  border-color: #3e94c6;
-  background: #24485e;
-}
-.combat-slot-grid .combat-picker-trigger::after { display: none; }
-.combat-slot-grid .combat-picker-trigger .icon { width: 2rem; height: 2rem; }
-.combat-slot-grid .combat-picker-trigger[data-empty] .icon { opacity: .43; filter: grayscale(1); }
-.combat-slot-grid .combat-picker-selected { max-width: 100%; font-size: .72rem; }
-.combat-slot-grid .combat-picker-popup { width: min(17rem, 76vw); }
-.combat-slot-grid .combat-choice:nth-child(4n) .combat-picker-popup { inset-inline: auto 0; }
-.combat-stances button { display: inline-flex; gap: .3rem; align-items: center; }
-.combat-stances .icon { width: 1.2rem; height: 1.2rem; object-fit: contain; }
-.combat-key-stats { margin-top: .7rem; border-top: 1px solid #485565; }
-.combat-ranking {
-  max-width: 45rem;
-  padding-inline-start: 0;
-  list-style: none;
-}
-.combat-ranking li {
-  display: grid;
-  grid-template-columns: minmax(8rem, 1.25fr) minmax(2rem, 1fr) auto;
-  align-items: center;
-  gap: .55rem;
-  margin-block: .35rem;
-}
-.combat-ranking meter { width: 100%; }
-#combat-target-detail h2 .icon { width: 1.5rem; height: 1.5rem; object-fit: contain; vertical-align: middle; }
-.combat-result-summary {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
-  gap: .8rem 1rem;
-  margin-block: .9rem;
-}
-.combat-result-summary > div {
-  padding: .65rem .75rem;
-  background: #323e4b;
-  border-top: 2px solid #536a7c;
-}
-.combat-result-summary dt { display: flex; align-items: center; gap: .35rem; }
-.combat-result-summary dt .icon { width: 1.15rem; height: 1.15rem; object-fit: contain; }
-.combat-result-summary dd { margin: .25rem 0; font-size: 1.35rem; font-weight: 700; }
+.combat-location-targets .combat-target .icon { width: 1.95rem; height: 1.95rem; }
+.combat-matchup table { width: 100%; border-collapse: collapse; font-size: .84rem; }
+.combat-matchup :is(td,th) { padding: .42rem .35rem; border: 0; border-bottom: 1px solid #3a4451; background: transparent; text-align: left; }
+.combat-matchup thead th { color: var(--combat-muted); }
+.combat-matchup tbody th { color: var(--combat-muted); font-weight: 400; }
+.combat-matchup td { font-variant-numeric: tabular-nums; }
+.combat-matchup .icon { height: .95rem; width: .95rem; object-fit: contain; vertical-align: middle; margin-inline-end: .13rem; }
+.combat-matchup-note { color: var(--combat-muted); font-size: .86rem; }
+.combat-output { margin-top: 1rem; }
+.combat-run-controls { display: flex; flex-wrap: wrap; gap: .42rem .7rem; align-items: center; }
+.combat-run-controls label { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; color: var(--combat-muted); font-size: .85rem; }
+.combat-run-controls input { width: 3.25rem; }
+.combat-workspace .combat-primary { padding: .45rem .85rem; border: 1px solid #4d9ac3; border-radius: .32rem; background: #315d78; color: #fff; font-weight: 700; }
+.combat-run-status, #combat-import-status { color: var(--combat-muted); font-size: .87rem; margin: .5rem 0; }
+.combat-run-status:empty, #combat-import-status:empty { display: none; }
+.combat-result-context { display: flex; align-items: center; gap: .55rem; margin-bottom: .65rem; }
+.combat-result-context h3 { display: flex; align-items: center; gap: .35rem; }
+.combat-result-context .icon { width: 1.3rem; height: 1.3rem; }
+.combat-result-context > span { color: var(--combat-muted); font-size: .78rem; }
+.combat-result-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .45rem; margin: 0 0 1rem; }
+.combat-result-summary > div { background: #2b3541; border-radius: .33rem; padding: .62rem; }
+.combat-result-summary dt { display: flex; align-items: center; gap: .3rem; font-size: .83rem; }
+.combat-result-summary dt .icon { width: 1rem; height: 1rem; object-fit: contain; }
+.combat-result-summary dd { margin: .12rem 0; font-size: 1.23rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .combat-result-summary dd .icon { display: none; }
-.combat-result-summary small { color: #c3ced8; }
-.combat-result-breakdown { display: grid; gap: .8rem 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
-.combat-result-breakdown > section { min-width: 0; }
-.combat-risk-note { border-inline-start: 2px solid #607c91; padding-inline-start: .65rem; }
-.combat-location-targets:not([hidden]) { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .75rem; }
+.combat-result-summary small { color: var(--combat-muted); }
+.combat-result-breakdown { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
+.combat-result-breakdown section { min-width: 0; }
+.combat-result-breakdown :is(h3,h4) { margin: .42rem 0; }
+.combat-result-breakdown table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+.combat-result-breakdown :is(th,td) {
+  border: 0;
+  border-bottom: 1px solid #3a4451;
+  background: transparent;
+  padding: .4rem .3rem;
+  text-align: end;
+}
+.combat-result-breakdown :is(th,td):first-child { text-align: start; }
+.combat-result-breakdown th { color: var(--combat-muted); }
+.combat-result-breakdown .icon { width: 1rem; height: 1rem; object-fit: contain; }
+.combat-advanced { margin-top: .85rem; }
+.combat-advanced > summary { font-size: .88rem; }
+.combat-advanced > p { max-width: 75ch; }
+.combat-ranking { max-width: 45rem; padding-inline-start: 0; list-style: none; }
+.combat-ranking li { display: grid; grid-template-columns: minmax(5rem, 1.2fr) minmax(1.5rem, 1fr) auto; align-items: center; gap: .4rem; margin-block: .35rem; }
+.combat-ranking meter { width: 100%; }
 .combat-rate-note { display: block; margin-top: .2rem; }
-.combat-key-stats { display: flex; flex-wrap: wrap; column-gap: .85rem; row-gap: .35rem; }
-.combat-key-stats > span { display: inline-flex; align-items: center; gap: .25rem; }
+@container (max-width: 710px) {
+  .combat-workbench { grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+}
+@container (max-width: 350px) {
+  .combat-loadout { column-gap: .7rem; }
+  .combat-slot-grid { grid-template-columns: repeat(3, 2.55rem); grid-auto-rows: 2.55rem; }
+  .combat-loadout .combat-picker-trigger { width: 2.55rem; height: 2.55rem; }
+  .combat-loadout .combat-picker-trigger .icon { width: 1.85rem; height: 1.85rem; }
+  .combat-levels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .combat-levels input { min-width: 0; }
+}
 .monster-compact td, .monster-compact th { padding-inline: .5rem; }
 .monster-compact td:nth-child(n+2):nth-child(-n+8) { white-space: nowrap; }
 .monster-stat { display: inline-flex; align-items: center; gap: .35rem; font-variant-numeric: tabular-nums; }
 .monster-stat .icon { width: 1rem; height: 1rem; object-fit: contain; }
-
-@media (max-width: 760px) {
-  .combat-loadout { grid-template-columns: minmax(0,1fr); gap: .5rem; }
-  .combat-slot-grid .combat-choice:nth-child(n) .combat-picker-popup { inset-inline: 0 auto; }
-  .combat-slot-grid .combat-choice:nth-child(4n+3) .combat-picker-popup,
-  .combat-slot-grid .combat-choice:nth-child(4n) .combat-picker-popup { inset-inline: auto 0; }
-}
-@media (max-width: 420px) {
-  #combat-planner .combat-setup { padding-inline: .55rem; }
-  .combat-slot-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
-  .combat-slot-grid .combat-choice:nth-child(n) .combat-picker-popup { inset-inline: 0 auto; }
-  .combat-slot-grid .combat-choice:nth-child(even) .combat-picker-popup { inset-inline: auto 0; }
-  .combat-ranking li { grid-template-columns: minmax(5rem, 1.2fr) minmax(1.5rem, 1fr) auto; gap: .3rem; }
-}
