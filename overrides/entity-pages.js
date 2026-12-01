@@ -145,6 +145,10 @@ function entityV2RecordFacts(n) {
   }
   const req = entityV2Requirements(n);
   if (req && req !== '—') rows.push(['Requirements', req]);
+  if (n.type === 'HuntingAnimal') {
+    const location = d.Location && publicNode('HuntingLocation', d.Location);
+    if (location) rows.push(['Location', link(location, true)]);
+  }
   for (const [label, info] of metrics(n)) {
     if (label !== 'Required Level') rows.push([label === 'Base XP' ? 'XP' : label,
       escape(label === 'Base Production Interval' ? entityV2RanchingInterval(n) : info)]);
