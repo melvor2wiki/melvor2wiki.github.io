@@ -289,6 +289,19 @@
 .combat-key-stats { color: #ffc287; margin: .7rem 0 0; }
 .combat-location-label { display: grid; gap: .3rem; color: var(--combat-muted); font-size: .94rem; }
 .combat-location-label select { width: 100%; color: #eef4fa; }
+.combat-location-label optgroup { font-style: normal; font-weight: 700; }
+@supports (appearance: base-select) {
+  .combat-location-label select,
+  .combat-location-label select::picker(select) { appearance: base-select; }
+  .combat-location-label select::picker(select) {
+    max-height: min(24rem, 55vh);
+    overflow-y: auto;
+    background: #232a33;
+    color: #eef4fa;
+    border: 1px solid #455160;
+    border-radius: .3rem;
+  }
+}
 .combat-location-targets {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 5rem), 1fr));

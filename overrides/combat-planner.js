@@ -126,8 +126,7 @@ function combatPlannerSetup() {
     ['Attack','Strength','Defence','Hitpoints','Ranged','Magic','Prayer','Slayer'].map(skill=>'<label><span class="combat-field-label">'+
       icon(publicNode('Skill',skill))+skill+'</span>'+
       '<input name="'+skill+'" type="number" min="1" max="99" step="1" value="'+(skill==='Hitpoints'?10:1)+'" required></label>').join('')+
-    '</div><div class="combat-level-tools"><label>Set all levels<input type="number" min="1" max="99" step="1" data-levels-value placeholder="—"></label>'+
-    '<button class="combat-quiet" type="button" data-levels-apply>Apply</button></div>'+
+    '</div><div class="combat-level-tools"><label>Set all levels<input type="number" min="1" max="99" step="1" data-levels-value placeholder="—"></label></div>'+
     '<div class="combat-loadout"><section><h3>Equipment</h3><div class="combat-slot-grid">'+
     slots.map(x=>select(bare(x.id),x.name,(bare(x.id)==='Weapon'?combatOption('','Unarmed'):none)+items(x.data.FitsType),x)).join('')+
     '</div></section><section class="combat-loadout-options">'+select('stance','Stance','')+
@@ -284,21 +283,10 @@ function combatPlannerDetails(target,A,buildA,metric,xpSkill,hours) {
     [skillIcon('Hitpoints'),'Survival over '+number(hours)+' h',A.survival==null?'—':value(A.survival*100,'%'),
       A.survival==null?'Session estimate unavailable':number(Math.round(A.survival*A.trials))+' of '+number(A.trials)+' sessions survived']
   ];
-  const stats=[
-    [combatStatsStatIcon('HitChance')+' Your hit chance',value(A.probability==null?null:A.probability*100,'%')],
-    [combatStatsStatIcon('EvasionRating')+' Enemy hit chance',value(A.incoming==null?null:A.incoming*100,'%')],
-    [combatStatsStatIcon('MaxHit')+' Highest hit observed',value(A.maxTaken)],
-    [skillIcon('Hitpoints')+' Lowest HP observed',value(A.lowest)],
-    [combatStatsStatIcon('AttackInterval')+' Deaths per hour',value(rate.deaths)]
-  ];
-  if(A.survival!=null) {
-    stats.push([combatStatsStatIcon('AttackInterval')+' Average time alive',wikiSaveDuration(A.aliveTime)]);
-    stats.push([combatStatsStatIcon('MaxHit')+' Damage taken per hour',value(A.damageTaken*3600/A.time)]);
-  }
-  if(rate.attacks!=null&&buildA.runes.length)stats.push([skillIcon('Runecrafting')+' Runes per hour',
-    buildA.runes.map(x=>link(publicNode('Item',x.Item),true)+' ×'+wikiSaveNumber(x.Quantity*rate.attacks)).join('<br>')]);
+  const runes=rate.attacks!=null&&buildA.runes.length?'<p>'+skillIcon('Runecrafting')+' Runes per hour · '+
+    buildA.runes.map(x=>link(publicNode('Item',x.Item),true)+' ×'+wikiSaveNumber(x.Quantity*rate.attacks)).join(' · ')+'</p>':'';
   const failures=A.trials?Math.round(A.deaths*A.trials):null;
-  const risk=A.survival!=null?number(A.trials-failures)+' of '+number(A.trials)+' simulated sessions survived '+number(hours)+' h. Each session stopped at its first death.':
+  const risk=A.survival!=null?'Average time alive: '+wikiSaveDuration(A.aliveTime)+'. Each session stopped at its first death.':
     A.aggregate?'Fights were evaluated separately. Survival over the full encounter is unavailable.':failures==null?'Survival is unavailable for this benchmark.':
     failures===0?'No deaths in '+number(A.trials)+' sampled fights. Each fight starts at full HP.':
       number(failures)+' of '+number(A.trials)+' sampled fights ended in death. Each fight starts at full HP.';
@@ -330,11 +318,12 @@ function combatPlannerDetails(target,A,buildA,metric,xpSkill,hours) {
     table(['Block target','Rate after block','Change'],blocks.map(x=>[link(x.row.node),numericCell(x.after),numericCell(base>0?100*(x.after/base-1):0,'%')]),true):'';
   return title+'<dl class="combat-result-summary">'+summary.map(([art,label,amount,note])=>
     '<div><dt>'+art+escape(label)+'</dt><dd>'+(amount?.html??amount)+'</dd><small>'+escape(note)+'</small></div>').join('')+'</dl>'+
-    '<div class="combat-result-breakdown"><section><h4>Fight details</h4>'+table(['Metric','Estimate'],stats)+
-    (breakdown.length?'<h3>XP by skill</h3>'+table(['Skill','XP per hour'],breakdown.map(([skill,xp])=>[link(skill,true),value(xp)])):'')+
-    '</section><section><h4>Expected loot</h4>'+
-    (lootRows.length?table(['Loot','Per hour','In '+number(hours)+' h'],lootRows,true):'<p>No loot expected in this simulation.</p>')+'</section></div>'+
-    '<details class="combat-advanced"><summary>Survival and assumptions</summary><p>'+escape(risk)+' <a href="#/idle">Can I Idle?</a></p>'+uncertainty+
+    '<div class="combat-result-breakdown"><section><h4>Expected loot</h4>'+
+    (lootRows.length?table(['Loot','Per hour','In '+number(hours)+' h'],lootRows,true):'<p>No loot expected in this simulation.</p>')+
+    '</section><section><h4>XP by skill</h4>'+
+    (breakdown.length?table(['Skill','XP per hour','XP in '+number(hours)+' h'],breakdown.map(([skill,xp])=>[link(skill,true),value(xp),value(xp*hours)])):
+      '<p>No XP expected in this simulation.</p>')+'</section></div>'+
+    '<details class="combat-advanced"><summary>Survival and assumptions</summary><p>'+escape(risk)+' <a href="#/idle">Can I Idle?</a></p>'+uncertainty+runes+
     (A.advanced?.length?'<p>Effects outside the model: '+escape(A.advanced.join(' · '))+'</p>':'')+'</details>'+blockTable;
 }
 
@@ -387,19 +376,20 @@ function combatPlannerPage(container,params,save) {
   function locations(picked='') {
     const groups=Map.groupBy(pool(true).filter(locationFor),row=>row.category);
     const ids=new Set();
-    locationFilter.innerHTML=combatOption('','All locations')+categories.map(category=>{
+    locationFilter.innerHTML=categories.map(category=>{
       const nodes=[...new Map((groups.get(category)||[]).map(row=>[locationFor(row).id,locationFor(row)])).values()]
         .sort((a,b)=>collator.compare(a.name,b.name));
       for(const node of nodes) ids.add(node.id);
       return nodes.length?'<optgroup label="'+escape(category)+'">'+nodes.map(node=>combatOption(node.id,node.name)).join('')+'</optgroup>':'';
     }).join('');
-    locationFilter.value=ids.has(picked)?picked:'';
+    locationFilter.disabled=!ids.size;
+    if(ids.has(picked))locationFilter.value=picked;
     const local=locationFilter.value?pool(true).filter(t=>locationFor(t)?.id===locationFilter.value):[];
     encounterChoices.hidden=!local.length;
     encounterChoices.innerHTML=local.map(t=>'<button type="button" class="combat-target" data-encounter="'+escape(t.node.id)+'" aria-pressed="'+(t.node.id===exactTarget)+'">'+
       icon(t.node)+'<span>'+escape(t.node.name)+'</span></button>').join('');
   }
-  locations(params.get('q')?'':publicNode('CombatArea','GolbinForest')?.id);
+  locations(publicNode('CombatArea','GolbinForest')?.id);
   let images={};
   const pickerTypes={stance:'AttackStance',spell:'MagicSpell',prayer:'Prayer',prayer2:'Prayer',imbuement:'Imbuement'};
   const unarmed=publicNode('Item','DefaultWeapon');
@@ -467,12 +457,14 @@ function combatPlannerPage(container,params,save) {
     return build;
   }
   function currentTargets(compare=false) {
-    const area=locationFilter.value, query=field(form,'query').value.trim().toLowerCase();
+    const query=field(form,'query').value.trim().toLowerCase();
+    const area=query&&!exactTarget?'':locationFilter.value;
     return pool(Boolean(area)).filter(target=>(!area||locationFor(target)?.id===area)&&
       (!compare&&exactTarget?target.node.id===exactTarget:(target.node.name+' '+(target.area?.name||'')).toLowerCase().includes(query)));
   }
   function refreshMatchup(build) {
     const target=currentTargets()[0];
+    encounterChoices.hidden=!encounterChoices.children.length||Boolean(field(form,'query').value.trim()&&!exactTarget);
     for(const button of encounterChoices.querySelectorAll('[data-encounter]'))button.setAttribute('aria-pressed',String(button.dataset.encounter===target?.node.id));
     if(!target||build.invalid.length) {
       matchup.replaceChildren();
@@ -493,7 +485,7 @@ function combatPlannerPage(container,params,save) {
       [combatSwordsIcon()+' Stance',style(stats.playerStyle,stats.playerStance),style(stats.enemyStyle,stats.enemyStance)],
       [combatStatsStatIcon('HitChance')+' Hit chance',display(sample.probability*100,'%'),display(sample.incoming*100,'%')],
       [combatStatsStatIcon('MaxHit')+' Max hit',display(stats.playerHitMax),display(stats.enemyHitMax)],
-      [combatStatsArt('TimeInterval_48')+' Attack interval',display(stats.playerInterval,' s'),display(stats.enemyInterval,' s')],
+      [combatStatsStatIcon('AttackInterval')+' Attack speed',display(stats.playerInterval,' s'),display(stats.enemyInterval,' s')],
       [combatStatsStatIcon('Resistance')+' Resistance',display(stats.playerResistance*100,'%'),display(stats.enemyResistance*100,'%')]
     ];
     matchup.innerHTML='<table><thead><tr><th scope="col">Matchup</th><th scope="col">You</th><th scope="col">'+link(target.node)+'</th></tr></thead>'+
@@ -521,14 +513,6 @@ function combatPlannerPage(container,params,save) {
       clearRun();
       return;
     }
-    if(event.target.closest('[data-levels-apply]')) {
-      const input=root.querySelector('[data-levels-value]');
-      if(!input.value||!input.reportValidity())return;
-      for(const field of root.querySelectorAll('input[type=number][name]'))field.value=input.value;
-      update(root);
-      clearRun();
-      return;
-    }
     const encounter=event.target.closest('[data-encounter]');
     if(encounter) {
       exactTarget=encounter.dataset.encounter;
@@ -551,7 +535,12 @@ function combatPlannerPage(container,params,save) {
       locations(locationFilter.value);
       field(form,'query').value='';
     }
-    if(event.target.matches('[data-levels-value]'))return;
+    if(event.target.matches('[data-levels-value]')) {
+      if(!event.target.value||!event.target.validity.valid)return;
+      for(const level of root.querySelectorAll('.combat-levels input'))level.value=event.target.value;
+    }else if(event.target.closest('.combat-levels')) {
+      root.querySelector('[data-levels-value]').value='';
+    }
     if(!event.target.closest('.combat-picker-popup')&&(root.contains(event.target)||['category','encounter-location','query'].includes(event.target.name))){
       if(event.target.name==='Weapon')updateStances(root);
       update(root);

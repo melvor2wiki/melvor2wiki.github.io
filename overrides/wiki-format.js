@@ -49,7 +49,7 @@ function publicMonsterList() {
     const bones=fixed.filter(row=>row.Item&&/bone/i.test(row.Item)).map(row=>
       '<span title="'+escape(publicNode('Item',row.Item)?.name||human(row.Item))+'">'+publicQty(row)+'</span>');
     return [[link(node,true),numericCell(data.combatLevel),
-      stat(data.hitpoints,combatStatsStatIcon('Hitpoints')),stat(data.attackSeconds,combatStatsArt('TimeInterval_48'),' s'),
+      stat(data.hitpoints,combatStatsStatIcon('Hitpoints')),stat(data.attackSeconds,combatStatsStatIcon('AttackInterval'),' s'),
       sortValue(attacks.join('<br>'),Math.max(0,...data.maxHits.map(hit=>hit.maxHit)),true),numericCell(data.protectionRating),
       coins.join('<br>')||'—',bones.join('<br>')||'—',
       data.locations.map(location=>{const target=publicNode(location.type,location.id);return target?link(target):escape(location.name);}).join('<br>')||'—']];

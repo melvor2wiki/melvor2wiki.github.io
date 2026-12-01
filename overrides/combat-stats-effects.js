@@ -8,7 +8,7 @@ function combatStatsStatIcon(id) {
   const stance = id.match(/^(Stab|Slash|Crush|Block|Accurate|Powerful|LongRange|Offensive|Defensive)(?:Attack|Defence)Bonus$/)?.[1];
   if (stance) return combatStatsArt(stance);
   const artwork = {
-    AttackInterval:'TimeInterval_48', SpawnInterval:'TimeInterval_48',
+    AttackInterval:'AttacksIcon', SpawnInterval:'TimeInterval_48',
     Armour:'Assets/Icons/Defence_64.png', ProtectionRating:'Assets/Icons/Defence_64.png',
     // The game's character_ward_label scene displays Assets/Items/WardingShield.png.
     Resistance:'Assets/Icons/Defence_64.png', MaximumWard:'WardingShield',

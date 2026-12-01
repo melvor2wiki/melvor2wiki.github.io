@@ -580,7 +580,7 @@ function wikiSavePage(params,legacyCombat=false,subpage=''){
   const pages=combatMode?'':'<nav class="save-report-links" aria-label="Save reports">'+tabs.filter(([id])=>id!=='luck').map(([,label,path])=>
     '<a href="#/'+path+'"'+(selected?.[2]===path?' aria-current="page"':'')+'>'+label+'</a>').join('')+'</nav>';
   const coins=publicNode('Currency','GoldPieces'),orb=publicNode('Item','DrownedOrb');
-  const shortcuts=combatMode?'':links([['#/idle',wikiIdleIcon()+'Can I Idle?'],['#/completion?save=1',completionGuideIcon()+'100% Training Guide'],
+  const shortcuts=combatMode?'':links([['#/idle',wikiIdleIcon()+'Can I Idle?'],['#/combat-simulator',combatStatsArt('AttacksIcon')+'Combat Simulator'],['#/completion?save=1',completionGuideIcon()+'100% Training Guide'],
     ['#/money?view=personal',(coins?icon(coins):'')+'Money Making'],['#/save-luck',(orb?icon(orb):'')+'How Lucky Are You?',selected?.[0]==='luck']]);
   main.innerHTML='<h1>'+(combatMode?'Combat Simulator':selected?.[1]||'Save Analyzer')+'</h1>'+wikiSaveControls(combatMode||!selected)+shortcuts+pages+
     '<div id="wiki-save-report"></div>';
