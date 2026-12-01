@@ -296,9 +296,9 @@ assert app.count(other_nav + other_activity) == 1, 'Unexpected home tools naviga
 app = app.replace(other_nav + other_activity, """    '<a class="row-link" href="#/save">Save Analyzer</a>',
     '<a class="row-link" href="#/idle">' + wikiIdleIcon() + 'Can I Idle?</a>',
     '<a class="row-link" href="#/combat-simulator">' + combatStatsArt('AttacksIcon') + 'Combat Simulator</a>',
-    completionGuideHref(),
     moneyNavLink(),
     '<a class="row-link" href="#/save-luck">' + icon(publicNode('Item','DrownedOrb')) + ' How Lucky Are You?</a>',
+    completionGuideHref(),
 """ + other_activity + other_nav, 1)
 app = app.replace("escape(payload.build) + '</div>'", "escape(payload.build) + ' · <a href=\"#/patch\">' + escape(payload.gameVersion) + '</a></div>'", 1)
 for character in '\u2013\u2014\u2019\u00d7\u00b7':
@@ -319,7 +319,7 @@ markup=html.read_text(encoding='utf-8')
 markup,count=re.subn(r'(<div class="sidebar-group"><h3>Tools</h3>).*?(<a href="https://db\.melvor\.aevv\.net/live"[^<]*</a>)(</div>)',
     lambda m: m[1]+'<a class="save-analyzer-link" href="#/save">Save Analyzer</a><a href="#/idle">Can I Idle?</a>'
     '<a href="#/combat-simulator">Combat Simulator</a>'
-    '<a href="#/completion">100% Training Guide</a><a href="#/money">Money Making Guide</a><a href="#/save-luck">How Lucky Are You?</a>'+m[2]+m[3], markup)
+    '<a href="#/money">Money Making Guide</a><a href="#/save-luck">How Lucky Are You?</a><a href="#/completion">100% Completion Guide</a>'+m[2]+m[3], markup)
 assert count == 1, 'Unexpected sidebar tools markup'
 markup = markup.replace('<a href="#/categoria?id=equipment">Equipment</a><a href="#/categoria?id=enemies">Monsters</a>',
                         '<a href="#/categoria?id=combat">Combat</a>')
