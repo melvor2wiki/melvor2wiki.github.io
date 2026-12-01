@@ -116,7 +116,7 @@ function combatPlannerSetup() {
       '><select aria-label="'+escape(name)+'" data-picker="'+escape(name)+'" name="'+key+'">'+options+'</select></div>';
   };
   const none=combatOption('','None');
-  const items=type=>list.filter(x=>x.data.Capabilities?.['MelvorBase:Equipment']?.Type===type&&
+  const items=type=>list.filter(x=>x.id!==namespaced('DefaultWeapon')&&x.data.Capabilities?.['MelvorBase:Equipment']?.Type===type&&
     (bare(type)!=='Weapon'||x.data.Capabilities['MelvorBase:Weapon'])).map(x=>combatOption(x.id,x.name)).join('');
   const nodes=type=>none+(byType.get(type)||[]).map(x=>combatOption(x.id,x.name)).join('');
   const food=list.filter(x=>x.data.Capabilities?.['MelvorBase:Food']?.BaseHealing>0).map(x=>combatOption(x.id,x.name)).join('');
@@ -129,7 +129,7 @@ function combatPlannerSetup() {
     '</div><div class="combat-level-tools"><label>Set all levels<input type="number" min="1" max="99" step="1" data-levels-value placeholder="—"></label>'+
     '<button class="combat-quiet" type="button" data-levels-apply>Apply</button></div>'+
     '<div class="combat-loadout"><section><h3>Equipment</h3><div class="combat-slot-grid">'+
-    slots.map(x=>select(bare(x.id),x.name,(bare(x.id)==='Weapon'?'':none)+items(x.data.FitsType),x)).join('')+
+    slots.map(x=>select(bare(x.id),x.name,(bare(x.id)==='Weapon'?combatOption('','Unarmed'):none)+items(x.data.FitsType),x)).join('')+
     '</div></section><section class="combat-loadout-options">'+select('stance','Stance','')+
     '<div class="combat-supply"><h4>Food</h4><div class="combat-mini-slots">'+select('food','Food',none+food)+
     select('tier','Auto Eat',[0,1,2,3].map(x=>combatOption(String(x),x?'Tier '+x:'Off')).join(''))+'</div></div>'+
@@ -402,6 +402,8 @@ function combatPlannerPage(container,params,save) {
   locations(params.get('q')?'':publicNode('CombatArea','GolbinForest')?.id);
   let images={};
   const pickerTypes={stance:'AttackStance',spell:'MagicSpell',prayer:'Prayer',prayer2:'Prayer',imbuement:'Imbuement'};
+  const unarmed=publicNode('Item','DefaultWeapon');
+  const selectedWeapon=root=>publicNode('Item',field(root,'Weapon').value)||unarmed;
   const pickers=[...root.querySelectorAll('select[data-picker]')].map(select=>combatGearPicker(select,(key,value)=>{
     const node=publicNode(pickerTypes[key]||'Item',value);
     const slot=publicNode('EquipmentSlot',key);
@@ -412,7 +414,7 @@ function combatPlannerPage(container,params,save) {
     return art?(images[art]||imageSource(art)):'';
   }));
   function updateStances(root) {
-    const weapon=publicNode('Item',field(root,'Weapon').value)?.data.Capabilities?.['MelvorBase:Weapon'];
+    const weapon=selectedWeapon(root)?.data.Capabilities?.['MelvorBase:Weapon'];
     const ids=publicNode('WeaponType',weapon?.Type)?.data.Stances||[];
     const select=field(root,'stance'), old=select.value;
     select.innerHTML=ids.map(id=>{
@@ -421,7 +423,7 @@ function combatPlannerPage(container,params,save) {
     }).join('');
     if (ids.includes(old)) select.value=old;
   }
-  let ownedContext=null, optimizeRun=0, optimizeChoices=[], optimizeResult=null;
+  let ownedContext=null, setupPassives, optimizeRun=0, optimizeChoices=[], optimizeResult=null;
   function update(root) {
     const levels=Object.fromEntries([...root.querySelectorAll('input[type=number][name]')].map(el=>[el.name,+el.value]));
     const keyStats=root.querySelector('.combat-key-stats');
@@ -442,9 +444,11 @@ function combatPlannerPage(container,params,save) {
       const stance=publicNode('AttackStance',option.value);
       return '<button type="button" data-stance="'+escape(option.value)+'" aria-pressed="'+option.selected+'">'+icon(stance)+escape(stance.name)+'</button>';
     }).join('');
-    const build=combatPlannerBuild({levels,slots,equipment:[...slots.values()],weapon:select('Item','Weapon'),stance:select('AttackStance','stance'),
+    const weapon=selectedWeapon(root), equipment=[...slots.values()];
+    if(weapon===unarmed&&unarmed)equipment.push(unarmed);
+    const build=combatPlannerBuild({levels,slots,equipment,weapon,stance:select('AttackStance','stance'),
       food:select('Item','food'),tier:+field(root,'tier').value,spell:select('MagicSpell','spell'),
-      prayer:select('Prayer','prayer'),prayer2:select('Prayer','prayer2'),imbuement:select('Imbuement','imbuement'),passives:ownedContext?.passives,
+      prayer:select('Prayer','prayer'),prayer2:select('Prayer','prayer2'),imbuement:select('Imbuement','imbuement'),passives:setupPassives,
       simulateCrits:true,simulateDarkness:true});
     for(const node of [...slots.values(),build.input?.spell,build.input?.prayer,build.input?.prayer2,build.input?.imbuement].filter(Boolean)){
       for(const gates of [guideV2ReqList(node),node.data.SecondaryRequirements||[],node.data.DisplayRequirements||[]]){
@@ -497,9 +501,9 @@ function combatPlannerPage(container,params,save) {
   }
   function defaultSetup(root) {
     for (const el of root.querySelectorAll('input, select')) el.value=el.defaultValue??el.options?.[0]?.value??'';
-    field(root,'Weapon').value=namespaced('StoneSword');
-    field(root,'food').value='';
-    field(root,'tier').value='0';
+    field(root,'stance').value='';
+    setupPassives=undefined;
+    importStatus.textContent='';
     updateStances(root);
     update(root);
   }
@@ -631,9 +635,13 @@ function combatPlannerPage(container,params,save) {
     if (!player) return;
     const {input}=player;
     for (const [id,level] of Object.entries(input.levels)) field(root,id).value=level;
-    for (const slot of byType.get('EquipmentSlot')||[]) field(root,bare(slot.id)).value=input.slots.get(slot.id)?.id||'';
+    for (const slot of byType.get('EquipmentSlot')||[]) {
+      const item=input.slots.get(slot.id);
+      field(root,bare(slot.id)).value=item===unarmed?'':item?.id||'';
+    }
     for (const id of ['food','spell','prayer','prayer2','imbuement']) field(root,id).value=input[id]?.id||'';
     field(root,'tier').value=String(input.tier);
+    setupPassives=input.passives;
     updateStances(root);
     field(root,'stance').value=input.stance.id;
     update(root);
@@ -666,13 +674,14 @@ function combatPlannerPage(container,params,save) {
       }
       for (const slot of byType.get('EquipmentSlot')||[]) {
         const el=field(root,bare(slot.id)), item=save.equipment.slots.get(slot.id)||save.equipment.slots.get(bare(slot.id));
-        el.value=item?.id||(bare(slot.id)==='Weapon'?namespaced('Fists'):'');
+        el.value=item?.id===unarmed?.id?'':item?.id||'';
       }
       field(root,'food').value=save.combatFood;
       field(root,'spell').value=save.magic[0]||'';
       field(root,'imbuement').value=save.magic[1]||'';
       field(root,'prayer').value=field(root,'prayer2').value='';
       field(root,'tier').value=String([3,2].find(t=>save.shop.get(namespaced('AutoEat'+t))>0)||1);
+      setupPassives=ownedContext?.passives;
       updateStances(root);
       update(root);
       importStatus.textContent='Setup loaded from save.';
