@@ -485,18 +485,19 @@ function wikiLocalSaveStart(){
 }
 
 function wikiSaveControls(settings=false){
-  const paste='<details class="save-paste"><summary>Paste Save String</summary>'+
-    '<div class="save-paste-help"><p>In Melvor Idle 2, open the menu next to <strong>Character</strong> and select <strong>Copy Save String to Clipboard</strong>. Paste the copied string below.</p>'+
-    '<img src="assets/save-string-menu.png" width="219" height="115" loading="lazy" alt="Character menu with Copy Save String to Clipboard"></div>'+
-    '<label><span>Save string</span><textarea rows="3" data-save-string autocomplete="off" autocapitalize="off" spellcheck="false"></textarea></label>'+
-    '<button type="button" data-import-save-string>Import save string</button><p class="save-paste-status" role="status"></p></details>';
+  const paste='<div class="save-paste">'+
+    '<label><span>Paste Save String</span><textarea rows="3" data-save-string autocomplete="off" autocapitalize="off" spellcheck="false"></textarea></label>'+
+    '<button type="button" data-import-save-string>Import save string</button><p class="save-paste-status" role="status"></p>'+
+    '<details class="save-paste-instructions"><summary>Where to find the save string</summary>'+
+    '<div class="save-paste-help"><p>In Melvor Idle 2, open the menu next to <strong>Character</strong> and select <strong>Copy Save String to Clipboard</strong>.</p>'+
+    '<img src="assets/save-string-menu.png" width="219" height="115" loading="lazy" alt="Character menu with Copy Save String to Clipboard"></div></details></div>';
   if(!settings)return '<div data-save-overview class="save-overview"><span data-save-overview-info></span> <a href="#/save">Save Analyzer</a>'+paste+'</div>';
   return '<div class="save-file-panel"><div class="save-controls"><label for="wiki-save-file">Save (.sav or .bak)</label>'+
     '<input type="file" id="wiki-save-file" accept=".sav,.bak,application/octet-stream">'+
     '<button id="wiki-save-clear" type="button" hidden>Clear save</button>'+
     '<span id="wiki-save-date" hidden></span></div>'+
-    '<details class="save-steam-path"><summary>Steam folder path</summary>'+wikiSaveFolderHelp()+'</details>'+
-    '<p id="wiki-save-status" role="status"></p>'+paste+'</div>';
+    '<p id="wiki-save-status" role="status"></p>'+paste+
+    '<details class="save-steam-path"><summary>Steam folder path</summary>'+wikiSaveFolderHelp()+'</details></div>';
 }
 
 function wikiBindSaveControls(container,render){

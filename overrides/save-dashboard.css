@@ -114,6 +114,7 @@
 #wiki-save-status:empty,.save-folder-status:empty { display:none; }
 .save-steam-path { margin:.65rem 0; }
 .save-paste { margin:.65rem 0; }
+.save-paste-instructions { margin-top:.5rem; }
 .save-paste-help { display:flex; flex-wrap:wrap; align-items:center; gap:.65rem 1rem; margin:.65rem 0; }
 .save-paste-help p { margin:0; max-width:32rem; }
 .save-paste-help img { box-sizing:border-box; max-width:100%; height:auto; border:2px solid #90a0b0; }
