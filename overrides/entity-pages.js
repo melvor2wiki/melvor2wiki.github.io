@@ -112,12 +112,26 @@ function entityV2SlayerMasterRows(enemy) {
   ]);
 }
 function entityV2MonsterFixedDrops(drops) {
-  return [...(drops.FixedItems||[]),...(drops.FixedCurrencies||[]).filter(row=>{
+  return [...(drops.FixedItems||[]),...(drops.FixedCurrencies||[])].filter(row=>{
     if(bare(row.Currency)!=='GoldPieces')return true;
     const min=row.MinQuantity??row.Quantity;
     const max=row.MaxQuantity??min;
-    return Number.isFinite(max)&&max>0;
-  })];
+    return Number.isFinite(max)&&max>0&&(row.Chance??1)>0;
+  });
+}
+function entityV2MonsterFixedTable(fixed,n) {
+  if(!fixed.length)return formatV2OriginalTable(['Item','Sell Price per Unit'],[['—','—']],true);
+  if(!fixed.some(row=>bare(row.Currency)==='GoldPieces'))return publicRows(fixed,n);
+  // Gold links contain only an image. The generic quantity formatter skips
+  // image-only cells, so explicitly render the actual positive gold amount.
+  return table(['Item','Quantity','Sell Price per Unit'],fixed.map(row=>{
+    const item=publicNode(row.Currency?'Currency':'Item',row.Item||row.Currency);
+    const label=item?link(item,true):escape(human(row.Item||row.Currency));
+    if(bare(row.Currency)==='GoldPieces') {
+      return ['<span class="entity-money">'+label+'<span>'+publicQty(row)+' GP</span></span>','1','—'];
+    }
+    return [label,publicQty(row),numericCell(publicPrice(item),' GP')];
+  }),true);
 }
 function entityV2RecordFacts(n) {
   const d = n.data, rows = [];
@@ -401,7 +415,7 @@ function publicMonster(n) {
   const passiveBody=passives.map(r=>{const p=publicNode('CombatPassive',typeof r==='string'?r:r.Passive);return p?entityV2Passive(p):'';}).join('');
   const fixed=entityV2MonsterFixedDrops(drops), tables=(drops.ItemTables || []).filter(t=>t.Table?.length);
   sections.push({id:'drops',title:'Drops',body:'<h3>Always Drops</h3>'+
-    (fixed.length?publicRows(fixed,n):formatV2OriginalTable(['Item','Sell Price per Unit'],[['—','—']],true))+
+    entityV2MonsterFixedTable(fixed,n)+
     (tables.length?publicLootTables(tables,n):'')+(fixed.length||tables.length?publicEnemyValue(n):'')});
   const tasks=entityV2Tasks(n);if(tasks)sections.push(tasks);
   const mechanics=[{id:'attacks',title:'Attacks',body:attackBody},{id:'passives',title:'Passives',body:passiveBody}]
