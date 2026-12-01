@@ -173,7 +173,7 @@ function publicRoute(screen, params) {
     main.innerHTML='<h1>Player Activity</h1><p><a href="https://db.melvor.aevv.net/live">View Player Activity on aevv</a></p>';
     return true;
   }
-  if (screen === 'combat-planner') {wikiSavePage(params,true);return true;}
+  if (screen === 'combat-planner' || screen === 'combat-simulator') {wikiSavePage(params,true);return true;}
   if (screen === 'patch') {wikiPatchPage();return true;}
   if (screen === 'save') {wikiSavePage(params);return true;}
   const saveReport={'save-stats':'stats','save-combat-history':'combat','save-thieving-history':'thieving','save-luck':'luck','save-bank':'bank'}[screen];

@@ -295,6 +295,7 @@ other_activity = '    \'<a href="https://db.melvor.aevv.net/live" target="_blank
 assert app.count(other_nav + other_activity) == 1, 'Unexpected home tools navigation'
 app = app.replace(other_nav + other_activity, """    '<a class="row-link" href="#/save">Save Analyzer</a>',
     '<a class="row-link" href="#/idle">' + combatSwordsIcon() + 'Can I Idle?</a>',
+    '<a class="row-link" href="#/combat-simulator">' + combatSwordsIcon() + 'Combat Simulator</a>',
     completionGuideHref(),
     moneyNavLink(),
     '<a class="row-link" href="#/save-luck">' + icon(publicNode('Item','DrownedOrb')) + ' How Lucky Are You?</a>',
@@ -316,7 +317,7 @@ html=out/'index.html'
 html.write_text(html.read_text(encoding='utf-8').replace("connect-src 'none'",'connect-src https://ijmztvsjdzypvxnlicbf.supabase.co').replace('<strong>Melvor 2 Wiki</strong>','<strong>MELVOR 2</strong>'),encoding='utf-8')
 markup=html.read_text(encoding='utf-8')
 markup,count=re.subn(r'(<div class="sidebar-group"><h3>Tools</h3>).*?(<a href="https://db\.melvor\.aevv\.net/live"[^<]*</a>)(</div>)',
-    r'\1<a class="save-analyzer-link" href="#/save">Save Analyzer</a><a href="#/idle">Can I Idle?</a><a href="#/completion">100% Training Guide</a><a href="#/money">Money Making Guide</a><a href="#/save-luck">How Lucky Are You?</a>\2\3', markup)
+    r'\1<a class="save-analyzer-link" href="#/save">Save Analyzer</a><a href="#/idle">Can I Idle?</a><a href="#/combat-simulator">Combat Simulator</a><a href="#/completion">100% Training Guide</a><a href="#/money">Money Making Guide</a><a href="#/save-luck">How Lucky Are You?</a>\2\3', markup)
 assert count == 1, 'Unexpected sidebar tools markup'
 markup = markup.replace('<a href="#/categoria?id=equipment">Equipment</a><a href="#/categoria?id=enemies">Monsters</a>',
                         '<a href="#/categoria?id=combat">Combat</a>')

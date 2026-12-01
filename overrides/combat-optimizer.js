@@ -295,7 +295,7 @@ function combatOptimizeMarkup(result, context, baseline, xpSkill, imageFor) {
   };
   const styleName=({style,input})=>nodeLink(publicNode('AttackStance',input.stance.id))+
     '<small>'+escape(style)+'</small>';
-  const details=player=>{
+  const details=(player,entry)=>{
     const {slots,food,prayer,prayer2,spell,imbuement}=player.input;
     let id=choices.get(player);
     if (id==null) { id=choices.size; choices.set(player,id); }
@@ -306,13 +306,13 @@ function combatOptimizeMarkup(result, context, baseline, xpSkill, imageFor) {
       '<dl>'+listed.map(([slot,item])=>'<dt>'+escape(slot)+'</dt><dd>'+nodeLink(item)+
         (item===food?' <small>×'+number(context.stock.get(item.id)||0)+'</small>':'')+'</dd>').join('')+'</dl>'+
       (player.activeSets.length?'<p class="subtle">'+escape([...new Set(player.activeSets.map(set=>set.label))].join(' · '))+'</p>':'')+
-      '<div class="combat-fields"><button type="button" data-opt-apply="'+id+'" data-setup="A">Use in A</button>'+
+      '<div class="combat-fields"><button type="button" data-opt-apply="'+id+'" data-setup="A" data-opt-target="'+escape(entry?.target.node.id||'')+'" data-opt-area="'+escape(entry?.target.area?.id||'')+'">Simulate setup</button>'+
       '<button type="button" data-opt-apply="'+id+'" data-setup="B">Use in B</button></div></details>';
   };
-  const xp=n=>numericCell(n/3600,'',2);
+  const xp=n=>numericCell(n,'',2);
   const rowFor=(row,isEstimate=false)=>{
     const {entry,player,rate,safety}=row;
-    return [targetName(entry),styleName(player),details(player),xp(rate.xp),
+    return [targetName(entry),styleName(player),details(player,entry),xp(rate.xp),
       ...(!isEstimate?[safety?.margin>=0?'<span class="idle-result idle-fit">Within limit</span>':
         rate.deaths!=null?numericCell(rate.deaths,'',2):'—']:[])];
   };
@@ -332,14 +332,14 @@ function combatOptimizeMarkup(result, context, baseline, xpSkill, imageFor) {
   const idleRows=(upgrades.length?[...upgrades,...safer.filter(row=>!newWith(row))]:safer).slice(0,12);
   const defenseRow=row=>{
     const {entry,player,safety}=row;
-    return [targetName(entry),styleName(player),details(player),numericCell(player.protection('MelvorBase:Normal')),
+    return [targetName(entry),styleName(player),details(player,entry),numericCell(player.protection('MelvorBase:Normal')),
       numericCell(safety.worstDamage),numericCell(safety.threshold),numericCell(safety.margin),
       safety.margin<0?'Above limit':newWith(row)?'<span class="idle-result idle-fit">New for A</span>':'<span class="idle-result idle-fit">Within limit</span>'];
   };
   const defenseHeaders=['Encounter','Stance','Loadout','Protection','Worst hit','Auto Eat HP','HP margin','Idle check'];
   const label=nodeLink(publicNode('Skill',xpSkill));
   const html='<h4>Fastest training'+(xpSkill?' <span class="combat-opt-skill">'+label+'</span>':'')+'</h4>'+
-    (ranked.length?table(['Encounter','Stance','Loadout','XP/s','Deaths/h or idle check'],distinct(ranked,10).map(row=>rowFor(row)),true):
+    (ranked.length?table(['Encounter','Stance','Loadout','XP/h','Deaths/h or idle check'],distinct(ranked,10).map(row=>rowFor(row)),true):
       '<p>No eligible fight produced a sampled XP rate for this selection.</p>')+
     '<h4>Idle loadouts</h4>'+
     (broadest?'<div class="combat-opt-coverage"><strong>One set for the most encounters</strong>'+
@@ -352,9 +352,9 @@ function combatOptimizeMarkup(result, context, baseline, xpSkill, imageFor) {
     (nearer.length?'<details><summary>Closest fights above the Auto Eat limit</summary>'+
       table(defenseHeaders,nearer.map(defenseRow),true)+'</details>':'')+
     (estimates.length?'<details><summary>XP estimates with unmodeled effects</summary><p>Normal-attack benchmark. Special effects can change these rates.</p>'+
-      table(['Encounter','Stance','Loadout','XP/s'],distinct(estimates,10).map(row=>rowFor(row,true)),true)+'</details>':'')+
+      table(['Encounter','Stance','Loadout','XP/h'],distinct(estimates,10).map(row=>rowFor(row,true)),true)+'</details>':'')+
     '<details><summary>How to read the results</summary><ul>'+
-    '<li>XP/s ranks the strongest tested combinations. Repeatable normal fights use seeded trials, with 512 trials per fight for the XP finalists.</li>'+
+    '<li>XP/h ranks the strongest tested combinations. Repeatable normal fights use seeded trials, with 512 trials per fight for the XP finalists.</li>'+
     '<li>The idle check uses the worst modeled damage event after armour can break. Keep food, ammunition, runes and prayer points stocked.</li>'+
     '<li>Unmodeled effects can keep a setup out of the idle results. The optimizer checks the saved unlocks and balances, with no time charged for earning replacement supplies.</li></ul></details>';
   return {html,choices:[...choices.keys()]};

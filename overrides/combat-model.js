@@ -260,7 +260,7 @@ function combatBreakableArmourHits(hp,min,max,factor,armour,critChance=0,critMul
   return Math.max(1,untilBreak+Math.max(0,hp-untilBreak*armoured)/exposed);
 }
 
-function combatPlannerFight(target, area, player, trials, seed) {
+function combatPlannerFight(target, area, player, trials, seed, tripSeconds=0) {
   const stats=payload.monsters.enemies[bare(target.id)], raw=target.data;
   if (!stats?.maxHits?.length || !stats.attackSeconds || player.invalid.length) return null;
   const enemyStance=publicNode('AttackStance',raw.Stances[0]?.Stance)?.data;
@@ -293,6 +293,15 @@ function combatPlannerFight(target, area, player, trials, seed) {
   if (raw.Attacks?.length||raw.Passives?.length||area?.data.Passives?.length||area?.data.Effect||
     (area?.data.Darkness&&!player.input.simulateDarkness)||stats.ward||battle.unresolved.size) advanced.push('Enemy or area has additional mechanics');
   const reward=combatPlannerLoot(target);
+  const matchup={playerHP:player.hp,enemyHP:stats.hitpoints,playerStyle:player.style,enemyStyle:bare(enemyStance.CombatStyle),
+    playerStance:player.input.stance.name,enemyStance:publicNode('AttackStance',raw.Stances[0]?.Stance)?.name||'',
+    playerInterval:player.interval,enemyInterval:stats.attackSeconds,playerAccuracy:visible(player.accuracy),
+    enemyAccuracy:Math.max(1,Math.floor((enemy.level(enemyStyle.AccuracyRatingLevels)+9)*(64+enemy.stat(enemyStance.AccuracyStat)))),
+    playerEvasion:visible(player.evasion(enemyStance)),enemyEvasion,playerArmour:player.armour,enemyArmour:stats.armour||0,
+    playerMin,playerMax,enemyMax,playerHitMin:Math.max(1,Math.floor(playerMin*outFactor)),playerHitMax:Math.max(1,Math.floor(playerMax*Math.max(1,player.critChance?player.critMultiplier:1)*outFactor)),
+    enemyHitMax:Math.max(1,Math.floor(enemyMax*inFactor)),
+    playerResistance:resistance(player.protection(raw.DamageType),stats.powerRating,'Player'),
+    enemyResistance:resistance(enemy.protection.get(player.type)||0,player.power,'Enemy')};
   const average=(playerMax+playerMin)/2;
   const critChance=player.critChance||0, critMultiplier=player.critMultiplier||1;
   const expectedHit=(1-critChance)*Math.max(1,average*outFactor-stats.armour)+
@@ -301,11 +310,13 @@ function combatPlannerFight(target, area, player, trials, seed) {
     const breakHits=player.input.breakableArmourBenchmark&&stats.armour>0&&outFactor>0?
       combatBreakableArmourHits(stats.hitpoints,playerMin,playerMax,outFactor,stats.armour,critChance,critMultiplier):null;
     const hits=breakHits??stats.hitpoints/expectedHit;
-    return {node:target,area,advanced,reward,probability,incoming,benchmark:true,
+    return {node:target,area,advanced,reward,probability,incoming,matchup,benchmark:true,
       time:hits/probability*player.interval+player.spawn,
       ...(player.input.breakableArmourBenchmark?{swings:hits/probability}:{}),
       xpDamage:stats.hitpoints,prayerXP:player.prayerXp(expectedHit)*hits};
   }
+  if (tripSeconds>0) return combatSimulatorTrip({target,area,player,trials,seed,tripSeconds,stats,probability,chainedChance,incoming,
+    playerMax,playerMin,enemyMax,outFactor,inFactor,critChance,critMultiplier,reward,advanced,matchup});
   const random=combatRandom(seed), roll=(min,max)=>min+Math.floor(random()*(Math.max(min,max)-min+1));
   const threshold=idleRoundEven(player.hp*player.threshold);
   let seconds=0, deaths=0, kills=0, damage=0, prayerXP=0, food=0, swings=0, maxTaken=0, lowest=player.hp;
@@ -355,4 +366,56 @@ function combatPlannerFight(target, area, player, trials, seed) {
   }
   return {node:target,area,advanced,reward,probability,incoming,time:seconds/trials,kills:kills/trials,
     deaths:deaths/trials,xpDamage:damage/trials,prayerXP:prayerXP/trials,food:food/trials,swings:swings/trials,maxTaken,lowest,trials};
+}
+
+/* Continuous normal-hit trips, stopping at first death. Legacy per-fight sampling is unchanged. */
+function combatSimulatorTrip(c) {
+  const {target,area,player,trials,seed,tripSeconds,stats,probability,chainedChance,incoming,
+    playerMax,playerMin,enemyMax,outFactor,inFactor,critChance,critMultiplier,reward,advanced,matchup}=c;
+  const random=combatRandom(seed),roll=(min,max)=>min+Math.floor(random()*(Math.max(min,max)-min+1));
+  const threshold=idleRoundEven(player.hp*player.threshold);
+  const damageOf=(n,factor,armour)=>Math.max(1,Math.floor(n*factor-armour));
+  let deaths=0,kills=0,damage=0,prayerXP=0,food=0,swings=0,maxTaken=0,lowest=player.hp,damageTaken=0,aliveTime=0;
+  for(let trial=0;trial<trials;trial++){
+    let hp=player.hp,time=0;
+    while(hp>0&&time<tripSeconds){
+      let targetHP=stats.hitpoints,pa=player.armour,ea=stats.armour||0,chain=0;
+      let nextP=time+player.interval,nextE=time+stats.attackSeconds;
+      while(hp>0&&targetHP>0){
+        const next=Math.min(nextP,nextE);
+        if(next>tripSeconds){time=tripSeconds;break;}
+        time=next;
+        if(nextP<=nextE){
+          nextP+=player.interval;swings++;
+          const charged=player.chaining&&chain>=player.chaining.hits;
+          if(charged)chain=0;
+          if(random()>=(charged?chainedChance:probability)){if(player.chaining?.removeOnMiss)chain=0;continue;}
+          if(player.chaining&&!charged)chain+=player.chaining.gain;
+          let baseHit=roll(charged?player.minimum(playerMax,player.chaining.min):playerMin,playerMax);
+          if(critChance>0&&random()<critChance)baseHit=Math.floor(baseHit*critMultiplier);
+          const hit=damageOf(baseHit,outFactor,ea),effective=Math.min(targetHP,hit);
+          damage+=effective;prayerXP+=player.prayerXp(effective);targetHP-=hit;
+          if(hit>=ea)ea=0;
+        }else{
+          nextE+=stats.attackSeconds;
+          if(random()>=incoming)continue;
+          const hit=damageOf(roll(1,enemyMax),inFactor,pa);
+          damageTaken+=Math.min(hp,hit);hp-=hit;
+          maxTaken=Math.max(maxTaken,hit);lowest=Math.min(lowest,Math.max(0,hp));
+          if(hit>=pa)pa=0;
+          if(hp>0&&hp<=threshold&&player.heal>0){
+            const units=Math.max(1,Math.floor((player.hp*player.eatLimit-hp)/player.heal));
+            hp=Math.min(player.hp,hp+units*player.heal);food+=units;
+          }
+        }
+      }
+      if(targetHP<=0){kills++;time=Math.min(tripSeconds,time+player.spawn);}
+      if(hp<=0){deaths++;break;}
+    }
+    aliveTime+=time;
+  }
+  return {node:target,area,advanced,reward,probability,incoming,matchup,time:tripSeconds,trials,
+    kills:kills/trials,deaths:deaths/trials,survival:1-deaths/trials,xpDamage:damage/trials,
+    prayerXP:prayerXP/trials,food:food/trials,swings:swings/trials,damageTaken:damageTaken/trials,
+    aliveTime:aliveTime/trials,maxTaken,lowest};
 }

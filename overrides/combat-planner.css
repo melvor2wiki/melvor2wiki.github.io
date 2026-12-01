@@ -221,3 +221,25 @@
 .combat-opt-clears > li { break-inside: avoid; padding-block: .12rem; }
 #completion-walkthrough .combat-fields { margin-block:.6rem; }
 #completion-route-table td:last-child { white-space:nowrap; }
+
+/* Combat Simulator: same wiki panels, typography and square blue tool buttons. */
+.combat-sim-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;align-items:start}
+.combat-sim-grid fieldset{min-width:0;margin:0}
+.combat-sim-enemy>label{display:grid;gap:.35rem}
+.combat-sim-enemy select{width:100%;max-width:100%}
+.combat-sim-enemies{display:flex;flex-wrap:wrap;gap:.45rem;margin:.75rem 0 1rem}
+.combat-sim-monster{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.3rem;min-height:76px;max-width:110px;padding:.45rem .65rem;background:var(--panel,#303740);border:1px solid var(--line,#606c7b);color:inherit;text-align:center}
+.combat-sim-monster .icon{width:32px;height:32px;object-fit:contain}
+.combat-sim-monster[aria-pressed=true]{background:#254e6c;border-color:#4d90bf}
+.combat-sim-grid .combat-fields{gap:.65rem}
+.combat-sim-grid .combat-fields .combat-picker{width:min(11rem,100%)}
+.combat-sim-grid .combat-fields input[type=number]{width:4.5rem}
+.combat-sim-output{margin:1rem 0}
+.combat-sim-output>.combat-fields h3{margin:0 auto 0 0}
+.combat-sim-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.5rem}
+.combat-sim-card{display:flex;flex-direction:column;gap:.3rem;padding:.7rem;background:var(--panel,#303740);border:1px solid var(--line,#606c7b);min-width:0}
+.combat-sim-card strong{font-size:1.55rem;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.combat-sim-card small{opacity:.8}
+.combat-sim-breakdown{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+.combat-sim-advanced{margin:1rem 0}
+@media(max-width:900px){.combat-sim-grid,.combat-sim-breakdown{grid-template-columns:minmax(0,1fr)}}
