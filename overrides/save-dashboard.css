@@ -113,6 +113,13 @@
 .save-contents a[aria-current="page"] { color:var(--text,#f8fafc); font-weight:700; }
 #wiki-save-status:empty,.save-folder-status:empty { display:none; }
 .save-steam-path { margin:.65rem 0; }
+.save-paste { margin:.65rem 0; }
+.save-paste-help { display:flex; flex-wrap:wrap; align-items:center; gap:.65rem 1rem; margin:.65rem 0; }
+.save-paste-help p { margin:0; max-width:32rem; }
+.save-paste-help img { box-sizing:border-box; max-width:100%; height:auto; border:2px solid #90a0b0; }
+.save-paste label { display:grid; gap:.25rem; max-width:38rem; margin-bottom:.45rem; }
+.save-paste textarea { box-sizing:border-box; width:100%; resize:vertical; }
+.save-paste-status:empty { display:none; }
 
 
 .save-luck-highlights { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; max-width:76rem; margin:1rem 0; }

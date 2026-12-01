@@ -485,23 +485,62 @@ function wikiLocalSaveStart(){
 }
 
 function wikiSaveControls(settings=false){
-  if(!settings)return '<div data-save-overview class="save-overview"><span data-save-overview-info></span> <a href="#/save">Save Analyzer</a></div>';
+  const paste='<details class="save-paste"><summary>Paste Save String</summary>'+
+    '<div class="save-paste-help"><p>In Melvor Idle 2, open the menu next to <strong>Character</strong> and select <strong>Copy Save String to Clipboard</strong>. Paste the copied string below.</p>'+
+    '<img src="assets/save-string-menu.png" width="219" height="115" loading="lazy" alt="Character menu with Copy Save String to Clipboard"></div>'+
+    '<label><span>Save string</span><textarea rows="3" data-save-string autocomplete="off" autocapitalize="off" spellcheck="false"></textarea></label>'+
+    '<button type="button" data-import-save-string>Import save string</button><p class="save-paste-status" role="status"></p></details>';
+  if(!settings)return '<div data-save-overview class="save-overview"><span data-save-overview-info></span> <a href="#/save">Save Analyzer</a>'+paste+'</div>';
   return '<div class="save-file-panel"><div class="save-controls"><label for="wiki-save-file">Save (.sav or .bak)</label>'+
     '<input type="file" id="wiki-save-file" accept=".sav,.bak,application/octet-stream">'+
     '<button id="wiki-save-clear" type="button" hidden>Clear save</button>'+
     '<span id="wiki-save-date" hidden></span></div>'+
     '<details class="save-steam-path"><summary>Steam folder path</summary>'+wikiSaveFolderHelp()+'</details>'+
-    '<p id="wiki-save-status" role="status"></p></div>';
+    '<p id="wiki-save-status" role="status"></p>'+paste+'</div>';
 }
 
 function wikiBindSaveControls(container,render){
   const field=container.querySelector('#wiki-save-file'),clear=container.querySelector('#wiki-save-clear');
+  const paste=container.querySelector('.save-paste'),string=paste.querySelector('[data-save-string]');
+  const pasteStatus=paste.querySelector('[role="status"]');
   let previous;
   const displayDate=record=>{
     const date=record?new Date(Number((record.save.ticks-621355968000000000n)/10000n)):null;
     return date&&Number.isFinite(date.getTime())&&date.getFullYear()>=1900?
       'Save date '+date.toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'}):'';
   };
+  async function importSave(getFile,status,fallback){
+    status.textContent='Reading save…';
+    const state=wikiLocalSaveState(),epoch=++state.epoch;
+    state.cacheFailed=false;
+    try{
+      const record=await wikiLocalSaveDecode(getFile(),true);
+      if(epoch!==state.epoch)return;
+      const stored=wikiLocalSaveStore(['write',record.file]);
+      wikiLocalSaveAccept(record);
+      const remembered=await stored.then(()=>true,()=>false);
+      if(epoch!==state.epoch)return;
+      status.textContent=remembered?'Save loaded on this device.':'Save loaded for this tab. Browser storage is unavailable.';
+      return true;
+    }catch(error){
+      if(epoch===state.epoch)status.textContent=error.message==='Unsupported save version'?'Unsupported save version.':fallback;
+    }
+  }
+  paste.querySelector('[data-import-save-string]').addEventListener('click',async()=>{
+    if(!string.value.trim()){
+      pasteStatus.textContent='Paste the save string first.';
+      string.focus();
+      return;
+    }
+    const original=string.value;
+    const imported=await importSave(()=>{
+      const encoded=original.replace(/\s/g,'');
+      if(encoded.length>4*Math.ceil(8*1024*1024/3))throw new Error('Save string too large');
+      const bytes=Uint8Array.from(atob(encoded),char=>char.charCodeAt(0));
+      return new File([bytes],'save-string.sav',{type:'application/octet-stream'});
+    },pasteStatus,'Could not read the save string. Copy it again from the Character menu and paste the complete string.');
+    if(imported&&string.value===original)string.value='';
+  });
   if(!field){
     const overview=container.querySelector('[data-save-overview]');
     const info=overview.querySelector('[data-save-overview-info]');
@@ -520,26 +559,17 @@ function wikiBindSaveControls(container,render){
     if(state.cacheFailed&&!state.record)status.textContent='Could not restore the previous import. Choose the save again.';
     if(previous!==state.record){previous=state.record;render(state.record?.save||null,state.record);}
   });
-  field.addEventListener('change',async()=>{
+  field.addEventListener('change',()=>{
     const file=field.files[0];
     field.value='';
     if(!file)return;
-    status.textContent='Reading save…';
-    const state=wikiLocalSaveState(),epoch=++state.epoch;
-    state.cacheFailed=false;
-    try{
-      const record=await wikiLocalSaveDecode(file,true);
-      if(epoch!==state.epoch)return;
-      const stored=wikiLocalSaveStore(['write',record.file]);
-      wikiLocalSaveAccept(record);
-      const remembered=await stored.then(()=>true,()=>false);
-      if(epoch===state.epoch)status.textContent=remembered?'Save loaded on this device.':'Save loaded for this tab. Browser storage is unavailable.';
-    }catch(error){
-      if(epoch===state.epoch)status.textContent=error.message==='Unsupported save version'?'Unsupported save version.':'Could not read the save. Use a complete .sav or .bak under 8 MB.';
-    }
+    pasteStatus.textContent='';
+    importSave(()=>file,status,'Could not read the save. Use a complete .sav or .bak under 8 MB.');
   });
   clear.addEventListener('click',async()=>{
     const state=wikiLocalSaveState(),epoch=++state.epoch;
+    string.value='';
+    pasteStatus.textContent='';
     state.cacheFailed=false;
     wikiLocalSaveAccept(null);
     state.channel?.postMessage('clear');
