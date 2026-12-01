@@ -207,7 +207,7 @@ function wikiSaveLuck(save,analysis,demo=false) {
         }),true));
   };
   const score=demo?null:wikiSaveLuckScore(pool);
-  const grade=score<=1?'Very unlucky':score<3?'Unlucky':score<=7?'About average':score<9?'Lucky':'Very lucky';
+  const grade=score<=.1?'Extremely Unlucky':score<=1?'Very unlucky':score<3?'Unlucky':score<=7?'About average':score<9?'Lucky':score<9.9?'Very lucky':'Extremely Lucky';
   const colour=score<=1?'low':score<3?'below':score<=7?'middle':score<9?'above':'high';
   const gauge='<div class="save-luck-summary"><h2>Overall luck</h2>'+
     (score===null?'<p>'+(demo?'Lifetime odds are paused because the save includes demo play.':'More statistically informative recorded drops are needed for a reliable score.')+'</p>':
