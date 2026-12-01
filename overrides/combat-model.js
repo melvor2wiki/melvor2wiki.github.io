@@ -293,7 +293,7 @@ function combatPlannerFight(target, area, player, trials, seed, tripSeconds=0) {
   if (raw.Attacks?.length||raw.Passives?.length||area?.data.Passives?.length||area?.data.Effect||
     (area?.data.Darkness&&!player.input.simulateDarkness)||stats.ward||battle.unresolved.size) advanced.push('Enemy or area has additional mechanics');
   const reward=combatPlannerLoot(target);
-  const matchup={playerHP:player.hp,enemyHP:stats.hitpoints,playerStyle:player.style,enemyStyle:bare(enemyStance.CombatStyle),
+  const matchup=tripSeconds>0?{playerHP:player.hp,enemyHP:stats.hitpoints,playerStyle:player.style,enemyStyle:bare(enemyStance.CombatStyle),
     playerStance:player.input.stance.name,enemyStance:publicNode('AttackStance',raw.Stances[0]?.Stance)?.name||'',
     playerInterval:player.interval,enemyInterval:stats.attackSeconds,playerAccuracy:visible(player.accuracy),
     enemyAccuracy:Math.max(1,Math.floor((enemy.level(enemyStyle.AccuracyRatingLevels)+9)*(64+enemy.stat(enemyStance.AccuracyStat)))),
@@ -301,7 +301,8 @@ function combatPlannerFight(target, area, player, trials, seed, tripSeconds=0) {
     playerMin,playerMax,enemyMax,playerHitMin:Math.max(1,Math.floor(playerMin*outFactor)),playerHitMax:Math.max(1,Math.floor(playerMax*Math.max(1,player.critChance?player.critMultiplier:1)*outFactor)),
     enemyHitMax:Math.max(1,Math.floor(enemyMax*inFactor)),
     playerResistance:resistance(player.protection(raw.DamageType),stats.powerRating,'Player'),
-    enemyResistance:resistance(enemy.protection.get(player.type)||0,player.power,'Enemy')};
+    enemyResistance:resistance(enemy.protection.get(player.type)||0,player.power,'Enemy'),
+    playerElement:bare(player.element||'Neutral'),enemyElement:bare(raw.Element||'Neutral')}:undefined;
   const average=(playerMax+playerMin)/2;
   const critChance=player.critChance||0, critMultiplier=player.critMultiplier||1;
   const expectedHit=(1-critChance)*Math.max(1,average*outFactor-stats.armour)+

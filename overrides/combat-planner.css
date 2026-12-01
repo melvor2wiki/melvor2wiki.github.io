@@ -243,3 +243,19 @@
 .combat-sim-breakdown{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
 .combat-sim-advanced{margin:1rem 0}
 @media(max-width:900px){.combat-sim-grid,.combat-sim-breakdown{grid-template-columns:minmax(0,1fr)}}
+
+.combat-sim-heading{margin:.75rem 0 .4rem;font-size:1rem}
+.combat-sim-levels{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));align-items:start}
+.combat-sim-levels label{min-width:0}
+.combat-sim-levels .combat-field-label{font-size:.87rem;gap:.22rem}
+.combat-sim-levels .icon{width:1rem;height:1rem}
+.combat-sim-grid .combat-sim-levels input[type=number]{width:100%;box-sizing:border-box}
+.combat-sim-equipment{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));align-items:start}
+.combat-sim-equipment .combat-picker{width:100%!important}
+.combat-sim-equipment .combat-picker-trigger{min-height:44px}
+.combat-sim-equipment .combat-picker .icon{width:28px;height:28px}
+.combat-sim-equipment .combat-picker-popup{min-width:min(14rem,80vw)}
+.combat-sim-settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));align-items:start}
+.combat-sim-settings .combat-picker{width:100%!important}
+.combat-sim-settings select{width:100%}
+.combat-sim-setall{margin-top:.25rem}

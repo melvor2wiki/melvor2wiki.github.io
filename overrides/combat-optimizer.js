@@ -205,7 +205,7 @@ async function combatOptimizeBuilds(context,xpSkill,progress,active,modelOptions
   return {players:finalists,count};
 }
 
-async function combatOptimizeRank(players,entries,xpSkill,progress,active,context) {
+async function combatOptimizeRank(players,entries,xpSkill,progress,active,context,safeOnly=false) {
   const shortlist=new Map(entries.map(entry=>[entry,{xp:[],estimate:[],idle:null}]));
   let broadest=null;
   const add=(list,row)=>{
@@ -227,6 +227,7 @@ async function combatOptimizeRank(players,entries,xpSkill,progress,active,contex
     for (const [entry,pick] of shortlist) {
       if (entry.gates.some(node=>!eligible(node))) continue;
       const safety=combatOptimizeSafety(player,entry);
+      if(safeOnly&&!(safety?.margin>=0))continue;
       if (entry.encounters.some(e=>e.immunities.has(player.style)||e.immunities.has('All')||e.enemy.data.PauseOnSpawn)) continue;
       const result=combatPlannerRun(entry.fightTarget,player,cache,0);
       const rate=combatPlannerRate(result,player,xpSkill);
@@ -340,7 +341,7 @@ function combatOptimizeMarkup(result, context, baseline, xpSkill, imageFor) {
   const label=nodeLink(publicNode('Skill',xpSkill));
   const html='<h4>Fastest training'+(xpSkill?' <span class="combat-opt-skill">'+label+'</span>':'')+'</h4>'+
     (ranked.length?table(['Encounter','Stance','Loadout','XP/h','Deaths/h or idle check'],distinct(ranked,10).map(row=>rowFor(row)),true):
-      '<p>No eligible fight produced a sampled XP rate for this selection.</p>')+
+      '<p>No eligible fight produced a sampled XP rate for this selection. Try another skill, target or turn off the idle-only filter.</p>')+
     '<h4>Idle loadouts</h4>'+
     (broadest?'<div class="combat-opt-coverage"><strong>One set for the most encounters</strong>'+
       styleName(broadest.player)+details(broadest.player)+'<span>'+number(broadest.cleared.length)+' within limit · '+
