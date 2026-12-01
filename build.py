@@ -318,7 +318,7 @@ html.write_text(html.read_text(encoding='utf-8').replace("connect-src 'none'",'c
 markup=html.read_text(encoding='utf-8')
 markup,count=re.subn(r'(<div class="sidebar-group"><h3>Tools</h3>).*?(<a href="https://db\.melvor\.aevv\.net/live"[^<]*</a>)(</div>)',
     lambda m: m[1]+'<a class="save-analyzer-link" href="#/save">Save Analyzer</a><a href="#/idle">Can I Idle?</a>'
-    '<a href="#/combat-simulator"><img class="icon" alt="" src="assets/combat-stat-icons/AttacksIcon.webp"> Combat Simulator</a>'
+    '<a href="#/combat-simulator">Combat Simulator</a>'
     '<a href="#/completion">100% Training Guide</a><a href="#/money">Money Making Guide</a><a href="#/save-luck">How Lucky Are You?</a>'+m[2]+m[3], markup)
 assert count == 1, 'Unexpected sidebar tools markup'
 markup = markup.replace('<a href="#/categoria?id=equipment">Equipment</a><a href="#/categoria?id=enemies">Monsters</a>',

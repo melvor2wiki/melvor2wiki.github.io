@@ -339,11 +339,11 @@ function combatPlannerPage(container,params,save) {
     '<label class="combat-location-label">Location<select name="encounter-location"></select></label>'+
     '<div class="combat-location-targets" aria-label="Encounters in this location" hidden></div>'+
     '<div class="combat-matchup"></div>'+
-    '<details class="combat-advanced"><summary>Find another encounter</summary><div class="combat-fields">'+
+    '<div hidden><div class="combat-fields">'+
     '<label>Category<select name="category">'+combatOption('','All targets')+categories.map(x=>combatOption(x,x)).join('')+'</select></label>'+
     '<label>Search<input type="search" name="query" placeholder="Monster, dungeon or master"></label>'+
     '<label>Rank by<select name="objective">'+[['xp','Combat XP'],...['Attack','Strength','Defence','Hitpoints','Ranged','Magic','Prayer','Slayer'].map(x=>[x,x+' XP']),['kills','Kills or clears'],['slayerCoins','Slayer Coins'],['net','Gold']].map(x=>combatOption(...x)).join('')+'</select></label>'+
-    '<button type="submit" data-rank-location>Compare encounters</button></div></details></section></div>'+
+    '<button type="submit" data-rank-location>Compare encounters</button></div></div></section></div>'+
     '<section class="combat-panel combat-output" aria-labelledby="combat-output-title"><header class="combat-panel-header"><h2 id="combat-output-title">Results</h2>'+
     '<div class="combat-run-controls"><label>Simulation length <span><input aria-label="Simulation length in hours" type="number" name="hours" value="24" min="1" max="24" step="1" required> h</span></label>'+
     '<button type="submit" class="combat-primary">Simulate</button></div></header>'+
