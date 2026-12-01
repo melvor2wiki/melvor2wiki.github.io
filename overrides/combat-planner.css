@@ -259,3 +259,148 @@
 .combat-sim-settings .combat-picker{width:100%!important}
 .combat-sim-settings select{width:100%}
 .combat-sim-setall{margin-top:.25rem}
+
+/* Keep simulator controls inside their grid cells, regardless of item name or zoom.
+   Scope typography to functional labels; article titles retain the wiki's PT Serif. */
+#combat-planner {
+  container: combat-simulator / inline-size;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+#combat-planner .combat-sim-grid,
+#combat-planner .combat-setups,
+#combat-planner .combat-sim-breakdown {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+#combat-planner .combat-sim-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+#combat-planner fieldset {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  border: 1px solid var(--line);
+  padding: .75rem;
+}
+#combat-planner legend {
+  padding: 0 .35rem;
+  font-weight: 700;
+}
+#combat-planner .combat-sim-heading,
+#combat-planner .combat-sim-output h3,
+#combat-planner .combat-sim-breakdown h4,
+#combat-planner .combat-sim-output > div > h4 {
+  font-family: inherit !important;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+#combat-planner .combat-sim-levels {
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,108px),1fr));
+  gap: .55rem;
+}
+#combat-planner .combat-sim-levels .combat-field-label {
+  font-size: inherit;
+  white-space: normal;
+  min-inline-size: 0;
+}
+#combat-planner .combat-sim-levels input {
+  inline-size: 100%;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  box-sizing: border-box;
+  font: inherit;
+}
+#combat-planner .combat-sim-equipment,
+#combat-planner .combat-sim-settings {
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,175px),1fr));
+  gap: .65rem;
+}
+#combat-planner .combat-choice,
+#combat-planner .combat-fields label,
+#combat-planner .combat-picker,
+#combat-planner .combat-picker-trigger,
+#combat-planner .combat-picker-selected {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  box-sizing: border-box;
+}
+#combat-planner .combat-picker-trigger {
+  inline-size: 100%;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding: .4rem .5rem;
+  gap: .35rem;
+  font: inherit;
+  line-height: 1.3;
+}
+#combat-planner .combat-picker-trigger > [data-gear-icon] {
+  flex: 0 0 auto;
+}
+#combat-planner .combat-picker-selected {
+  flex: 1 1 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#combat-planner .combat-picker-trigger::after {
+  flex: 0 0 auto;
+  margin-inline-start: 0;
+}
+#combat-planner .combat-picker-popup {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  inline-size: 100%;
+  box-sizing: border-box;
+}
+#combat-planner .combat-picker:has(.combat-picker-popup:not([hidden])) {
+  z-index: 20;
+}
+#combat-planner .combat-picker-option {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  box-sizing: border-box;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font: inherit;
+}
+#combat-planner .combat-sim-settings select,
+#combat-planner .combat-sim-enemy select {
+  inline-size: 100%;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  box-sizing: border-box;
+  min-block-size: 44px;
+  font: inherit;
+}
+#combat-planner .combat-sim-enemy .table-frame,
+#combat-planner .combat-sim-breakdown .table-frame {
+  inline-size: 100%;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-x: auto;
+}
+#combat-planner .combat-sim-enemy table {
+  width: 100%;
+  table-layout: fixed;
+}
+#combat-planner .combat-sim-enemy :is(th,td) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#combat-planner .combat-sim-enemy :is(th,td):first-child { width: 42%; }
+#combat-planner .combat-sim-monster {
+  min-inline-size: 0;
+  max-inline-size: min(110px,100%);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font: inherit;
+}
+#combat-planner .combat-key-stats { overflow-wrap: anywhere; }
+#combat-planner .combat-sim-breakdown > section { min-inline-size: 0; }
+@container combat-simulator (max-width: 1050px) {
+  #combat-planner .combat-sim-grid { grid-template-columns: minmax(0,1fr); }
+}
+@container combat-simulator (max-width: 650px) {
+  #combat-planner .combat-sim-breakdown { grid-template-columns: minmax(0,1fr); }
+}

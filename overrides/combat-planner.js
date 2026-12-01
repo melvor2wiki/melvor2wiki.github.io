@@ -95,6 +95,7 @@ function combatGearPicker(select, imageFor) {
     const selected=select.selectedOptions[0];
     label.textContent=selected?.textContent||'None';
     trigger.setAttribute('aria-label',name+': '+label.textContent);
+    trigger.title=label.textContent;
     trigger.disabled=!select.options.length;
     thumbnail(icon,select.value);
     if (!popup.hidden) {
