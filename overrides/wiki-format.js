@@ -31,8 +31,7 @@ function icon(node) {
   return formatV2OriginalIcon(node);
 }
 function wikiIdleIcon() {
-  const slime=publicNode('Enemy','GreenSlime');
-  return slime?icon(slime):'';
+  return combatSwordsIcon();
 }
 function publicMonsterList() {
   const stat=(value,art,suffix='')=>sortValue('<span class="monster-stat">'+art+number(value)+suffix+'</span>',value,true);
