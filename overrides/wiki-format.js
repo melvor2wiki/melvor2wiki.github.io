@@ -22,12 +22,42 @@ function combatSwordsIcon() {
   return src ? '<img class="icon" alt="" src="' + src + '">' : '';
 }
 function icon(node) {
+  if (!node) return '';
   const combatArt = combatStatsNativeNodeIcon(node);
   if (combatArt) return combatArt;
   if (node.type === 'CombatArea' && bare(node.data.Category) === 'CombatAreas') return combatSwordsIcon();
   if (node.type !== 'ShopPurchase' && (!node.image || /missing_artwork|placeholder/i.test(node.image)) && !node.data.CoverBackground) return '';
   if(node.type!=='ShopPurchase' && !imageSource(node.data.CoverBackground||node.image))return '';
   return formatV2OriginalIcon(node);
+}
+function wikiIdleIcon() {
+  const slime=publicNode('Enemy','GreenSlime');
+  return slime?icon(slime):'';
+}
+function publicMonsterList() {
+  const stat=(value,art,suffix='')=>sortValue('<span class="monster-stat">'+art+number(value)+suffix+'</span>',value,true);
+  const styles={Melee:'Attack',Ranged:'Ranged',Magic:'Magic'};
+  const rows=(byType.get('Enemy')||[]).flatMap(node=>{
+    const data=payload.monsters?.enemies?.[bare(node.id)];
+    if(!data)return [];
+    const attacks=data.maxHits.map(hit=>{
+      const style=bare(hit.style), skill=publicNode('Skill',styles[style]);
+      return '<span class="monster-stat" title="'+escape(style)+'">'+(skill?icon(skill):'')+number(hit.maxHit)+'</span>';
+    });
+    const fixed=entityV2MonsterFixedDrops(node.data.Drops||{});
+    const coins=fixed.filter(row=>row.Currency).map(row=>
+      bare(row.Currency)==='GoldPieces'?publicQty(row)+' GP':publicQty(row)+' '+escape(publicNode('Currency',row.Currency)?.name||human(row.Currency)));
+    const bones=fixed.filter(row=>row.Item&&/bone/i.test(row.Item)).map(row=>
+      '<span title="'+escape(publicNode('Item',row.Item)?.name||human(row.Item))+'">'+publicQty(row)+'</span>');
+    return [[link(node,true),numericCell(data.combatLevel),
+      stat(data.hitpoints,combatStatsStatIcon('Hitpoints')),stat(data.attackSeconds,combatStatsArt('TimeInterval_48'),' s'),
+      sortValue(attacks.join('<br>'),Math.max(0,...data.maxHits.map(hit=>hit.maxHit)),true),numericCell(data.protectionRating),
+      coins.join('<br>')||'—',bones.join('<br>')||'—',
+      data.locations.map(location=>{const target=publicNode(location.type,location.id);return target?link(target):escape(location.name);}).join('<br>')||'—']];
+  });
+  main.innerHTML='<h1>Table of Monsters</h1>'+table(['Monster','Combat Level','Hitpoints','Attack Speed','Base Max Hit',
+    'Protection Rating','Coins','Bones','Locations'],rows,true);
+  main.querySelector('table').classList.add('monster-table','monster-compact');
 }
 function itemEntry(value, source, withChance = false) {
   if (bare(value?.Currency) === 'GoldPieces') {

@@ -378,7 +378,7 @@ function combatSimulatorTrip(c) {
   const damageOf=(n,factor,armour)=>Math.max(1,Math.floor(n*factor-armour));
   let deaths=0,kills=0,damage=0,prayerXP=0,food=0,swings=0,maxTaken=0,lowest=player.hp,damageTaken=0,aliveTime=0;
   for(let trial=0;trial<trials;trial++){
-    let hp=player.hp,time=0;
+    let hp=player.hp,time=Math.min(tripSeconds,player.spawn);
     while(hp>0&&time<tripSeconds){
       let targetHP=stats.hitpoints,pa=player.armour,ea=stats.armour||0,chain=0;
       let nextP=time+player.interval,nextE=time+stats.attackSeconds;

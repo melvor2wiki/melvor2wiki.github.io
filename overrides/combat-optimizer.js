@@ -99,12 +99,14 @@ function combatOptimizerDiverse(rows, xpSkill, width) {
   const accuracy=row=>Math.max(1,row.accuracy*(row.visibility?.(row.input.scoreDarkness||0)??1));
   const damage=row=>(row.max+row.min)*(1+(row.critChance||0)*((row.critMultiplier||1)-1))*Math.sqrt(accuracy(row))*
     Math.sqrt(row.power)*(1+row.offenceMod)/row.interval;
-  const training=row=>xpSkill==='Prayer'?row.prayerXp((row.max+row.min)/2)*Math.sqrt(accuracy(row))/row.interval:
+  const training=row=>xpSkill==='gold'?damage(row):xpSkill==='Prayer'?row.prayerXp((row.max+row.min)/2)*Math.sqrt(accuracy(row))/row.interval:
     damage(row)*(xpSkill&&xpSkill!=='Slayer'?(row.xp[xpSkill]||0):Object.values(row.xp).reduce((a,b)=>a+b,0));
   const defence=row=>row.hp*row.threshold*(1+Math.min(2,row.protection('MelvorBase:Normal')/180))/
     Math.max(.1,1+row.defenceMod)+row.armour*.2;
   const picked=new Set();
-  for (const score of [training,damage,defence,row=>defence(row)+Math.sqrt(damage(row)),row=>row.heal+defence(row)]) {
+  const scores=[training,damage,defence,row=>defence(row)+Math.sqrt(damage(row)),row=>row.heal+defence(row)];
+  if(xpSkill==='gold') scores.push(row=>damage(row)/(1+combatSupplyCostPerAttack(row)));
+  for (const score of scores) {
     unique.sort((a,b)=>score(b)-score(a)||a.unsupported.size-b.unsupported.size);
     for (const row of unique.slice(0,width)) picked.add(row);
     for (const row of unique.filter(row=>!row.unsupported.size).slice(0,width)) picked.add(row);
@@ -188,7 +190,10 @@ async function combatOptimizeBuilds(context,xpSkill,progress,active,modelOptions
     }
     beam=combatOptimizerDiverse(beam,xpSkill,6);
     // Keep one baseline without timed buffs; test mutually exclusive options in their own slots.
-    if (foods.length) beam=combatOptimizerDiverse(beam.flatMap(player=>foods.map(food=>build(player.input,{food}))),xpSkill,6);
+    if (foods.length) {
+      const noFood=xpSkill==='gold'?beam:[];
+      beam=combatOptimizerDiverse([...noFood,...beam.flatMap(player=>foods.map(food=>build(player.input,{food})))],xpSkill,6);
+    }
     for (const changes of [prayers.map(prayer=>({prayer})),context.prayer2?prayers.map(prayer2=>({prayer2})):[],
       imbuements.map(imbuement=>({imbuement}))]) {
       beam=combatOptimizerDiverse(beam.flatMap(player=>[player,...changes.filter(c=>!c.prayer2||(player.input.prayer&&player.input.prayer!==c.prayer2&&
@@ -205,18 +210,20 @@ async function combatOptimizeBuilds(context,xpSkill,progress,active,modelOptions
   return {players:finalists,count};
 }
 
-async function combatOptimizeRank(players,entries,xpSkill,progress,active,context,safeOnly=false) {
+async function combatOptimizeRank(players,entries,xpSkill,progress,active,context,safeOnly,hours) {
+  const gold=xpSkill==='gold';
+  const score=rate=>gold?(rate.net??rate.netPreview??rate.value):rate.xp;
   const shortlist=new Map(entries.map(entry=>[entry,{xp:[],estimate:[],idle:null}]));
   let broadest=null;
   const add=(list,row)=>{
     list.push(row);
-    list.sort((a,b)=>b.rate.xp-a.rate.xp);
+    list.sort((a,b)=>score(b.rate)-score(a.rate));
     if (list.length>4) list.pop();
   };
   for (let i=0;i<players.length;i++) {
     if (!active()) return [];
     if (i%5===0) {
-      progress('Checking XP and idle safety · '+number(i)+' / '+number(players.length)+' setups…');
+      progress('Checking rates and idle safety · '+number(i)+' / '+number(players.length)+' setups…');
       await new Promise(resolve=>setTimeout(resolve,0));
     }
     const player=players[i], cache=new Map(), cleared=[];
@@ -227,16 +234,21 @@ async function combatOptimizeRank(players,entries,xpSkill,progress,active,contex
     for (const [entry,pick] of shortlist) {
       if (entry.gates.some(node=>!eligible(node))) continue;
       const safety=combatOptimizeSafety(player,entry);
-      if(safeOnly&&!(safety?.margin>=0))continue;
+      if(safeOnly&&(!safety||safety.margin<0)) continue;
       if (entry.encounters.some(e=>e.immunities.has(player.style)||e.immunities.has('All')||e.enemy.data.PauseOnSpawn)) continue;
       const result=combatPlannerRun(entry.fightTarget,player,cache,0);
       const rate=combatPlannerRate(result,player,xpSkill);
       if (!rate) continue;
+      if(gold) {
+        const activeSeconds=result.parts?.reduce((sum,{row,weight})=>sum+Math.max(0,row.time-player.spawn)*weight,0)
+          ??Math.max(0,result.time-player.spawn);
+        rate.netPreview=rate.value-combatSupplyCostPerAttack(player)*activeSeconds/player.interval*3600/result.time;
+      }
       const row={entry,player,rate,safety};
-      if (rate.xp>0) add(result.advanced?.length||result.parts?.some(({row})=>row.advanced.length)?pick.estimate:pick.xp,row);
+      if (gold?rate.value>0:score(rate)>0) add(result.advanced?.length||result.parts?.some(({row})=>row.advanced.length)?pick.estimate:pick.xp,row);
       if (safety?.margin>=0) cleared.push(row);
       if (safety && (!pick.idle || safety.margin>pick.idle.safety.margin ||
-          safety.margin===pick.idle.safety.margin&&rate.xp>pick.idle.rate.xp)) pick.idle=row;
+          safety.margin===pick.idle.safety.margin&&score(rate)>score(pick.idle.rate))) pick.idle=row;
     }
     const dungeons=cleared.filter(row=>row.entry.target.kind==='dungeon').length;
     if (cleared.length&&(!broadest||cleared.length>broadest.cleared.length||
@@ -266,7 +278,7 @@ async function combatOptimizeRank(players,entries,xpSkill,progress,active,contex
     const row=resample(candidates[i],32,caches);
     if (row) tested.push(row);
   }
-  const training=tested.filter(row=>row.sampled&&row.rate.xp>0).sort((a,b)=>b.rate.xp-a.rate.xp);
+  const training=tested.filter(row=>row.sampled&&(gold?row.rate.net!=null:row.rate.xp>0)).sort((a,b)=>score(b.rate)-score(a.rate));
   const finalCache=new Map();
   const refined=new Map();
   for (const row of training.slice(0,24)) {
@@ -275,13 +287,35 @@ async function combatOptimizeRank(players,entries,xpSkill,progress,active,contex
     if (sampled) refined.set(row,sampled);
     await new Promise(resolve=>setTimeout(resolve,0));
   }
-  const ranked=training.slice(0,24).map(row=>refined.get(row)||row).sort((a,b)=>b.rate.xp-a.rate.xp);
-  const defensive=tested.filter(row=>row.safety).sort((a,b)=>b.safety.margin-a.safety.margin||b.rate.xp-a.rate.xp);
-  const estimates=tested.filter(row=>!row.sampled&&row.rate.xp>0).sort((a,b)=>b.rate.xp-a.rate.xp);
-  return {ranked,defensive,estimates,broadest};
+  let ranked=training.slice(0,24).map(row=>refined.get(row)||row).filter(row=>!gold||row.rate.net!=null).sort((a,b)=>score(b.rate)-score(a.rate));
+  if(gold) {
+    const sessions=async (row,trials,index,total)=>{
+      if(row.entry.fightTarget.kind)return row;
+      const sample=await combatPlannerSession(row.entry.fightTarget,row.player,hours,active,
+        message=>progress('Gold finalist '+number(index+1)+' / '+number(total)+' · '+message),trials);
+      const rate=combatPlannerRate(sample,row.player,'');
+      return rate?{...row,rate,sessionTrials:trials}:row;
+    };
+    const screened=[];
+    for(const [index,row] of ranked.entries()) {
+      if(!active())return [];
+      screened.push(await sessions(row,12,index,ranked.length));
+    }
+    screened.sort((a,b)=>score(b.rate)-score(a.rate));
+    const finalists=screened.slice(0,5);
+    for(const [index,row] of finalists.entries()) {
+      if(!active())return [];
+      screened[index]=await sessions(row,48,index,finalists.length);
+    }
+    ranked=screened.sort((a,b)=>score(b.rate)-score(a.rate));
+  }
+  const defensive=tested.filter(row=>row.safety).sort((a,b)=>b.safety.margin-a.safety.margin||score(b.rate)-score(a.rate));
+  const estimates=tested.filter(row=>(!row.sampled||gold&&row.rate.net==null)&&(gold?row.rate.value>0:row.rate.xp>0)).sort((a,b)=>score(b.rate)-score(a.rate));
+  return {ranked,defensive,estimates,broadest,hours};
 }
 function combatOptimizeMarkup(result, context, baseline, xpSkill, imageFor) {
-  const {ranked,defensive,estimates,broadest}=result;
+  const {ranked,defensive,estimates,broadest,hours}=result;
+  const gold=xpSkill==='gold';
   const choices=new Map();
   const nodeLink=(node,clickable=true)=>{
     if (!node) return '—';
@@ -296,7 +330,7 @@ function combatOptimizeMarkup(result, context, baseline, xpSkill, imageFor) {
   };
   const styleName=({style,input})=>nodeLink(publicNode('AttackStance',input.stance.id))+
     '<small>'+escape(style)+'</small>';
-  const details=(player,entry)=>{
+  const details=(player,target)=>{
     const {slots,food,prayer,prayer2,spell,imbuement}=player.input;
     let id=choices.get(player);
     if (id==null) { id=choices.size; choices.set(player,id); }
@@ -307,13 +341,15 @@ function combatOptimizeMarkup(result, context, baseline, xpSkill, imageFor) {
       '<dl>'+listed.map(([slot,item])=>'<dt>'+escape(slot)+'</dt><dd>'+nodeLink(item)+
         (item===food?' <small>×'+number(context.stock.get(item.id)||0)+'</small>':'')+'</dd>').join('')+'</dl>'+
       (player.activeSets.length?'<p class="subtle">'+escape([...new Set(player.activeSets.map(set=>set.label))].join(' · '))+'</p>':'')+
-      '<div class="combat-fields"><button type="button" data-opt-apply="'+id+'" data-setup="A" data-opt-target="'+escape(entry?.target.node.id||'')+'" data-opt-area="'+escape(entry?.target.area?.id||'')+'">Simulate setup</button>'+
-      '<button type="button" data-opt-apply="'+id+'" data-setup="B">Use in B</button></div></details>';
+      '<div class="combat-fields"><button type="button" data-opt-apply="'+id+'" data-opt-target="'+escape(target?.node.id||'')+
+      '" data-opt-area="'+escape(target?.area?.id||'')+'">Use this setup</button></div></details>';
   };
-  const xp=n=>numericCell(n,'',2);
+  const rateCell=(rate,isEstimate)=>gold?moneyAmount(isEstimate?rate.value:rate.net):numericCell(rate.xp);
   const rowFor=(row,isEstimate=false)=>{
     const {entry,player,rate,safety}=row;
-    return [targetName(entry),styleName(player),details(player,entry),xp(rate.xp),
+    const amount=rateCell(rate,isEstimate);
+    if(gold&&!isEstimate)amount.html+='<small class="combat-rate-note">'+(row.sessionTrials?number(row.sessionTrials)+' × '+number(hours)+' h sessions':'Per-wave or per-fight estimate')+'</small>';
+    return [targetName(entry),styleName(player),details(player,entry.target),amount,
       ...(!isEstimate?[safety?.margin>=0?'<span class="idle-result idle-fit">Within limit</span>':
         rate.deaths!=null?numericCell(rate.deaths,'',2):'—']:[])];
   };
@@ -333,15 +369,15 @@ function combatOptimizeMarkup(result, context, baseline, xpSkill, imageFor) {
   const idleRows=(upgrades.length?[...upgrades,...safer.filter(row=>!newWith(row))]:safer).slice(0,12);
   const defenseRow=row=>{
     const {entry,player,safety}=row;
-    return [targetName(entry),styleName(player),details(player,entry),numericCell(player.protection('MelvorBase:Normal')),
+    return [targetName(entry),styleName(player),details(player,entry.target),numericCell(player.protection('MelvorBase:Normal')),
       numericCell(safety.worstDamage),numericCell(safety.threshold),numericCell(safety.margin),
-      safety.margin<0?'Above limit':newWith(row)?'<span class="idle-result idle-fit">New for A</span>':'<span class="idle-result idle-fit">Within limit</span>'];
+      safety.margin<0?'Above limit':newWith(row)?'<span class="idle-result idle-fit">New with this setup</span>':'<span class="idle-result idle-fit">Within limit</span>'];
   };
   const defenseHeaders=['Encounter','Stance','Loadout','Protection','Worst hit','Auto Eat HP','HP margin','Idle check'];
   const label=nodeLink(publicNode('Skill',xpSkill));
-  const html='<h4>Fastest training'+(xpSkill?' <span class="combat-opt-skill">'+label+'</span>':'')+'</h4>'+
-    (ranked.length?table(['Encounter','Stance','Loadout','XP/h','Deaths/h or idle check'],distinct(ranked,10).map(row=>rowFor(row)),true):
-      '<p>No eligible fight produced a sampled XP rate for this selection. Try another skill, target or turn off the idle-only filter.</p>')+
+  const html='<h4>'+(gold?'Best net gold per hour':'Fastest training')+(!gold&&xpSkill?' <span class="combat-opt-skill">'+label+'</span>':'')+'</h4>'+
+    (ranked.length?table(['Encounter','Stance','Loadout',gold?'Net GP/h':'XP/h','Deaths/h or idle check'],distinct(ranked,10).map(row=>rowFor(row)),true):
+      '<p>No eligible fight produced a repeatable, sampled rate for this selection.</p>')+
     '<h4>Idle loadouts</h4>'+
     (broadest?'<div class="combat-opt-coverage"><strong>One set for the most encounters</strong>'+
       styleName(broadest.player)+details(broadest.player)+'<span>'+number(broadest.cleared.length)+' within limit · '+
@@ -352,10 +388,10 @@ function combatOptimizeMarkup(result, context, baseline, xpSkill, imageFor) {
       '<p>No tested loadout passed the worst-case check for these targets.</p>')+
     (nearer.length?'<details><summary>Closest fights above the Auto Eat limit</summary>'+
       table(defenseHeaders,nearer.map(defenseRow),true)+'</details>':'')+
-    (estimates.length?'<details><summary>XP estimates with unmodeled effects</summary><p>Normal-attack benchmark. Special effects can change these rates.</p>'+
-      table(['Encounter','Stance','Loadout','XP/h'],distinct(estimates,10).map(row=>rowFor(row,true)),true)+'</details>':'')+
+    (estimates.length?'<details><summary>Benchmarks with unmodeled effects</summary><p>Normal-attack benchmark. Special effects can change these rates.</p>'+
+      table(['Encounter','Stance','Loadout',gold?'Gross GP/h':'XP/h'],distinct(estimates,10).map(row=>rowFor(row,true)),true)+'</details>':'')+
     '<details><summary>How to read the results</summary><ul>'+
-    '<li>XP/h ranks the strongest tested combinations. Repeatable normal fights use seeded trials, with 512 trials per fight for the XP finalists.</li>'+
+    '<li>Gold finalists for individual enemies use continuous sessions; stopping at death lowers their hourly gold. Net gold subtracts food, ammo and runes at their sell value.</li>'+
     '<li>The idle check uses the worst modeled damage event after armour can break. Keep food, ammunition, runes and prayer points stocked.</li>'+
     '<li>Unmodeled effects can keep a setup out of the idle results. The optimizer checks the saved unlocks and balances, with no time charged for earning replacement supplies.</li></ul></details>';
   return {html,choices:[...choices.keys()]};
