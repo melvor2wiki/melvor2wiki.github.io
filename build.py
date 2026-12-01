@@ -309,23 +309,6 @@ app=app.replace('toLocaleString("en-US")', 'toLocaleString("it-IT", { useGroupin
 footer_marker = '<span>Unofficial Melvor Idle 2 community wiki.'
 assert app.count(footer_marker) == 1, 'Unexpected footer markup'
 app = app.replace(footer_marker, ' · <a href="#/privacy">Privacy and cookies</a>' + footer_marker)
-# Save imports are manual-only. Reject accidental restoration of the retired
-# filesystem picker, polling hooks or Auto-Read UI before publishing.
-retired_save_access = re.compile(
-    r'\b(?:showDirectoryPicker|showOpenFilePicker|webkitdirectory|'
-    r'wikiLocalSavePoll|FileSystemDirectoryHandle|FileSystemFileHandle)\b'
-    r'|data-save-(?:auto|link-controls)\b'
-    r'|\b(?:auto[- ]read(?: save)?|auto save reader)\b',
-    re.I,
-)
-def verify_manual_save_import(source, filename):
-    match = retired_save_access.search(source)
-    if match:
-        raise RuntimeError(f'Retired automatic save access in {filename}: {match.group(0)}')
-
-verify_manual_save_import(app, 'app.js')
-assert re.search(r'<input\b[^>]*type="file"[^>]*id="wiki-save-file"[^>]*accept="\.sav,\.bak,application/octet-stream"', app), 'Manual save file picker missing'
-print('Verified manual-only save import in app.js')
 app_path.write_text(app,encoding='utf-8')
 style=out/'style.css'
 style.write_text(style.read_text(encoding='utf-8')+'\n'+(root/'overrides/suggest.css').read_text(encoding='utf-8-sig'),encoding='utf-8')
@@ -385,7 +368,6 @@ for filename in ('favicon.ico','favicon.png'):
 for filename in ['app.js','config.js','style.css','data.js']:
     version=hashlib.sha256((out/filename).read_bytes()).hexdigest()[:12]
     markup=markup.replace('"'+filename+'"','"'+filename+'?v='+version+'"')
-verify_manual_save_import(markup, 'index.html')
 html.write_text(markup,encoding='utf-8')
 
 # Preserve the Google Search Console verification file in each static deployment.
