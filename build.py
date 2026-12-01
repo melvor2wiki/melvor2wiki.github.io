@@ -366,3 +366,6 @@ for filename in ['app.js','config.js','style.css','data.js']:
     version=hashlib.sha256((out/filename).read_bytes()).hexdigest()[:12]
     markup=markup.replace('"'+filename+'"','"'+filename+'?v='+version+'"')
 html.write_text(markup,encoding='utf-8')
+
+# Preserve the Google Search Console verification file in each static deployment.
+shutil.copyfile(root / 'googleb39f1963ab09b921.html', out / 'googleb39f1963ab09b921.html')
