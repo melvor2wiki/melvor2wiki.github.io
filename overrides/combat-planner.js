@@ -349,7 +349,7 @@ function combatPlannerPage(container,params,save) {
     '<label>Location or master<select name="encounter-location"></select></label>'+
     '<label>Search<input type="search" name="query" placeholder="Monster, dungeon or master"></label>'+
     '<label>To farm<select name="objective">'+[['xp','Combat XP'],...['Attack','Strength','Defence','Hitpoints','Ranged','Magic','Prayer','Slayer'].map(x=>[x,x+' XP']),['kills','Kills or clears'],['slayerCoins','Slayer Coins'],['net','Gold']].map(x=>combatOption(...x)).join('')+'</select></label>'+
-    '<label>Simulation length (hours)<input type="number" name="hours" value="8" min="1" max="24" step="1" required></label>'+
+    '<label>Simulation length (hours)<input type="number" name="hours" value="24" min="1" max="24" step="1" required></label>'+
     '<button type="submit">Simulate</button></div><div class="combat-location-targets" aria-label="Encounters in this location" hidden></div></fieldset></form>'+
     '<p id="combat-run-status" role="status"></p><div id="combat-results"></div><div id="combat-target-detail"></div>'+
     '<details><summary>Simulation coverage</summary><p>Encounter rankings sample individual fights. Select an enemy to simulate continuous combat for the chosen duration. The model uses unlimited selected supplies and includes accuracy, protection, armour, combat triangle, critical hits, darkness, Auto Eat and respawn time.</p>'+

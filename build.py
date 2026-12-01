@@ -343,11 +343,22 @@ assert markup.count(placeholder) == 1, 'Unexpected favicon markup'
 markup = markup.replace(placeholder,
     '<link id="wiki-favicon" rel="icon" type="image/png" href="favicon.png" sizes="256x256">\n'
     '  <link rel="apple-touch-icon" href="favicon.png">')
+assert markup.count('<title>Melvor 2 Wiki</title>') == 1, 'Unexpected home page title'
+site_name_schema = json.dumps({
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    'name': 'Melvor 2 Wiki',
+    'url': 'https://melvor2wiki.github.io/',
+    'alternateName': 'Melvor Idle 2 Wiki',
+}, separators=(',', ':'))
 markup = markup.replace('<title>Melvor 2 Wiki</title>',
     '<title>Melvor 2 Wiki</title>\n'
     '  <meta name="google-adsense-account" content="ca-pub-9764347514663410">\n'
     '  <link rel="canonical" href="https://melvor2wiki.github.io/">\n'
-    '  <meta property="og:site_name" content="Melvor 2 Wiki">')
+    '  <meta property="og:site_name" content="Melvor 2 Wiki">\n'
+    '  <meta property="og:title" content="Melvor 2 Wiki">\n'
+    '  <meta property="og:url" content="https://melvor2wiki.github.io/">\n'
+    '  <script type="application/ld+json">' + site_name_schema + '</script>')
 markup = markup.replace("script-src 'self';", "script-src 'self' 'wasm-unsafe-eval';")
 markup = markup.replace('connect-src https://', "connect-src 'self' https://")
 for filename in ('favicon.ico','favicon.png'):

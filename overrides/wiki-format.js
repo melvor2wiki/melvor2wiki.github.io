@@ -221,6 +221,8 @@ function publicFinishPage() {
   queueMicrotask(()=>{
     wikiLocalSaveStart();
     wikiSaveHomeWelcome();
+    // Keep the home page's search title concise; leave all article titles untouched.
+    if(main.querySelector('#wiki-welcome-player')) document.title='Melvor 2 Wiki';
   });
   formatV2OriginalFinishPage();
   astrologyBind();
