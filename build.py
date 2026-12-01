@@ -293,13 +293,14 @@ app = app.replace('<h1>Skill Training Guides</h1><p>', "<h1>Skill Training Guide
 app = app.replace('navRow("Other",', 'navRow("Others",', 1)
 other_activity = '    \'<a href="https://db.melvor.aevv.net/live" target="_blank" rel="noopener">Player Activity ↗</a>\',\n'
 assert app.count(other_nav + other_activity) == 1, 'Unexpected home tools navigation'
+player_activity_label = 'Player Activity <svg aria-hidden="true" focusable="false" width="0.8em" height="0.8em" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12 12 4M5 4h7v7"/></svg></a>'
 app = app.replace(other_nav + other_activity, """    '<a class="row-link" href="#/save">Save Analyzer</a>',
     '<a class="row-link" href="#/idle">' + wikiIdleIcon() + 'Can I Idle?</a>',
     '<a class="row-link" href="#/combat-simulator">' + combatStatsArt('AttacksIcon') + 'Combat Simulator</a>',
     moneyNavLink(),
     '<a class="row-link" href="#/save-luck">' + icon(publicNode('Item','DrownedOrb')) + ' How Lucky Are You?</a>',
     completionGuideHref(),
-""" + other_activity + other_nav, 1)
+""" + other_activity.replace('Player Activity ↗</a>', player_activity_label) + other_nav, 1)
 app = app.replace("escape(payload.build) + '</div>'", "escape(payload.build) + ' · <a href=\"#/patch\">' + escape(payload.gameVersion) + '</a></div>'", 1)
 for character in '\u2013\u2014\u2019\u00d7\u00b7':
     assert character.encode('utf-8').decode('cp1252') not in app, 'Corrupted text in app.js'
@@ -321,6 +322,8 @@ markup,count=re.subn(r'(<div class="sidebar-group"><h3>Tools</h3>).*?(<a href="h
     '<a href="#/combat-simulator">Combat Simulator</a>'
     '<a href="#/money">Money Making Guide</a><a href="#/save-luck">How Lucky Are You?</a><a href="#/completion">100% Completion Guide</a>'+m[2]+m[3], markup)
 assert count == 1, 'Unexpected sidebar tools markup'
+assert markup.count('Player Activity ↗</a>') == 1, 'Unexpected sidebar activity arrow'
+markup = markup.replace('Player Activity ↗</a>', player_activity_label, 1)
 markup = markup.replace('<a href="#/categoria?id=equipment">Equipment</a><a href="#/categoria?id=enemies">Monsters</a>',
                         '<a href="#/categoria?id=combat">Combat</a>')
 markup = markup.replace('<a href="#/categoria?id=areas">Combat Areas and Dungeons</a>', '')
