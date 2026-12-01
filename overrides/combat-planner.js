@@ -280,7 +280,7 @@ function combatPlannerDetails(target,A,buildA,metric,xpSkill,hours) {
     [skillIcon(xpSkill||'Attack'),'XP per hour',value(rate.xp),xpSkill||'All earned combat XP'],
     [gpIcon,'Gold per hour',moneyAmount(rate.net??rate.value).html,rate.net==null?'Gross coins and loot value':'Net of modeled supplies'],
     [buildA.input.food?icon(buildA.input.food):skillIcon('Cooking'),'Food per hour',buildA.input.food?value(rate.food):'—',buildA.input.food?.name||'No food selected'],
-    [skillIcon('Hitpoints'),'Survival over '+number(hours)+' h',A.survival==null?'—':value(A.survival*100,'%'),
+    [skillIcon('Hitpoints'),'Survival chance over '+number(hours)+' h',A.survival==null?'—':value(A.survival*100,'%'),
       A.survival==null?'Session estimate unavailable':number(Math.round(A.survival*A.trials))+' of '+number(A.trials)+' sessions survived']
   ];
   const runes=rate.attacks!=null&&buildA.runes.length?'<p>'+skillIcon('Runecrafting')+' Runes per hour · '+
@@ -319,11 +319,11 @@ function combatPlannerDetails(target,A,buildA,metric,xpSkill,hours) {
   return title+'<dl class="combat-result-summary">'+summary.map(([art,label,amount,note])=>
     '<div><dt>'+art+escape(label)+'</dt><dd>'+(amount?.html??amount)+'</dd><small>'+escape(note)+'</small></div>').join('')+'</dl>'+
     '<div class="combat-result-breakdown"><section><h4>Expected loot</h4>'+
-    (lootRows.length?table(['Loot','Per hour','In '+number(hours)+' h'],lootRows,true):'<p>No loot expected in this simulation.</p>')+
+    (lootRows.length?table(['Item','Per hour','In '+number(hours)+' h'],lootRows,true):'<p>No loot expected in this simulation.</p>')+
     '</section><section><h4>XP by skill</h4>'+
     (breakdown.length?table(['Skill','XP per hour','XP in '+number(hours)+' h'],breakdown.map(([skill,xp])=>[link(skill,true),value(xp),value(xp*hours)])):
       '<p>No XP expected in this simulation.</p>')+'</section></div>'+
-    '<details class="combat-advanced"><summary>Survival and assumptions</summary><p>'+escape(risk)+' <a href="#/idle">Can I Idle?</a></p>'+uncertainty+runes+
+    '<details class="combat-advanced"><summary>Survival chance and assumptions</summary><p>'+escape(risk)+' <a href="#/idle">Can I Idle?</a></p>'+uncertainty+runes+
     (A.advanced?.length?'<p>Effects outside the model: '+escape(A.advanced.join(' · '))+'</p>':'')+'</details>'+blockTable;
 }
 
