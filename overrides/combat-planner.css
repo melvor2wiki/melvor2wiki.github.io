@@ -387,3 +387,29 @@
 .monster-compact td:nth-child(n+2):nth-child(-n+8) { white-space: nowrap; }
 .monster-stat { display: inline-flex; align-items: center; gap: .35rem; font-variant-numeric: tabular-nums; }
 .monster-stat .icon { width: 1rem; height: 1rem; object-fit: contain; }
+
+/* Compact setup comparison and named local presets. */
+.combat-setup-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem .55rem; margin-bottom:.65rem; }
+.combat-setup-tabs { display:inline-flex; gap:0; border:1px solid var(--combat-line); border-radius:.3rem; overflow:hidden; }
+.combat-setup-tabs button { border:0; border-radius:0; padding:.32rem .62rem; background:transparent; }
+.combat-setup-tabs button+button { border-left:1px solid var(--combat-line); }
+.combat-setup-tabs button[aria-pressed=true] { background:#293e50; color:var(--combat-accent); font-weight:700; }
+.combat-compare-toggle { display:inline-flex; align-items:center; gap:.3rem; font-size:.88rem; }
+.combat-presets { margin:0 0 .85rem!important; padding-bottom:.6rem; border-bottom:1px solid var(--combat-line); }
+.combat-presets summary { font-size:.92rem; color:var(--combat-muted); }
+.combat-preset-row { display:flex; flex-wrap:wrap; align-items:end; gap:.35rem; margin-top:.5rem; }
+.combat-preset-row label { display:grid; gap:.2rem; flex:1 1 10rem; min-width:0; font-size:.85rem; }
+.combat-preset-row :is(input,select) { width:100%; min-width:0; box-sizing:border-box; }
+.combat-preset-row input[type=text] { padding:.3rem .4rem; border:1px solid var(--combat-line); border-radius:.3rem; background:#1e242c; }
+.combat-preset-status { margin:.35rem 0; font-size:.85rem; }
+.combat-preset-status:empty { display:none; }
+.combat-presets small,.combat-utility-note { color:var(--combat-muted); font-size:.8rem; }
+.combat-utility-note { display:block; margin-top:.22rem; }
+.combat-compare-scroll { overflow-x:auto; }
+.combat-compare-table { width:100%; font-variant-numeric:tabular-nums; border-collapse:collapse; }
+.combat-compare-table :is(td,th) { padding:.45rem .4rem; border:0; border-bottom:1px solid var(--combat-line); background:transparent; text-align:end; }
+.combat-compare-table :is(td,th):first-child { text-align:start; }
+.combat-compare-table th { font-weight:600; }
+.combat-compare-better { color:#69ce8d; }
+.combat-compare-worse { color:#ed827d; }
+@container (max-width:350px) { .combat-compare-table { font-size:.82rem; } .combat-compare-table :is(td,th) { padding:.38rem .25rem; } }

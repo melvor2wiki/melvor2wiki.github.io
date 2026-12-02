@@ -1,3 +1,22 @@
+const combatUtilitySlots=['CombatUtility1','CombatUtility2'];
+function combatUtilityCap(item) {
+  const cap=item?.data.Capabilities?.['MelvorBase:Toolbelt'];
+  return cap?.FitsInSlot==='MelvorBase:CombatUtility'?cap:null;
+}
+function combatUtilitySupported(item) {
+  const cap=combatUtilityCap(item);
+  if(!cap||!/^MeleeEvasionCharm$|^RangedEvasionCharm$|^MagicEvasionCharm$/.test(bare(item.id)))return false;
+  const trigger=cap.ConsumesOn?.[0],d=trigger?.Data;
+  return cap.ConsumesOn?.length===1&&bare(trigger.Type)==='CharacterAttacked'&&d?.Component?.Entity==='MelvorBase:Combat'&&
+    d.Component.Component==='Player'&&(d.Chance==null||d.Chance===1)&&
+    ['Attack','WasHit','TotalAttackCount','TotalHitCount','TotalMissCount'].every(k=>d[k]==null)&&
+    d.Conditions?.length===1&&bare(d.Conditions[0].Type)==='CharacterUsingCombatStyle'&&
+    ['MelvorBase:Melee','MelvorBase:Ranged','MelvorBase:Magic'].includes(d.Conditions[0].Data?.Style);
+}
+function combatUtilityActive(item,style) {
+  return combatUtilitySupported(item)&&combatUtilityCap(item).ConsumesOn[0].Data.Conditions[0].Data.Style===style;
+}
+
 function combatEquipmentSets(equipment) {
   if (!combatEquipmentSets.index) {
     const index=new Map();
@@ -53,7 +72,12 @@ function combatPlannerBuild(input) {
   if (prayers.length===2&&prayers[0]===prayers[1]) invalid.push('Choose a different prayer for the second slot.');
   const prayerCost=prayers.reduce((sum,prayer)=>sum+prayer.data.Cost.Quantity,0);
   const food=input.food?.data.Capabilities?.['MelvorBase:Food'];
+  const utilities=(input.utilities||[]).filter(Boolean);
+  if(new Set(utilities.map(item=>item.id)).size!==utilities.length)invalid.push('Choose different utility items.');
+  const activeUtilities=utilities.filter(item=>combatUtilityActive(item,stance.CombatStyle));
+  for(const item of utilities)if(!combatUtilitySupported(item))partial(item.name+' has unmodeled utility consumption');
   const sources=[
+    ...utilities.filter(combatUtilitySupported).map(item=>({label:item.name,bonuses:combatUtilityCap(item).Bonuses})),
     ...input.equipment.map((item,i)=>({label:item.name,bonuses:equipment[i].Bonuses})),
     {label:input.stance.name,bonuses:stance.Bonuses}, ...prayers.map(prayer=>({label:prayer.name,bonuses:prayer.data.Bonuses})),
     {label:input.food?.name,bonuses:food?.Bonuses?.Modifiers},...activeSets,...(input.passives||[])
@@ -184,7 +208,7 @@ function combatPlannerBuild(input) {
     threshold:input.tier?idleClamp(idleAutoEatRates()[input.tier]+v('GlobalFlatAutoEatThreshold'),1):0,
     eatLimit:idleClamp(1+v('GlobalFlatAutoEatLimit'),1),
     heal:input.tier&&food?Math.max(1,Math.floor(Math.max(1,Math.floor(food.BaseHealing*(1+v('PercentHealing'))+v('FlatHealing')))*(1+(input.tier-1)*.05+v('GlobalFlatAutoEatEfficiency')))):0,
-    ammo:ammoRule&&ammoId?ammo:null,
+    activeUtilities,ammo:ammoRule&&ammoId?ammo:null,
     runes:style.UsesSpells?input.spell?.data.RuneCosts||[]:[]
   };
 }
@@ -320,7 +344,7 @@ function combatPlannerFight(target, area, player, trials, seed, tripSeconds=0) {
     playerMax,playerMin,enemyMax,outFactor,inFactor,critChance,critMultiplier,reward,advanced,matchup});
   const random=combatRandom(seed), roll=(min,max)=>min+Math.floor(random()*(Math.max(min,max)-min+1));
   const threshold=idleRoundEven(player.hp*player.threshold);
-  let seconds=0, deaths=0, kills=0, damage=0, prayerXP=0, food=0, swings=0, maxTaken=0, lowest=player.hp;
+  let seconds=0, deaths=0, kills=0, damage=0, prayerXP=0, food=0, swings=0, enemySwings=0, maxTaken=0, lowest=player.hp;
   for(let trial=0;trial<trials;trial++){
     let hp=player.hp,targetHP=stats.hitpoints,pa=player.armour,ea=stats.armour,nextP=player.interval,nextE=stats.attackSeconds;
     let time=0, chain=0;
@@ -348,6 +372,7 @@ function combatPlannerFight(target, area, player, trials, seed, tripSeconds=0) {
       }else{
         time=nextE;
         nextE+=stats.attackSeconds;
+        enemySwings++;
         if(random()>=incoming) continue;
         const hit=damageOf(roll(1,enemyMax),inFactor,pa);
         hp-=hit;
@@ -366,7 +391,7 @@ function combatPlannerFight(target, area, player, trials, seed, tripSeconds=0) {
     if(hp<=0) deaths++; else kills++;
   }
   return {node:target,area,advanced,reward,probability,incoming,time:seconds/trials,kills:kills/trials,
-    deaths:deaths/trials,xpDamage:damage/trials,prayerXP:prayerXP/trials,food:food/trials,swings:swings/trials,maxTaken,lowest,trials};
+    deaths:deaths/trials,xpDamage:damage/trials,prayerXP:prayerXP/trials,food:food/trials,swings:swings/trials,enemySwings:enemySwings/trials,maxTaken,lowest,trials};
 }
 
 /* Continuous normal-hit trips, stopping at first death. Legacy per-fight sampling is unchanged. */
@@ -376,7 +401,7 @@ function combatSimulatorTrip(c) {
   const random=combatRandom(seed),roll=(min,max)=>min+Math.floor(random()*(Math.max(min,max)-min+1));
   const threshold=idleRoundEven(player.hp*player.threshold);
   const damageOf=(n,factor,armour)=>Math.max(1,Math.floor(n*factor-armour));
-  let deaths=0,kills=0,damage=0,prayerXP=0,food=0,swings=0,maxTaken=0,lowest=player.hp,damageTaken=0,aliveTime=0;
+  let deaths=0,kills=0,damage=0,prayerXP=0,food=0,swings=0,enemySwings=0,maxTaken=0,lowest=player.hp,damageTaken=0,aliveTime=0;
   for(let trial=0;trial<trials;trial++){
     let hp=player.hp,time=Math.min(tripSeconds,player.spawn);
     while(hp>0&&time<tripSeconds){
@@ -399,6 +424,7 @@ function combatSimulatorTrip(c) {
           if(hit>=ea)ea=0;
         }else{
           nextE+=stats.attackSeconds;
+          enemySwings++;
           if(random()>=incoming)continue;
           const hit=damageOf(roll(1,enemyMax),inFactor,pa);
           damageTaken+=Math.min(hp,hit);hp-=hit;
@@ -417,6 +443,6 @@ function combatSimulatorTrip(c) {
   }
   return {node:target,area,advanced,reward,probability,incoming,matchup,time:tripSeconds,trials,
     kills:kills/trials,deaths:deaths/trials,survival:1-deaths/trials,xpDamage:damage/trials,
-    prayerXP:prayerXP/trials,food:food/trials,swings:swings/trials,damageTaken:damageTaken/trials,
+    prayerXP:prayerXP/trials,food:food/trials,swings:swings/trials,enemySwings:enemySwings/trials,damageTaken:damageTaken/trials,
     aliveTime:aliveTime/trials,maxTaken,lowest};
 }
