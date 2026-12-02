@@ -16,7 +16,21 @@ function wikiParseWholeNumber(value) {
   return Number.isSafeInteger(n)&&n>=0?n:NaN;
 }
 function wikiNumberFormatControl(){
-  const controls=document.querySelectorAll('#wiki-number-format, #wiki-number-format-mobile');
+  // The home article renders its own Main Navigation inside main, separately
+  // from the static navigation in index.html. Mount the mobile preference there.
+  const homeHeading=main.querySelector('#wiki-welcome-player')&&
+    [...main.querySelectorAll('h1,h2,h3')].find(el=>el.textContent.trim()==='Main Navigation');
+  const staticControl=document.getElementById('wiki-number-format-mobile')?.closest('.wiki-mobile-preferences');
+  if(homeHeading&&!main.querySelector('#wiki-number-format-home')){
+    const control=document.createElement('div');
+    control.className='wiki-mobile-preferences';
+    control.innerHTML='<label for="wiki-number-format-home"><span>Number format</span>'+
+      '<select id="wiki-number-format-home"><option value="it-IT">1.234,56</option>'+
+      '<option value="en-US">1,234.56</option></select></label>';
+    homeHeading.before(control);
+  }
+  if(staticControl)staticControl.style.display=homeHeading?'none':'';
+  const controls=document.querySelectorAll('#wiki-number-format, #wiki-number-format-mobile, #wiki-number-format-home');
   for(const select of controls){
     select.value=wikiNumberLocale();
     if(select.dataset.bound)continue;
