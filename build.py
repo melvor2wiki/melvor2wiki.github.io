@@ -329,6 +329,17 @@ markup,count=re.subn(r'(<div class="sidebar-group"><h3>Tools</h3>).*?(<a href="h
     '<a href="#/money">Money Making Guide</a><a href="#/save-luck">How Lucky Are You?</a><a href="#/completion">100% Completion Guide</a>'+m[2]+
     '<label class="wiki-number-preference" for="wiki-number-format"><span>Number format</span><select id="wiki-number-format"><option value="it-IT">1.234,56</option><option value="en-US">1,234.56</option></select></label>'+m[3], markup)
 assert count == 1, 'Unexpected sidebar tools markup'
+# The desktop sidebar is hidden at 850px and below. Keep the same preference
+# accessible above the article heading without adding it to individual routes.
+mobile_number_format = (
+    '<div class="wiki-mobile-preferences"><label for="wiki-number-format-mobile">'
+    '<span>Number format</span><select id="wiki-number-format-mobile">'
+    '<option value="it-IT">1.234,56</option><option value="en-US">1,234.56</option>'
+    '</select></label></div>'
+)
+assert markup.count('<div class="wiki-content">') == 1, 'Unexpected content wrapper'
+markup = markup.replace('<div class="wiki-content">', '<div class="wiki-content">'+mobile_number_format, 1)
+
 assert markup.count('Player Activity ↗</a>') == 1, 'Unexpected sidebar activity arrow'
 markup = markup.replace('Player Activity ↗</a>', player_activity_label, 1)
 markup = markup.replace('<a href="#/categoria?id=equipment">Equipment</a><a href="#/categoria?id=enemies">Monsters</a>',

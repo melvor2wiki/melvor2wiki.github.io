@@ -16,14 +16,23 @@ function wikiParseWholeNumber(value) {
   return Number.isSafeInteger(n)&&n>=0?n:NaN;
 }
 function wikiNumberFormatControl(){
-  const select=document.querySelector('#wiki-number-format');
-  if(!select||select.dataset.bound)return;
-  select.dataset.bound='1';select.value=wikiNumberLocale();
-  select.addEventListener('change',()=>{
-    try {localStorage.setItem('melvor-wiki-number-format',select.value);}
-    catch {select.value=wikiNumberLocale();return;}
-    location.reload();
-  });
+  const controls=document.querySelectorAll('#wiki-number-format, #wiki-number-format-mobile');
+  for(const select of controls){
+    select.value=wikiNumberLocale();
+    if(select.dataset.bound)continue;
+    select.dataset.bound='1';
+    select.addEventListener('change',()=>{
+      const value=select.value;
+      if(!['it-IT','en-US'].includes(value)||value===wikiNumberLocale()){
+        for(const control of controls)control.value=wikiNumberLocale();
+        return;
+      }
+      try {localStorage.setItem('melvor-wiki-number-format',value);}
+      catch {for(const control of controls)control.value=wikiNumberLocale();return;}
+      for(const control of controls)control.value=value;
+      location.reload();
+    });
+  }
 }
 
 function polishNumber(value) {
