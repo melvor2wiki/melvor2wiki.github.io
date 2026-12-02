@@ -40,7 +40,7 @@ begin
    'view_all_suggestions',cfg.inbox_url);
   req:=net.http_post(url:=cfg.mail_endpoint,body:=body,
    headers:=jsonb_build_object('Content-Type','application/json','Accept','application/json','Referer','https://melvor2wiki.github.io/'),
-   timeout_milliseconds:=10000);
+   timeout_milliseconds:=30000);
   update feedback_private.instant_mail set request_id=req where feedback_id=new.id;
  exception when others then
   -- A mail queue failure must not discard the accepted suggestion.
