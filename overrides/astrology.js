@@ -8,6 +8,42 @@ function astrologyNodeParent(node) {
   return astrologyNodeParent.index.get(node.id);
 }
 
+// Combat-effect bonuses are a separate game-data family, not numeric stats.
+function astrologyCombatEffects(rows, source) {
+  const groups = new Map();
+  for (const row of rows || []) {
+    const m = row.Modifier;
+    if (!m?.Effect) continue;
+    const c = row.Condition;
+    const type = bare(c?.Type || '');
+    const field = type === 'CharacterUsingStance' ? 'Stance' : type === 'CharacterUsingCombatStyle' ? 'Style' : '';
+    const choice = field && c?.Data?.[field];
+    // Merge only otherwise identical rules for alternative stances/styles.
+    const normalized = choice ? {...row, Condition:{...c, Data:{...c.Data,[field]:null}}} : row;
+    const key = JSON.stringify(normalized);
+    if (!groups.has(key)) groups.set(key,{row,field:choice?field:'',choices:new Set()});
+    if (choice) groups.get(key).choices.add(choice);
+  }
+  return [...groups.values()].map(({row,field,choices})=>{
+    const m = row.Modifier, trigger = m.Trigger, c = row.Condition;
+    const timing = bare(trigger?.Type || '') === 'FoodEaten'
+      ? (trigger.Data?.IsAutoEat === true ? 'When Auto Eat consumes food' : 'When food is eaten')
+      : combatStatsTriggerLabel(trigger);
+    const chance = row.Chance ?? 1;
+    const target = m.AppliesTo === 'Self' ? ' to yourself' : m.AppliesTo === 'Target' ? ' to the target' : '';
+    const scalingSkill = row.Scaling?.Data?.Experience?.Entity;
+    const scaling = scalingSkill ? ' per '+entityV2Named('Skill',scalingSkill)+' level' : '';
+    let condition = '';
+    if (field) {
+      const kind = field === 'Stance' ? 'AttackStance' : 'CombatStyle';
+      const names = [...choices].map(id=>escape(publicNode(kind,id)?.name || human(id)));
+      condition = (field === 'Stance' ? 'Stance: ' : 'Combat style: ')+names.join(' or ');
+    } else if (c) condition = wikiTaskCondition(c,source);
+    return escape(timing)+': '+(chance===1?'Applies ':number(chance*100)+'% chance to apply ')+
+      entityV2Effect(m.Effect)+escape(target)+scaling+(condition?'<br><small>'+condition+'</small>':'');
+  });
+}
+
 function astrologyEffects(data, source) {
   const bonuses = data.Bonuses || data.PerMinorNodeBonuses || {};
   const lines = (bonuses.Component || []).map(bonus=>{
@@ -22,8 +58,9 @@ function astrologyEffects(data, source) {
     return (scope ? scope+' ' : '')+wikiBonusText(bonus,source).replace(/ · conditional(?=<\/span>)/,'') +
       scaling+(condition ? '<br><small>'+condition+'</small>' : '');
   });
-  const other = wikiAllBonusText({Global:bonuses.Global,CombatEffect:bonuses.CombatEffect},source);
+  const other = wikiAllBonusText({Global:bonuses.Global},source);
   if (other!=='—') lines.push(other);
+  lines.push(...astrologyCombatEffects(bonuses.CombatEffect,source));
   const description = clean(displayText(data.Description)).trim();
   if (description) lines.push(escape(description));
   return lines.join('<br>') || '—';
