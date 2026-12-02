@@ -1,11 +1,40 @@
+function wikiNumberLocale() {
+  if(!wikiNumberLocale.value){
+    let saved='';
+    try {saved=localStorage.getItem('melvor-wiki-number-format')||'';}catch {}
+    wikiNumberLocale.value=saved==='en-US'?'en-US':'it-IT';
+  }
+  return wikiNumberLocale.value;
+}
+function wikiNumberFormat(options={}) {
+  return new Intl.NumberFormat(wikiNumberLocale(),{useGrouping:'always',...options});
+}
+function wikiParseWholeNumber(value) {
+  const s=String(value).trim();
+  if(!/^(?:\d+|\d{1,3}(?:\.\d{3})+|\d{1,3}(?:,\d{3})+)$/.test(s))return NaN;
+  const n=Number(s.replace(/[,.]/g,''));
+  return Number.isSafeInteger(n)&&n>=0?n:NaN;
+}
+function wikiNumberFormatControl(){
+  const select=document.querySelector('#wiki-number-format');
+  if(!select||select.dataset.bound)return;
+  select.dataset.bound='1';select.value=wikiNumberLocale();
+  select.addEventListener('change',()=>{
+    try {localStorage.setItem('melvor-wiki-number-format',select.value);}
+    catch {select.value=wikiNumberLocale();return;}
+    location.reload();
+  });
+}
+
 function polishNumber(value) {
   const n=Number(value),a=Math.abs(n);
-  polishNumber.regular ||=new Intl.NumberFormat('it-IT',{useGrouping:'always',maximumFractionDigits:2});
-  polishNumber.small ||=new Intl.NumberFormat('it-IT',{useGrouping:'always',maximumFractionDigits:8});
-  polishNumber.tiny ||=new Intl.NumberFormat('it-IT',{useGrouping:'always',maximumSignificantDigits:4});
+  polishNumber.regular ||=wikiNumberFormat({useGrouping:'always',maximumFractionDigits:2});
+  polishNumber.small ||=wikiNumberFormat({useGrouping:'always',maximumFractionDigits:8});
+  polishNumber.tiny ||=wikiNumberFormat({useGrouping:'always',maximumSignificantDigits:4});
   return a>0&&a<1?(a<1e-8?polishNumber.tiny:polishNumber.small).format(n):polishNumber.regular.format(n);
 }
 function polishDecimalText(text) {
+  if(wikiNumberLocale()==='en-US')return String(text);
   return String(text).replace(/\d[\d,.]*/g, token => {
     if (/^[1-9]\d{0,2}(?:\.\d{3})+$/.test(token) || !/^\d[\d,]*\.\d{3,}$/.test(token)) return token;
     const value = Number(token.replaceAll(',', ''));
@@ -13,7 +42,7 @@ function polishDecimalText(text) {
   });
 }
 function goldNumber(value) {
-  return Math.round(value).toLocaleString('it-IT',{useGrouping:'always'});
+  return Math.round(value).toLocaleString(wikiNumberLocale(),{useGrouping:'always'});
 }
 function numericCell(value,suffix='',digits) {
   const valid=typeof value==='number'&&Number.isFinite(value),currency=valid&&suffix===' GP'?publicNode('Currency','GoldPieces'):null;

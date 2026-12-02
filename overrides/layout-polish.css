@@ -109,3 +109,12 @@ body :is(button,input,select,textarea,legend,summary) { font-family:inherit !imp
 .entity-v2 #infos .entity-info-group > h3 { font-family:inherit !important; }
 .entity-mechanic-title .entity-chance { font-family:inherit; font-size:inherit; font-weight:400; }
 
+
+/* Reader preferences and searchable personal profit estimates. */
+.wiki-number-preference { display:grid; gap:.3rem; padding:.65rem .15rem 0; margin-top:.45rem; border-top:1px solid #455160; font-size:.86rem; }
+.wiki-number-preference select { width:100%; min-width:0; max-width:100%; font:inherit; color:inherit; background:#252d37; border:1px solid #52606f; padding:.28rem .4rem; border-radius:.25rem; }
+.money-personal-pagination { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; margin:.5rem 0; font-size:.9rem; }
+.money-personal-pagination button { padding:.28rem .55rem; }
+.money-personal-pagination button:disabled { opacity:.45; }
+.money-thieving-coverage { margin-top:.8rem; }
+.money-thieving-coverage summary { cursor:pointer; }

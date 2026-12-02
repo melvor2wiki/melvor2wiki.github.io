@@ -1,6 +1,6 @@
-const wikiSaveInteger = new Intl.NumberFormat('it-IT',{useGrouping:'always',maximumFractionDigits:0});
+const wikiSaveInteger = wikiNumberFormat({useGrouping:'always',maximumFractionDigits:0});
 const wikiSaveGP = value => wikiSaveInteger.format(value)+' GP';
-const wikiSaveNumber = value => new Intl.NumberFormat('it-IT',{useGrouping:'always',maximumFractionDigits:2}).format(value);
+const wikiSaveNumber = value => wikiNumberFormat({useGrouping:'always',maximumFractionDigits:2}).format(value);
 const wikiSaveDuration = seconds => Number.isFinite(seconds) ? dropEstimateTime(seconds) : '—';
 
 function wikiSaveRef(type,id) {
@@ -44,11 +44,6 @@ function wikiSaveTraining(save,analysis) {
 }
 
 function wikiSaveMoney(analysis) {
-  const rows=analysis.gold.slice(0,15).map(({entry,cycle,rate,level}) => [
-    moneyStrategyLink(entry,level),
-    moneyRequiredSkills(entry,cycle.inputs),{sort:rate,numeric:true,html:wikiSaveGP(rate)},wikiSaveDuration(cycle.actionSeconds),
-    wikiSaveDuration(cycle.seconds-cycle.actionSeconds)
-  ]);
   const breakdown=analysis.gold.slice(0,5).map(({entry,cycle,rate,level,boosters}) => {
     const activeShare=cycle.actionSeconds/cycle.seconds;
     return wikiSaveDetails(escape(moneyStrategyName(entry)), '<p><strong>'+wikiSaveGP(rate)+'/h net</strong> = '+
@@ -62,9 +57,56 @@ function wikiSaveMoney(analysis) {
   }).join('');
   return wikiSaveSection('save-gold','Money making',
     '<p>Best repeatable routes currently available out of the modeled methods. Profit is gold and sale value minus recurring GP costs. The hourly rate includes gathering, crafting and food replacement where applicable. Supported permanent and equipped boosters apply to the main action when the save confirms them.</p>'+
-    (rows.length?table(['Strategy','Required skills','Est. net GP/h','Action per cycle','Supply time per cycle'],rows):'<p>No repeatable GP route could be verified for this save.</p>')+
+    (analysis.gold.length?'<div class="money-personal-filters combat-fields"><label>Skill <select data-personal-skill>'+['All',...new Set(analysis.gold.map(row=>row.entry.skill))].map(id=>moneyOption(id,id==='All'?'All skills':id,'All')).join('')+'</select></label>'+
+      '<label>Search <input type="search" data-personal-query placeholder="Method or location"></label></div>'+
+      '<div data-personal-ranking></div>':'<p>No positive repeatable GP route could be verified for this save.</p>')+
+    (analysis.thievingMethods?.length?'<details class="money-thieving-coverage"><summary>Thieving method availability ('+number(analysis.thievingMethods.length)+')</summary>'+
+      '<p>Shows all non-quest Thieving actions with an interval, including those omitted from the profit ranking. An unlocked action is not necessarily a profitable sustainable route.</p>'+
+      '<div data-personal-coverage></div></details>':'')+
     (breakdown?'<h3>Profit breakdown</h3>'+breakdown:'')+
     '<p>Strategy pages offer separate setup comparisons. Combat history below shows what your own fights earned.</p>');
+}
+
+function wikiSaveBindMoney(panel,analysis) {
+  const section=panel.querySelector('#save-gold');
+  if(!section)return;
+  const ranking=section.querySelector('[data-personal-ranking]'),skill=section.querySelector('[data-personal-skill]'),query=section.querySelector('[data-personal-query]');
+  const coverage=section.querySelector('[data-personal-coverage]');
+  const size=30;
+  let page=1,coveragePage=1;
+  const searchable=entry=>[entry.n.name,moneyStrategyName(entry),entry.skill,human(entry.n.data.Category||entry.n.data.Location||'')].join(' ').toLowerCase();
+  function navigation(current,last,kind) {
+    return '<div class="money-personal-pagination"><button type="button" data-'+kind+'-page="'+(current-1)+'"'+(current<=1?' disabled':'')+'>Previous</button>'+
+      '<span>Page '+number(current)+' of '+number(last)+'</span><button type="button" data-'+kind+'-page="'+(current+1)+'"'+(current>=last?' disabled':'')+'>Next</button></div>';
+  }
+  function render() {
+    const term=query?.value.trim().toLowerCase()||'';
+    const filtered=analysis.gold.map((row,i)=>({...row,rank:i+1})).filter(row=>
+      (!skill||skill.value==='All'||skill.value===row.entry.skill)&&(!term||searchable(row.entry).includes(term)));
+    const last=Math.max(1,Math.ceil(filtered.length/size));page=Math.max(1,Math.min(last,page));
+    if(ranking)wikiSavePrivateMarkup(ranking,'<p>'+number(filtered.length)+' matching methods · '+number(analysis.gold.length)+' ranked overall</p>'+
+      (filtered.length?navigation(page,last,'money')+formatV2OriginalTable(['Rank','Strategy','Required skills','Est. net GP/h','Action per cycle','Supply time per cycle'],
+        filtered.slice((page-1)*size,page*size).map(({entry,cycle,rate,level,rank})=>[
+          String(rank),moneyStrategyLink(entry,level),moneyRequiredSkills(entry,cycle.inputs),{sort:rate,numeric:true,html:wikiSaveGP(rate)},
+          wikiSaveDuration(cycle.actionSeconds),wikiSaveDuration(cycle.seconds-cycle.actionSeconds)
+        ]),true)+navigation(page,last,'money'):'<p>No ranked methods match. Check Thieving method availability for omitted actions.</p>'));
+    const methods=(analysis.thievingMethods||[]).filter(row=>!term||searchable(row.entry).includes(term));
+    const max=Math.max(1,Math.ceil(methods.length/size));coveragePage=Math.max(1,Math.min(max,coveragePage));
+    if(coverage)wikiSavePrivateMarkup(coverage,(methods.length?navigation(coveragePage,max,'coverage')+
+      formatV2OriginalTable(['Action','Overall rank','Est. net GP/h','Status'],methods.slice((coveragePage-1)*size,coveragePage*size).map(row=>[
+        link(row.entry.n,true),row.rank==null?'—':String(row.rank),row.rate==null?'—':moneyAmount(row.rate),
+        escape(row.reason)
+      ]),true)+navigation(coveragePage,max,'coverage'):'<p>No Thieving actions match this search.</p>'));
+    if(term&&coverage)coverage.closest('details').open=true;
+  }
+  query?.addEventListener('input',()=>{page=coveragePage=1;render();});
+  skill?.addEventListener('change',()=>{page=1;render();});
+  section.addEventListener('click',event=>{
+    const rank=event.target.closest('[data-money-page]'),diagnostic=event.target.closest('[data-coverage-page]');
+    if(rank&&!rank.disabled){page=+rank.dataset.moneyPage;render();}
+    if(diagnostic&&!diagnostic.disabled){coveragePage=+diagnostic.dataset.coveragePage;render();}
+  });
+  render();
 }
 
 function wikiSaveCombatHistory(save) {
@@ -592,8 +634,10 @@ function wikiSavePrivateMarkup(container,html){
 function wikiSavedMoneyPanel(container){
   wikiBindSaveControls(container,save=>{
     const panel=container.querySelector('[data-personal-money]');
-    wikiSavePrivateMarkup(panel,save?wikiSaveMoney(wikiLocalSaveState().analysis ||= wikiSaveAdvice(save)):
+    const analysis=save?(wikiLocalSaveState().analysis ||= wikiSaveAdvice(save)):null;
+    wikiSavePrivateMarkup(panel,analysis?wikiSaveMoney(analysis):
       '<p>Load a save to see methods available to your character.</p>');
+    if(analysis)wikiSaveBindMoney(panel,analysis);
   });
 }
 

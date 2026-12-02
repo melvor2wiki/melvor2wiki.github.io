@@ -193,14 +193,11 @@ function trainingWholeXPCell(value) {
 }
 function trainingXPInputValue(field) {
   if(field.dataset.exactXP!==undefined&&field.value===trainingWholeXP(Number(field.dataset.exactXP)))return Number(field.dataset.exactXP);
-  const input=field.value.trim();
-  if(!input||!/^(?:\d+|\d{1,3}(?:\.\d{3})+)$/.test(input))return NaN;
-  const value=Number(input.replaceAll('.',''));
-  return Number.isSafeInteger(value)&&value>=0?value:NaN;
+  return wikiParseWholeNumber(field.value);
 }
 function trainingFormatXPInput(field) {
   const value=trainingXPInputValue(field);
-  field.setCustomValidity(!field.value.trim()||Number.isFinite(value)?'':'Enter a whole XP amount, for example 100.000.');
+  field.setCustomValidity(!field.value.trim()||Number.isFinite(value)?'':'Enter a whole XP amount, for example 100000.');
   if(Number.isFinite(value))field.value=trainingWholeXP(value);
 }
 function trainingTargetFields() {
@@ -227,7 +224,7 @@ function trainingTargetEvents(form,skill,render) {
     if(event.target===form.elements.currentXP||event.target===form.elements.rate){
       delete event.target.dataset.exactXP;
       const valid=trainingXPInputValue(event.target);
-      event.target.setCustomValidity(!event.target.value.trim()||Number.isFinite(valid)?'':'Enter a whole XP amount, for example 100.000.');
+      event.target.setCustomValidity(!event.target.value.trim()||Number.isFinite(valid)?'':'Enter a whole XP amount, for example 100000.');
       if(event.target===form.elements.currentXP&&Number.isFinite(valid))form.elements.from.value=trainingTargetValues(form).from;
     }
     clearTimeout(timer);

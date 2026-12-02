@@ -162,7 +162,7 @@ function completionGuidePage(params) {
     const words=query.split(/\s+/).filter(Boolean);
     const rows=planned.steps.filter(step=>{
       if(phase&&step.phase!==phase)return false;
-      if(/^\d+$/.test(query.replaceAll('.','')))return step.number===Number(query.replaceAll('.',''));
+      if(Number.isFinite(wikiParseWholeNumber(query)))return step.number===wikiParseWholeNumber(query);
       const label=[step.action,step.node?.name,step.target?.name,step.context?.quest.name,step.guildTask?.name].filter(Boolean).join(' ').toLowerCase();
       return words.every(word=>label.includes(word));
     });

@@ -310,8 +310,8 @@ app = app.replace(other_nav + other_activity, """    '<a class="row-link" href="
 app = app.replace("escape(payload.build) + '</div>'", "escape(payload.build) + ' · <a href=\"#/patch\">' + escape(payload.gameVersion) + '</a></div>'", 1)
 for character in '\u2013\u2014\u2019\u00d7\u00b7':
     assert character.encode('utf-8').decode('cp1252') not in app, 'Corrupted text in app.js'
-app=app.replace('toLocaleString("en-US", {', 'toLocaleString("it-IT", { useGrouping: "always",')
-app=app.replace('toLocaleString("en-US")', 'toLocaleString("it-IT", { useGrouping: "always" })')
+app=app.replace('toLocaleString("en-US", {', 'toLocaleString(wikiNumberLocale(), { useGrouping: "always",')
+app=app.replace('toLocaleString("en-US")', 'toLocaleString(wikiNumberLocale(), { useGrouping: "always" })')
 footer_marker = '<span>Unofficial Melvor Idle 2 community wiki.'
 assert app.count(footer_marker) == 1, 'Unexpected footer markup'
 app = app.replace(footer_marker, ' · <a href="#/privacy">Privacy and cookies</a>' + footer_marker)
@@ -326,7 +326,8 @@ markup=html.read_text(encoding='utf-8')
 markup,count=re.subn(r'(<div class="sidebar-group"><h3>Tools</h3>).*?(<a href="https://db\.melvor\.aevv\.net/live"[^<]*</a>)(</div>)',
     lambda m: m[1]+'<a class="save-analyzer-link" href="#/save">Save Analyzer</a><a href="#/idle">Can I Idle?</a>'
     '<a href="#/combat-simulator">Combat Simulator</a>'
-    '<a href="#/money">Money Making Guide</a><a href="#/save-luck">How Lucky Are You?</a><a href="#/completion">100% Completion Guide</a>'+m[2]+m[3], markup)
+    '<a href="#/money">Money Making Guide</a><a href="#/save-luck">How Lucky Are You?</a><a href="#/completion">100% Completion Guide</a>'+m[2]+
+    '<label class="wiki-number-preference" for="wiki-number-format"><span>Number format</span><select id="wiki-number-format"><option value="it-IT">1.234,56</option><option value="en-US">1,234.56</option></select></label>'+m[3], markup)
 assert count == 1, 'Unexpected sidebar tools markup'
 assert markup.count('Player Activity ↗</a>') == 1, 'Unexpected sidebar activity arrow'
 markup = markup.replace('Player Activity ↗</a>', player_activity_label, 1)

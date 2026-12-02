@@ -2,11 +2,11 @@
 function publicChanceDisplay(p) {
   if (!Number.isFinite(p)) return '—';
   if (p <= 0) return '<span class="drop-odds">0%</span>';
-  publicChanceDisplay.regular ||= new Intl.NumberFormat('it-IT',{useGrouping:'always',maximumFractionDigits:2});
-  publicChanceDisplay.percent ||= new Intl.NumberFormat('it-IT',{useGrouping:'always',minimumFractionDigits:2,maximumFractionDigits:2});
+  publicChanceDisplay.regular ||= wikiNumberFormat({useGrouping:'always',maximumFractionDigits:2});
+  publicChanceDisplay.percent ||= wikiNumberFormat({useGrouping:'always',minimumFractionDigits:2,maximumFractionDigits:2});
   const ratio = publicChanceDisplay.regular.format(1 / p);
   const percent = p * 100;
-  const percentage = percent < .005 ? '&lt;0,01' : publicChanceDisplay.percent.format(percent);
+  const percentage = percent < .005 ? '&lt;'+publicChanceDisplay.percent.format(.01) : publicChanceDisplay.percent.format(percent);
   return '<span class="drop-odds">1/' + ratio + ' (' + percentage + '%)</span>';
 }
 function link(node, withIcon = false) {
@@ -71,6 +71,7 @@ function itemEntry(value, source, withChance = false) {
   return min === 1 && !(value.MaxQuantity > 1) ? entry.replace('> ×1</span>', '></span>') : entry;
 }
 function formatV2Percent(text) {
+  if(wikiNumberLocale()==='en-US')return String(text);
   return String(text).replace(/(-?\d[\d,]*\.\d{3,})%/g, (_, amount) => {
     const n = Number(amount.replace(/,/g, ''));
     return polishNumber(n) + '%';
@@ -111,7 +112,10 @@ function table(headers, rows, sortable = false) {
   const prepared = rows.map(row => row.map((cell, i) => {
     const obj = cell && typeof cell === 'object';
     let html = String(obj ? cell.html : cell ?? '—');
-    const percentValue = /^\d[\d,.]*%$/.test(html.trim()) ? Number(html.replace(/[, %]/g, '')) / 100 : null;
+    const percentText=html.trim();
+    const percentValue = /^\d[\d,.]*%$/.test(percentText) ?
+      (obj&&Number.isFinite(cell.sort)?cell.sort/100:Number(wikiNumberLocale()==='it-IT'?
+        percentText.replaceAll('.','').replace(',','.').replace('%',''):percentText.replace(/[, %]/g,''))/100) : null;
     if (!html.includes('class="drop-odds"')) html = formatV2Percent(html);
     if (names[i] === 'Chance' && percentValue != null) return lootChanceCell(percentValue);
     return obj ? {...cell, html} : html;
@@ -220,6 +224,7 @@ function publicFinishPage() {
   queueMicrotask(()=>{
     wikiLocalSaveStart();
     wikiSaveHomeWelcome();
+    wikiNumberFormatControl();
     // Keep the home page's search title concise; leave all article titles untouched.
     if(main.querySelector('#wiki-welcome-player')) document.title='Melvor 2 Wiki';
   });
@@ -249,6 +254,10 @@ function publicFinishPage() {
 
 function polishGoldText(text) {
   let raw = text.replace(/\s+GP$/, '');
+  if(wikiNumberLocale()==='en-US'){
+    const value=Number(raw.replaceAll(',',''));
+    return Number.isFinite(value)?goldNumber(value)+' GP':text;
+  }
   if (/^-?[1-9]\d{0,2}(?:\.\d{3})+(?:,\d+)?$/.test(raw) || raw.lastIndexOf(',') > raw.lastIndexOf('.')) {
     const englishGroups = /^-?[1-9]\d{0,2}(?:,\d{3})+$/.test(raw);
     raw = englishGroups ? raw.replaceAll(',', '') : raw.replaceAll('.', '').replace(',', '.');

@@ -237,15 +237,44 @@ function wikiSaveAdvice(save) {
       return (timeA===timeB ? 0 : timeA-timeB) || b.sustain-a.sustain || b.activeRate-a.activeRate;
     }));
   }
-  for (const entry of moneyRows()) {
-    if (entry.group==='Combat' || entry.level>profile.levelFor(entry.skill) || !profile.eligible(entry.n,entry.skill)) continue;
+  const thievingMethods=[];
+  // Enumerate all actual thieving actions, even when the training catalog omits them.
+  const entries=new Map(moneyRows().map(entry=>[entry.n.key,entry]));
+  for(const n of byType.get('ThievingRecipe')||[]){
+    if(n.data.Category==='MelvorBase:Quests'||!(n.data.BaseInterval>0))continue;
+    if(!entries.has(n.key))entries.set(n.key,{n,skill:'Thieving',group:'Thieving',level:guideV2Level(n,'Thieving')});
+  }
+  for (const entry of entries.values()) {
+    if(entry.group==='Combat')continue;
+    const diagnostic=entry.group==='Thieving'?{entry,reason:'',rate:null}:null;
+    if(diagnostic)thievingMethods.push(diagnostic);
+    const skip=reason=>{if(diagnostic)diagnostic.reason=reason;};
+    if(entry.level>profile.levelFor(entry.skill)){skip('Requires Thieving level '+entry.level+'.');continue;}
+    if(!profile.eligible(entry.n,entry.skill)){
+      if(diagnostic){
+        const gates=moneyGates(entry.n);
+        const groups=[];
+        for(const gate of gates){if(gate.Data?.IsOr&&groups.length)groups.at(-1).push(gate);else groups.push([gate]);}
+        const missing=groups.filter(group=>!group.some(g=>profile.test(g,{...entry.n,skill:entry.skill}))).flat();
+        const reusable=missing.filter(g=>bare(g.Type)==='ToolbeltItemEquipped');
+        if(reusable.length){
+          const names=reusable.map(g=>{
+            const item=publicNode('Item',g.Data?.Item);
+            const owned=(profile.stock.get(g.Data?.Item)||0)>=(g.Data?.Quantity??1);
+            return (item?.name||human(g.Data?.Item))+(owned?' (in bank; equip it and reimport)':' (not confirmed equipped)');
+          });
+          skip('Required tool: '+names.join(' / ')+'.');
+        }else skip('One or more requirements are not confirmed by the imported save.');
+      }
+      continue;
+    }
     const level = profile.levelFor(entry.skill);
     const ingredients = entry.n.data.Ingredients || {};
-    if (ingredients.Currencies?.some(c => saveShort(c.Currency)!=='GoldPieces')) continue;
+    if (ingredients.Currencies?.some(c => saveShort(c.Currency)!=='GoldPieces')) {skip('Non-GP recurring costs are not modeled.');continue;}
     const recurring = moneyRecurringInputs(entry.n);
-    if (!recurring) continue;
+    if (!recurring) {skip('Required consumable tool replacement is not modeled.');continue;}
     const inputs = recurring.map(i => ({qty:i.Quantity,path:model.paths.get(i.Item)}));
-    if (inputs.some(i => !i.path)) continue;
+    if (inputs.some(i => !i.path)) {skip('No verified renewable source for a required ingredient.');continue;}
     const mining = entry.skill==='Mining' ? profile.mining(entry.n) : null;
     const active = mining?.active ?? entry.seconds;
     const byproducts=moneyInputByproducts(inputs,moneyOpenValue);
@@ -264,9 +293,17 @@ function wikiSaveAdvice(save) {
       else boosters = [];
     }
     const rate = moneyCycleHourly(cycle);
+    if(diagnostic){
+      diagnostic.rate=cycle&&Number.isFinite(rate)?rate:null;
+      diagnostic.reason=!cycle?'No modeled repeatable food replacement route.':
+        !Number.isFinite(rate)?'Rate could not be calculated.':rate<=0?'Estimated sustainable profit is not positive.':'Ranked';
+    }
     if (rate>0 && Number.isFinite(rate)) gold.push({entry,cycle,rate,level,boosters});
   }
-  return {profile,model,training,gold:gold.sort((a,b)=>b.rate-a.rate)};
+  gold.sort((a,b)=>b.rate-a.rate);
+  const ranks=new Map(gold.map((row,i)=>[row.entry.n.key,i+1]));
+  for(const row of thievingMethods)row.rank=ranks.get(row.entry.n.key)||null;
+  return {profile,model,training,gold,thievingMethods};
 }
 
 function wikiSaveExpectedLoot(tables,excluded,record) {
