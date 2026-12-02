@@ -212,7 +212,7 @@ function wikiSaveLuck(save,analysis,demo=false) {
   const gauge='<div class="save-luck-summary"><h2>Overall luck</h2>'+
     (score===null?'<p>'+(demo?'Lifetime odds are paused because the save includes demo play.':'More statistically informative recorded drops are needed for a reliable score.')+'</p>':
       '<div class="save-luck-score save-luck-overall '+colour+'"><strong>'+number(score)+'<span>/10</span></strong><span>'+grade+'</span></div>')+
-    '<p class="save-luck-explanation">Approximate percentile of your rarity-weighted Monster and Thieving loot at base odds: 5 is typical, 1 means roughly the bottom 10%, and 9 the top 10% of equivalent attempts. Stack sizes are normalized. Guaranteed loot and uncertain dungeon records are excluded; historical boosts are not modeled.</p></div>';
+    '<p class="save-luck-explanation">Approximate percentile of your rarity-weighted Monster and Thieving loot at base odds: 5 is typical, 1 means roughly the bottom 10%, and 9 the top 10% of equivalent attempts. Stack sizes are normalized. Guaranteed loot and uncertain dungeon records are excluded; historical boosts are not modeled. Drop-rate changes between game versions are not reconstructed from lifetime totals.</p></div>';
   return gauge+(headline?'<div class="save-luck-highlights">'+headline+'</div>':'')+
     '<p class="wiki-note">Red and green mark outcomes with a 10% or lower chance of being this unlucky or lucky at base odds. Other results are neutral. Probabilities may be approximate or rounded; demo play and historical bonuses may affect the comparison.</p>'+
     wikiSaveSection('save-luck','Recorded drops',

@@ -143,7 +143,7 @@ function combatPlannerSetup() {
     '<div class="combat-supply"><h4>Food</h4><div class="combat-mini-slots">'+select('food','Food',none+food)+
     select('tier','Auto Eat',[0,1,2,3].map(x=>combatOption(String(x),x?'Tier '+x:'Off')).join(''))+'</div></div>'+
     '<div class="combat-supply"><h4>Utility</h4><div class="combat-mini-slots">'+
-    combatUtilitySlots.map((id,i)=>select(id,'Combat Utility '+(i+1),utility)).join('')+'</div><small class="combat-utility-note">Requires Combat Toolbelt upgrades.</small></div>'+
+    combatUtilitySlotIds().map((id,i)=>select(id,'Combat Utility '+(i+1),utility)).join('')+'</div><small class="combat-utility-note">Requires Combat Toolbelt upgrades.</small></div>'+
     '<div class="combat-supply"><h4>Prayers</h4><div class="combat-mini-slots">'+select('prayer','Prayer',nodes('Prayer'))+
     select('prayer2','Second prayer',nodes('Prayer'))+'</div></div>'+
     '<div class="combat-supply"><h4>Magic</h4><div class="combat-mini-slots">'+select('spell','Spell',nodes('MagicSpell'))+
@@ -490,7 +490,7 @@ function combatPlannerPage(container,params,save) {
     }).join('');}
     const weapon=selectedWeapon(root), equipment=[...slots.values()];
     if(weapon===unarmed&&unarmed)equipment.push(unarmed);
-    const utilities=combatUtilitySlots.map(id=>select('Item',id)).filter(Boolean);
+    const utilities=combatUtilitySlotIds().map(id=>select('Item',id)).filter(Boolean);
     const build=combatPlannerBuild({levels,slots,equipment,weapon,utilities,stance:select('AttackStance','stance'),
       food:select('Item','food'),tier:+field(root,'tier').value,spell:select('MagicSpell','spell'),
       prayer:select('Prayer','prayer'),prayer2:select('Prayer','prayer2'),imbuement:select('Imbuement','imbuement'),passives:setupPassives,
@@ -569,7 +569,7 @@ function combatPlannerPage(container,params,save) {
       if(el.name==='stance')continue;
       const value=state.fields[el.name];
       if(el.tagName==='SELECT')el.value=[...el.options].some(o=>o.value===value)?value:el.options[0]?.value||'';
-      else el.value=/^\d+$/.test(String(value))&&+value>=1&&+value<=99?value:el.defaultValue;
+      else el.value=typeof value==='string'?value:el.defaultValue;
     }
     setupPassives=state.passives;
     root.querySelector('[data-levels-value]').value='';
@@ -642,6 +642,7 @@ function combatPlannerPage(container,params,save) {
     if(edit){changeSetup(edit.dataset.editSetup);return;}
     if(event.target.closest('[data-copy-setup]')){
       const other=activeSetup==='A'?'B':'A';
+      if(!window.confirm('Replace setup '+other+' with setup '+activeSetup+'?'))return;
       setupStates[activeSetup]=snapshot();
       setupStates[other]={fields:{...setupStates[activeSetup].fields},passives:setupStates[activeSetup].passives};
       compareToggle.checked=true;changeSetup(other);return;
@@ -769,7 +770,7 @@ function combatPlannerPage(container,params,save) {
       field(root,bare(slot.id)).value=item===unarmed?'':item?.id||'';
     }
     for (const id of ['food','spell','prayer','prayer2','imbuement']) field(root,id).value=input[id]?.id||'';
-    combatUtilitySlots.forEach((id,i)=>{field(root,id).value=input.utilities?.[i]?.id||'';});
+    combatUtilitySlotIds().forEach((id,i)=>{field(root,id).value=input.utilities?.[i]?.id||'';});
     field(root,'tier').value=String(input.tier);
     setupPassives=input.passives;
     updateStances(root);
@@ -809,7 +810,7 @@ function combatPlannerPage(container,params,save) {
         const el=field(root,bare(slot.id)), item=save.equipment.slots.get(slot.id)||save.equipment.slots.get(bare(slot.id));
         el.value=item?.id===unarmed?.id?'':item?.id||'';
       }
-      combatUtilitySlots.forEach(id=>{const belt=save.toolbelts?.get('Combat'),item=belt?.get(namespaced(id))||belt?.get(id);field(root,id).value=item?.id||'';});
+      combatUtilitySlotIds().forEach(id=>{const belt=save.toolbelts?.get('Combat'),item=belt?.get(namespaced(id))||belt?.get(id);field(root,id).value=item?.id||'';});
       field(root,'food').value=save.combatFood;
       field(root,'spell').value=save.magic[0]||'';
       field(root,'imbuement').value=save.magic[1]||'';

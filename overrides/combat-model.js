@@ -1,4 +1,4 @@
-const combatUtilitySlots=['CombatUtility1','CombatUtility2'];
+function combatUtilitySlotIds(){return ['CombatUtility1','CombatUtility2'];}
 function combatUtilityCap(item) {
   const cap=item?.data.Capabilities?.['MelvorBase:Toolbelt'];
   return cap?.FitsInSlot==='MelvorBase:CombatUtility'?cap:null;

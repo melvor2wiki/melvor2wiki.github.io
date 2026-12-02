@@ -1,5 +1,5 @@
 """Reconstruct the checked static release without network access or dependencies."""
-import base64,hashlib,io,json,zipfile,os,re,shutil
+import base64,hashlib,io,json,zipfile,os,re,shutil,runpy
 from pathlib import Path
 root=Path(__file__).resolve().parent
 manifest=json.loads((root/'release-manifest.json').read_text())
@@ -58,6 +58,7 @@ with zipfile.ZipFile(io.BytesIO(patch_bytes)) as patch:
         assert hashlib.sha256(asset).hexdigest()[:20] == Path(target).stem.removeprefix('patch-')
         (out / target).write_bytes(asset)
     payload['images'].update(delta['imagePaths'])
+runpy.run_path(str(root/'overrides/patch-0118.py'))['apply_verified_patch'](payload)
 data_path.write_text(prefix + '= ' + json.dumps(json.dumps(payload, separators=(',', ':'))) + ';\n', encoding='utf-8')
 
 # One fixed bundle of 40 px icons keeps imported equipment choices out of request URLs.
@@ -258,11 +259,12 @@ with zipfile.ZipFile(root / 'release/completion-default.zip') as compiled:
     prepared_raw=compiled.read('completion-default.json')
     prepared=json.loads(prepared_raw)
     if prepared['build']==payload['build']:
+        app+='\nconst completionPublishedPriority='+json.dumps(prepared['route']['priority'])+';\n'
+    if prepared['build']==payload['build'] and not payload.get('partialPatch'):
         assert all(row['number']==i for i,row in enumerate(prepared['route']['steps'],1))
         version=hashlib.sha256(prepared_raw).hexdigest()[:12]
         filename=f'completion-default-{version}.js'
         (out/filename).write_text('export default '+json.dumps(json.dumps(prepared['route'],separators=(',',':')))+';\n',encoding='utf-8')
-        app+='\nconst completionPublishedPriority='+json.dumps(prepared['route']['priority'])+';\n'
         app+=('\nasync function completionPreparedRoute() { const source=await import("./'+filename+'"); '
               'return JSON.parse(source.default,(_,value)=>value?.$node ? byKey.get(value.$node)||null : value); }\n')
 app, community_count = re.subn(r' \+\n    wikiSection\("community-home", "Community", .*\);\n', ';\n', app)

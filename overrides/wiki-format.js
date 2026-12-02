@@ -224,6 +224,7 @@ function publicFinishPage() {
     if(main.querySelector('#wiki-welcome-player')) document.title='Melvor 2 Wiki';
   });
   formatV2OriginalFinishPage();
+  wikiPatchContext();
   astrologyBind();
   main.querySelectorAll('section#requirements').forEach(s => {
     const heading = s.querySelector('h2'); if (heading) heading.remove();
