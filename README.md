@@ -14,7 +14,7 @@ Combat Simulator: https://melvor2wiki.github.io/#/combat-simulator (legacy links
 
 Compare two setups, compare compatible or owned weapons, and rank targets by XP, kills, loot or sampled deaths. The browser runs seeded normal-hit trials from full health. Fixed-duration single-monster trips carry health between fights and stop at the first death. Armour and timers reset per encounter; regeneration and finite supplies are not modeled. Advanced encounters use labeled benchmarks, and dungeon and Slayer totals combine component rates. See the separate Can I Idle? tool for worst-case checks.
 
-Game data currently matches Steam build 26886380 (v0.11.7-alpha). The verified archive in `release/game-26886380.zip` applies game-data changes, refreshed artwork and rebuilt guide and monster tables to the original static release.
+Game data currently matches Steam build 27079290 (v0.11.8-alpha). The verified archives in `release/game-26886380.zip` and `release/game-27079290.zip` update the original static release with extracted game data, refreshed artwork and regenerated guide and monster tables.
 
 Visitors submit directly without an account. Suggestions enter a private Supabase inbox through a write-only endpoint. One daily email digest is scheduled for 12:00 Europe/Rome, including daylight saving time. The digest is also sent when there are zero new suggestions, with the complete-history count and private inbox link. No email address, provider endpoint or private API key is published.
 

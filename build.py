@@ -1,5 +1,5 @@
 """Reconstruct the checked static release without network access or dependencies."""
-import base64,hashlib,io,json,zipfile,os,re,shutil,runpy
+import base64,hashlib,io,json,zipfile,os,re,shutil
 from pathlib import Path
 root=Path(__file__).resolve().parent
 manifest=json.loads((root/'release-manifest.json').read_text())
@@ -34,31 +34,34 @@ with zipfile.ZipFile(root / 'release/artwork-refresh.zip') as artwork:
     for old in old_paths - set(payload['images'].values()):
         assert re.fullmatch(r'assets/\d+\.webp', old)
         (out / old).unlink()
-patch_bytes = (root / 'release/game-26886380.zip').read_bytes()
-assert hashlib.sha256(patch_bytes).hexdigest() == 'de114adf37a8345be04b80d2e8c3219adb9257c3cf1d181ef58edd1e58c72201'
-with zipfile.ZipFile(io.BytesIO(patch_bytes)) as patch:
-    delta = json.loads(patch.read('delta.json'))
-    assert payload['build'] == delta['from'], 'Game patch requires a different base build'
-    payload['build'] = delta['build']
-    payload['gameVersion'] = delta['version']
-    payload['game']['EntityConfig'].update(delta['config'])
-    for kind, changes in delta['types'].items():
-        rows = {row['Id']: row for row in payload['game']['Objects'].get(kind, [])}
-        for removed in changes['removed']:
-            del rows[removed]
-        rows.update((row['Id'], row) for row in changes['updated'])
-        order = changes.get('order', rows.keys())
-        assert len(order) == len(rows)
-        payload['game']['Objects'][kind] = [rows[key] for key in order]
-    for key in ('guides','monsters'):
-        payload[key] = json.loads(patch.read(key+'.json'))
-    for target in set(delta['imagePaths'].values()):
-        assert re.fullmatch(r'assets/patch-[a-f0-9]{20}\.webp', target)
-        asset = patch.read(target)
-        assert hashlib.sha256(asset).hexdigest()[:20] == Path(target).stem.removeprefix('patch-')
-        (out / target).write_bytes(asset)
-    payload['images'].update(delta['imagePaths'])
-runpy.run_path(str(root/'overrides/patch-0118.py'))['apply_verified_patch'](payload)
+def apply_game_patch(path, checksum):
+    patch_bytes = path.read_bytes()
+    assert hashlib.sha256(patch_bytes).hexdigest() == checksum
+    with zipfile.ZipFile(io.BytesIO(patch_bytes)) as patch:
+        delta = json.loads(patch.read('delta.json'))
+        assert payload['build'] == delta['from'], 'Game patch requires a different base build'
+        payload['build'] = delta['build']
+        payload['gameVersion'] = delta['version']
+        payload['game']['EntityConfig'].update(delta['config'])
+        for kind, changes in delta['types'].items():
+            rows = {row['Id']: row for row in payload['game']['Objects'].get(kind, [])}
+            for removed in changes['removed']:
+                del rows[removed]
+            rows.update((row['Id'], row) for row in changes['updated'])
+            order = changes.get('order', rows.keys())
+            assert len(order) == len(rows)
+            payload['game']['Objects'][kind] = [rows[key] for key in order]
+        for key in ('guides','monsters'):
+            payload[key] = json.loads(patch.read(key+'.json'))
+        for target in set(delta['imagePaths'].values()):
+            assert re.fullmatch(r'assets/patch-[a-f0-9]{20}\.webp', target)
+            asset = patch.read(target)
+            assert hashlib.sha256(asset).hexdigest()[:20] == Path(target).stem.removeprefix('patch-')
+            (out / target).write_bytes(asset)
+        payload['images'].update(delta['imagePaths'])
+
+apply_game_patch(root/'release/game-26886380.zip', 'de114adf37a8345be04b80d2e8c3219adb9257c3cf1d181ef58edd1e58c72201')
+apply_game_patch(root/'release/game-27079290.zip', '88b636297a0ad6743c719d50f031d732af8ef2e8fd0d1fd176adb67f9e530d4f')
 data_path.write_text(prefix + '= ' + json.dumps(json.dumps(payload, separators=(',', ':'))) + ';\n', encoding='utf-8')
 
 # One fixed bundle of 40 px icons keeps imported equipment choices out of request URLs.
@@ -260,7 +263,7 @@ with zipfile.ZipFile(root / 'release/completion-default.zip') as compiled:
     prepared=json.loads(prepared_raw)
     if prepared['build']==payload['build']:
         app+='\nconst completionPublishedPriority='+json.dumps(prepared['route']['priority'])+';\n'
-    if prepared['build']==payload['build'] and not payload.get('partialPatch'):
+    if prepared['build']==payload['build']:
         assert all(row['number']==i for i,row in enumerate(prepared['route']['steps'],1))
         version=hashlib.sha256(prepared_raw).hexdigest()[:12]
         filename=f'completion-default-{version}.js'

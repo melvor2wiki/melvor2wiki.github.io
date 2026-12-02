@@ -158,6 +158,10 @@ function entityV2RecordFacts(n) {
     if (d.Eats?.length) rows.push(['Food', publicItems(d.Eats,n)]);
     if (d.Treats?.length) rows.push(['Treats', d.Treats.map(entityV2RanchingTreat).join('<br>')]);
   }
+  if (n.type === 'FiremakingRecipe' && d.CurrencyReward?.Quantity > 0) {
+    const reward=d.CurrencyReward;
+    rows.push(['Currency per burn',entityV2Named('Currency',reward.Currency)+' ×'+number(reward.Quantity)]);
+  }
   if (n.type === 'ThievingRecipe') {
     if (Number.isFinite(d.Stages)) rows.push(['Stages', number(d.Stages)]);
     if (Number.isFinite(d.Perception)) rows.push(['Perception', number(d.Perception)]);
@@ -310,10 +314,12 @@ function publicItem(n) {
   const refs = incoming.get(n.key) || [], cap = n.data.Capabilities || {}, sections = [];
   const sources = entityV2Unique(refs.filter(r => r.role === 'source' && publicLinkable(r.from) && !/Task|Quest/.test(r.from.type)));
   const creationTypes = new Set(['ArtisanRecipe','CookingRecipe','HerbloreRecipe','GrainMillRecipe','FarmingRecipe']);
-  const creation = sources.filter(r => creationTypes.has(r.from.type));
+  const isCreation = r => creationTypes.has(r.from.type) ||
+    (r.from.type==='FiremakingRecipe' && r.path[0]==='Products' && r.parent?.Chance===1);
+  const creation = sources.filter(isCreation);
   const ranching = sources.filter(r => r.from.type === 'RanchingAnimal');
   const purchases = sources.filter(r => r.from.type === 'ShopPurchase');
-  const loot = sources.filter(r => !creationTypes.has(r.from.type) && !['RanchingAnimal','ShopPurchase'].includes(r.from.type));
+  const loot = sources.filter(r => !isCreation(r) && !['RanchingAnimal','ShopPurchase'].includes(r.from.type));
   const uses = entityV2Unique(refs.filter(r => r.role === 'use' && publicLinkable(r.from) && !/Task|Quest/.test(r.from.type)));
   const info = [['Category', 'Item'], ['Type', Object.keys(cap).length ? Object.keys(cap).map(k => escape(human(k))).join('<br>') : 'Resource'],
     ['Sells For', publicPrice(n) == null ? 'Not sellable' : entityV2Money(publicPrice(n), n.data.SellsFor?.Currency)]];
@@ -380,7 +386,10 @@ function publicItem(n) {
     const cost = ranchingUse ? (r.path[0] === 'Treats' ? entityV2RanchingTreat(r.parent) : number(r.parent.Quantity) + ' × ' + entityV2Named('Item',n.id)) :
       wikiCosts(d.Ingredients || d.Costs || {Items:d.RuneCosts || [r.parent]},a);
     const output = ranchingUse ? entityV2RanchingProducts(a) + '<br>Base output per animal every ' + escape(entityV2RanchingInterval(a)) : publicItems(products,a);
-    return [activity,...(showUsePlot?[escape(plot)||'—']:[]),a.type === 'ShopPurchase' ? shopPurchaseLocation(a) || 'Shop' : publicSkills(a),requirements(a),cost,output,numericCell(d.BaseExperience)];
+    const reward = a.type==='FiremakingRecipe'&&d.CurrencyReward?.Quantity>0?
+      entityV2Named('Currency',d.CurrencyReward.Currency)+' ×'+number(d.CurrencyReward.Quantity):'';
+    return [activity,...(showUsePlot?[escape(plot)||'—']:[]),a.type === 'ShopPurchase' ? shopPurchaseLocation(a) || 'Shop' : publicSkills(a),requirements(a),cost,
+      reward?[output==='—'?'':output,reward].filter(Boolean).join('<br>'):output,numericCell(d.BaseExperience)];
   }),true)});
   const open=cap['MelvorBase:Openable'];
   if (open && (open.AlwaysDrops?.length || open.DropTable?.length)) sections.push({id:'contents',title:'Contents',body:

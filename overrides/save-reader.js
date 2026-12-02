@@ -207,7 +207,8 @@ function wikiSaveCombatPrayers(row) {
 
 function wikiSaveParse(bytes) {
   const r = new WikiSaveReader(bytes), version = r.i32();
-  if (version !== 31 && version !== 32) throw new Error('Unsupported save version');
+  // v33 appends an Astrology minimap preference after the progression fields.
+  if (version !== 31 && version !== 32 && version !== 33) throw new Error('Unsupported save version');
   r.take(16); // Character ID is deliberately discarded.
   const character=r.str(), mode=r.str(), ticks=r.i64() & 0x3fffffffffffffffn;
   const activeSkill=r.str(); r.str();
