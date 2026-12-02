@@ -1,3 +1,5 @@
+> **Superseded:** Daily email delivery was disabled on 2026-12-02. Use `instant-mail.sql` for immediate individual notifications. Do not reapply the historical daily scheduler.
+
 # Daily feedback summary
 
 Private pg_cron / pg_net scheduler: 12:00 Europe/Rome, including daylight saving time. No new service, secret or paid resource. Intake only stores suggestions and retains its existing server limits.
