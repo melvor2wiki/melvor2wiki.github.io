@@ -49,24 +49,30 @@ function readerExtraRequirements(n,id) {
   }
   return (list.length?guideV2Html(requirements({...n,data:{Requirements:list}})):'')+(related.length?'<br>'+related.join('<br>'):'');
 }
-function readerUnlockTraining(id) {
-  if(['Attack','Strength','Defence','Hitpoints','Ranged'].includes(id))return readerCombatTraining(id);
+function readerTrainingRanges(ranges, from, to) {
+  return ranges.filter(r=>r.to>=from&&r.from<=to)
+    .map(r=>({...r,from:Math.max(r.from,from),to:Math.min(r.to,to)}));
+}
+function readerUnlockTraining(id,from=1,to=99) {
   if(id==='Farming')return farmingTrainingSection();
-  const nodes=guideV2UnlockNodes(id),ranges=guideV2UnlockRanges(id,nodes);
+  if(from>to)return '<p>Choose a target level at or above your current level.</p>';
+  if(['Attack','Strength','Defence','Hitpoints','Ranged'].includes(id))return readerCombatTraining(id,from,to);
+  const nodes=guideV2UnlockNodes(id),ranges=readerTrainingRanges(guideV2UnlockRanges(id,nodes),from,to);
   let html='<p>'+readerText(readerNotes(id)[0])+'</p>';
   if(id==='Hunting')return html+table(['Level','Hunt','Tool','Trap','Bait'],ranges.map(r=>[guideV2RangeLabel(r),r.nodes.map(n=>link(n,true)).join('<br>')||'Keep your current hunt',r.nodes.map(n=>guideV2Ref('HuntingTool',n.data.Tool)).join('<br>'),r.nodes.map(n=>guideV2Ref('HuntingTrapType',n.data.TrapType)).join('<br>'),r.nodes.map(n=>guideV2Ref('Item',n.data.PreferredBait)).join('<br>')]),true)+'<p>'+readerText(readerNotes(id)[1])+'</p><p>A failed trap can add more tracking steps. Animal discovery, journal levels and trap failure bonuses change the cycle, so these are supply choices by unlock level rather than a claimed fastest XP route.</p>';
   if(id==='Ranching'){
     html+='<p>'+readerText(readerNotes(id)[1])+'</p>';
-    const rows=nodes.slice().sort((a,b)=>guideV2Level(a,id)-guideV2Level(b,id)).map(n=>[numericCell(guideV2Level(n,id)),link(n,true),trainingWholeXPCell(n.data.BaseExperience),numericCell(n.data.ProductInterval/1000,' s'),publicItems(n.data.Eats,n),publicItems(n.data.Products||(n.data.Product?[n.data.Product]:[]),n)]);
-    return html+table(['Level','Animal','XP','Production time','Feed','Products'],rows,true)+'<p>XP is the configured animal value. Maturity, satisfaction and lifespan affect the full return; this is not a sustained XP/s ranking.</p>';
+    const rows=nodes.filter(n=>{const level=guideV2Level(n,id);return level>=from&&level<=to;}).sort((a,b)=>guideV2Level(a,id)-guideV2Level(b,id)).map(n=>[numericCell(guideV2Level(n,id)),link(n,true),trainingWholeXPCell(n.data.BaseExperience),numericCell(n.data.ProductInterval/1000,' s'),publicItems(n.data.Eats,n),publicItems(n.data.Products||(n.data.Product?[n.data.Product]:[]),n)]);
+    return html+(rows.length?table(['Level','Animal','XP','Production time','Feed','Products'],rows,true):'<p>No new animals unlock in this level range. Keep raising animals you already have.</p>')+'<p>XP is the configured animal value. Maturity, satisfaction and lifespan affect the full return; this is not a sustained XP/s ranking.</p>';
   }
   return html+table(['Level','Next options','Other requirements'],ranges.map(r=>[guideV2RangeLabel(r),r.nodes.map(n=>link(n,true)).join('<br>')||'Keep your current action',r.nodes.map(n=>readerExtraRequirements(n,id)||'—').join('<br>')]),true)+'<p>'+readerText(readerNotes(id)[1])+'</p>';
 }
-function readerCombatTraining(id) {
+function readerCombatTraining(id,from,to) {
   const g=payload.guides.skills[id],stances=(g.stances||[]).map(s=>'<strong>'+escape(s.name)+'</strong>: '+s.experienceGain.filter(x=>bare(x.Component.Entity)===id).map(x=>guideV2Num(x.ExperiencePerDamage,' XP per damage')).join(', ')).join('<br>');
   const gearSkill=['Strength','Hitpoints'].includes(id)?'Attack':id,skill=publicNode('Skill',gearSkill),equipment=wikiEquipmentUnlocks(skill).filter(n=>guideV2Level(n,gearSkill)<=99).sort((a,b)=>guideV2Level(a,gearSkill)-guideV2Level(b,gearSkill));
-  const levels=[...new Set([1,...equipment.map(n=>guideV2Level(n,gearSkill))])].sort((a,b)=>a-b),rows=levels.map((lv,i)=>[lv+'–'+(levels[i+1]?levels[i+1]-1:99),equipment.filter(n=>guideV2Level(n,gearSkill)===lv).map(n=>link(n,true)).join('<br>')||'Keep your current equipment']);
-  return '<p>'+readerText(readerNotes(id)[0])+'</p><p>'+readerText(readerNotes(id)[1])+'</p><h3>Choose your XP stance</h3><p>'+stances+'</p><h3>'+(id==='Hitpoints'?'Melee equipment checkpoints':'Equipment checkpoints')+'</h3>'+table([gearSkill+' level','New equipment'],rows,true)+'<p>These are equipment unlocks, not fixed target changes. Combat XP/s depends on your weapon, accuracy, enemy and food stops. Check survival with <a href="#/idle">Can I Idle?</a> before picking a target for an unattended session.</p>';
+  const rows=readerTrainingRanges(guideV2UnlockRanges(gearSkill,equipment),from,to)
+    .map(r=>[guideV2RangeLabel(r),r.nodes.map(n=>link(n,true)).join('<br>')||'Keep your current equipment']);
+  return '<p>'+readerText(readerNotes(id)[0])+'</p><p>'+readerText(readerNotes(id)[1])+'</p><h3>Choose your XP stance</h3><p>'+stances+'</p><h3>'+(id==='Hitpoints'?'Melee equipment checkpoints':'Equipment checkpoints')+'</h3>'+table([gearSkill+' level','Equipment options'],rows,true)+'<p>These are equipment unlocks, not fixed target changes. Combat XP/s depends on your weapon, accuracy, enemy and food stops. Check survival with <a href="#/idle">Can I Idle?</a> before picking a target for an unattended session.</p>';
 }
 function readerCategory(name) {
   if(/XP|Experience/i.test(name))return 'XP';
@@ -182,7 +188,7 @@ function publicGuides(id) {
   const trainingTitle='Training (1–99)';
   const sections=[[rates?'fastest-route':'leveling',trainingTitle],['boosters','Boosters']];
   main.innerHTML='<article class="training-guide-v2 reader-guide"><h1>'+escape(skill.name)+'/Training</h1><p class="guide-back">&lt; '+link(skill,true)+'</p>'+
-    wikiContents(sections)+wikiSection(sections[0][0],trainingTitle,rates?trainingPlanSection(id):(id==='Farming'?'':trainingManualSection())+readerUnlockTraining(id))+
+    wikiContents(sections)+wikiSection(sections[0][0],trainingTitle,rates?trainingPlanSection(id):(id==='Farming'?'':trainingManualSection())+(id==='Farming'?readerUnlockTraining(id):'<div data-training-options data-level-range="1:99">'+readerUnlockTraining(id)+'</div>'))+
     wikiSection('boosters','Boosters','<p>'+readerText(notes[2])+'</p>'+readerBoosters(skill))+
     '<details class="guide-calculation"><summary>How the rates are calculated</summary>'+
       (id==='Thieving'?'<p>The route includes successful and failed attempts, every stage, the base 2-second stun and food supply time where modeled. Base Stealth equals Thieving level. Check <a href="#/save">Save Analyzer</a> to compare your equipped tools.</p>':id==='Farming'?farmingTrainingAssumptions():guideV2Method(id))+

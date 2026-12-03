@@ -71,6 +71,29 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     await page.goto(base+'training-mining/');
     await page.locator('main h1').filter({hasText:'Mining/Training'}).waitFor();
     assert.deepEqual(errors,[],'Other training guides must initialize without browser errors');
+    // Match the visible route to the selected interval, not just the XP total.
+    await page.goto(base+'training-ranching/');
+    const ranchFrom=page.locator('#training-manual [name=from]');
+    const ranchTo=page.locator('#training-manual [name=to]');
+    const ranchRows=page.locator('#leveling table tbody tr td:first-child');
+    assert.equal(Number(await ranchRows.first().textContent()),1);
+    await ranchFrom.fill('66');
+    await page.getByRole('heading',{name:'Training (66–99)',exact:true}).waitFor();
+    assert.ok((await ranchRows.allTextContents()).map(Number).every(level=>level>=66&&level<=99));
+    assert.equal(Number(await ranchRows.first().textContent()),70);
+    await ranchTo.fill('80');
+    await page.getByRole('heading',{name:'Training (66–80)',exact:true}).waitFor();
+    assert.deepEqual((await ranchRows.allTextContents()).map(Number),[70,75,78,80]);
+    await ranchTo.fill('68');
+    await page.getByText('No new animals unlock in this level range.',{exact:false}).waitFor();
+    assert.equal(await ranchRows.count(),0);
+    await page.goto(base+'training-hunting/');
+    await page.locator('#training-manual [name=from]').fill('66');
+    await page.locator('#training-manual [name=to]').fill('80');
+    await page.getByRole('heading',{name:'Training (66–80)',exact:true}).waitFor();
+    const huntLevels=await page.locator('#leveling table tbody tr td:first-child').allTextContents();
+    assert.ok(huntLevels.length&&/^66(?:–|$)/.test(huntLevels[0]));
+    assert.ok(huntLevels.flatMap(label=>label.split('–').map(Number)).every(level=>level>=66&&level<=80));
     await page.goto(base+'#/money');
     await page.waitForURL(/money-making-guide\/$/);
     await page.locator('main h1').filter({hasText:'Money Making Guide'}).waitFor();
@@ -169,9 +192,11 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     const saveName=value=>Buffer.concat([Buffer.from([Buffer.byteLength(value)]),Buffer.from(value)]);
     const saveRegion=value=>Buffer.concat([saveI32(value.length),value]);
     const saveComponent=Buffer.concat([saveI32(1),saveName('Experience'),saveRegion(Buffer.alloc(8))]);
+    const ranchXP=Buffer.alloc(8); ranchXP.writeDoubleLE(536716);
+    const ranchComponent=Buffer.concat([saveI32(1),saveName('Experience'),saveRegion(ranchXP)]);
     const compressed=require('node:zlib').brotliCompressSync(Buffer.concat([
       saveI32(33),Buffer.alloc(16),saveName('Reload Test'),saveName('MelvorBase:Standard'),Buffer.alloc(8),
-      Buffer.alloc(4),saveI32(1),Buffer.alloc(17),saveI32(1),saveName('MelvorBase:Woodcutting'),saveRegion(saveComponent),
+      Buffer.alloc(4),saveI32(1),Buffer.alloc(17),saveI32(2),saveName('MelvorBase:Woodcutting'),saveRegion(saveComponent),saveName('MelvorBase:Ranching'),saveRegion(ranchComponent),
     ]));
     await page.evaluate(bytes=>wikiSaveCache('write',new File([new Uint8Array(bytes)],'test.sav')),Array.from(compressed));
     const cold=await page.context().newPage();
@@ -195,6 +220,11 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     await cold.waitForURL(base);
     assert.equal(await cold.evaluate(()=>window.__sameWelcomeDocument),1);
     await cold.getByRole('heading',{name:'Welcome, Reload Test!',exact:true}).waitFor();
+    await cold.goto(base+'training-ranching/');
+    await cold.getByRole('heading',{name:'Training (66–99)',exact:true}).waitFor();
+    assert.equal(await cold.locator('#training-manual [name=from]').inputValue(),'66');
+    assert.equal(Number(await cold.locator('#leveling table tbody tr td:first-child').first().textContent()),70);
+    await cold.goto(base);
     await cold.evaluate(()=>wikiSaveCache('remove'));
     await cold.reload();
     await cold.getByRole('heading',{name:'Welcome to the Melvor 2 Wiki!',exact:true}).waitFor();

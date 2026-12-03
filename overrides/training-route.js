@@ -212,7 +212,23 @@ function trainingTargetValues(form) {
     to:form.elements.to.valueAsNumber,currentXP:Number.isFinite(currentXP)?currentXP:trainingXP(from)};
 }
 
-function trainingTargetEvents(form,skill,render) {
+function trainingTargetEvents(form,skill,renderResults) {
+  const section=form.closest('section.wiki-section');
+  const heading=section?.querySelector(':scope > h2');
+  const toc=section&&main.querySelector('.wiki-toc a[data-jump="'+section.id+'"]');
+  const options=section?.querySelector('[data-training-options]');
+  const render=()=>{
+    const {from,to}=trainingTargetValues(form);
+    const range=from+':'+to;
+    const label='Training ('+(from===to?from:from+'–'+to)+')';
+    if(heading&&heading.textContent!==label)heading.textContent=label;
+    if(toc&&toc.textContent!==label)toc.textContent=label;
+    if(options&&options.dataset.levelRange!==range){
+      options.innerHTML=readerUnlockTraining(skill,from,to);
+      options.dataset.levelRange=range;
+    }
+    renderResults();
+  };
   let timer;
   form.addEventListener('submit',event=>event.preventDefault());
   form.addEventListener('input',event=>{
