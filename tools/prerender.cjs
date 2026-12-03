@@ -92,7 +92,9 @@ async function run(){
           continue;
         }
         const label=node.type+'-'+node.name;
-        if(publicLinkable(node)&&/^(Item|Skill|Enemy|CombatArea|Dungeon|Quest|Pet|ShopPurchase|ItemUpgrade|MagicSpell|Imbuement|Prayer|SpellBook)$/.test(node.type)){
+        if(node.type==='SacrificialAnvilRewardMode' && bare(node.id)==='SacrificialAnvil'){
+          specs.push([detailUrl(node),'sacrificial-anvil']);
+        }else if(publicLinkable(node)&&/^(Item|Skill|Enemy|CombatArea|Dungeon|Quest|Pet|ShopPurchase|ItemUpgrade|MagicSpell|Imbuement|Prayer|SpellBook)$/.test(node.type)){
           specs.push([detailUrl(node),label]);
           if(node.type==='Skill') specs.push([route('guide',{id:bare(node.id)}),'training-'+bare(node.id)]);
         }else extras.push([detailUrl(node),node.type.replace(/([a-z0-9])([A-Z])/g,'$1-$2')+'-'+node.name,true]);
@@ -379,6 +381,7 @@ let wikiPreserveScroll=false;
         .replace('</head>',()=>!indexable&&!preview?'<meta name="robots" content="noindex, follow">\n</head>':'</head>');
       write(pathname.slice(1)+'index.html',normalizeLinks(html,pathname));
       if(!page.supplemental&&!isHome&&!isPersonal&&!page.file.startsWith('stats-and-effects/')) alias(page.file,pathname,title,indexable);
+      if(page.file==='sacrificial-anvil.html') alias('sacrificial-anvil-reward-mode-sacrificial-anvil/index.html',pathname,title,false);
       if(indexable)sitemap.push(url);
     }
     const legacyShell = articleBase(template)

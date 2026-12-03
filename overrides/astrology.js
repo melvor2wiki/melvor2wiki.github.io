@@ -62,7 +62,8 @@ function astrologyEffects(data, source) {
   if (other!=='—') lines.push(other);
   lines.push(...astrologyCombatEffects(bonuses.CombatEffect,source));
   const description = clean(displayText(data.Description)).trim();
-  if (description) lines.push(escape(description));
+  const anvil = source?.id === namespaced('IridanMajor1') && publicNode('SacrificialAnvilRewardMode','SacrificialAnvil');
+  if (description) lines.push(anvil ? escape(description).replace(anvil.name, () => link(anvil)) : escape(description));
   return lines.join('<br>') || '—';
 }
 

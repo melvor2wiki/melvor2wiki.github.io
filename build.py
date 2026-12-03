@@ -335,6 +335,13 @@ for original, updated in (
 ):
     assert app.count(original) == 1, 'Unexpected Bonfire heading renderer: ' + original
     app = app.replace(original, updated, 1)
+# Expose the Smithing mechanic as a reference page, not a purchase or a recipe.
+for original, updated in (
+    ("|FiremakingBonfire|RanchingAnimalVariant|", "|FiremakingBonfire|SacrificialAnvilRewardMode|RanchingAnimalVariant|"),
+    ("  if(astrologyDetail(n)||catalogDetail(n))return true;", "  if(anvilDetail(n)||astrologyDetail(n)||catalogDetail(n))return true;"),
+):
+    assert app.count(original) == 1, 'Unexpected Sacrificial Anvil integration point: ' + original
+    app = app.replace(original, updated, 1)
 app_path.write_text(app,encoding='utf-8')
 style=out/'style.css'
 style.write_text(style.read_text(encoding='utf-8')+'\n'+(root/'overrides/suggest.css').read_text(encoding='utf-8-sig'),encoding='utf-8')

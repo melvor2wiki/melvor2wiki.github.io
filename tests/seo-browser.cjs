@@ -311,6 +311,17 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     assert(readableStat.includes('<h1'));
     await page.goto(base);
     await page.evaluate(()=>window.__sameWikiDocument=73);
+    await page.locator('#query').fill('anvil');
+    await page.locator('#search').evaluate(form=>form.requestSubmit());
+    const anvilResult=page.locator('main').getByRole('link',{name:'Sacrificial Anvil',exact:true});
+    await anvilResult.waitFor();
+    assert.equal(await anvilResult.getAttribute('href'),'/sacrificial-anvil/');
+    assert.equal(await page.locator('main').getByRole('link',{name:/^(Adamant|Copper|Dawnsteel|Dragon|Iron|Mithril|Rune|Steel) Anvil$/}).count(),8);
+    await anvilResult.click();
+    await page.waitForURL(base+'sacrificial-anvil/');
+    await page.locator('main h1').filter({hasText:/^Sacrificial Anvil$/}).waitFor();
+    await page.goto(base);
+    await page.evaluate(()=>window.__sameWikiDocument=73);
     await page.locator('#query').fill('bronze');
     await page.locator('#search').evaluate(form=>form.requestSubmit());
     await page.waitForURL(/view\/\?page=cerca$/);

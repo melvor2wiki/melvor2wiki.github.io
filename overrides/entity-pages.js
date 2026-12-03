@@ -310,6 +310,50 @@ function entityV2ItemEffects(n) {
   }
   return pieces.join('');
 }
+function anvilRewardChance(node, weight) {
+  const d = node.data;
+  const total = d.BonusXpWeight + d.BonusSaleValueWeight + d.CollectableWeight;
+  return total > 0 ? weight / total : null;
+}
+
+function anvilCollectableChance(node, row) {
+  const activation = anvilRewardChance(node, node.data.CollectableWeight);
+  return activation == null ? null : lootWeightedChance(node.data.Collectables || [], row, activation);
+}
+
+function anvilDetail(node) {
+  if (node.type !== 'SacrificialAnvilRewardMode') return false;
+  const d = node.data;
+  const unlock = d.UnlockRequirements?.find(r => bare(r.Type)==='AstrologyMajorNodeUnlocked');
+  const major = publicNode('AstrologyNode', unlock?.Data?.MajorNode);
+  const constellation = major && astrologyNodeParent(major);
+  const odds = p => p > 0 ? '1 in '+number(Math.round(1 / p)) : '—';
+  const baseChance = anvilRewardChance(node, d.CollectableWeight);
+  const restrictions = (d.DisallowedCategories || []).map(human).map(escape).join(', ');
+  const smithing = entityV2Named('Skill','Smithing');
+  const unlockBody = constellation && major
+    ? '<p>Study '+link(constellation,true)+' in Astrology, activate '+number(constellation.data.MinorNodesPerMajorNode)+
+      ' minor nodes, then select '+link(major)+'.</p><p><strong>To study '+escape(constellation.name)+':</strong> '+
+      entityV2Requirements(constellation)+'; '+entityV2Requirements({...constellation,data:{Requirements:constellation.data.SecondaryRequirements}})+'.</p>'
+    : '<p>Check Astrology for the required major node.</p>';
+  const rewardRows = [
+    ['Bonus Smithing XP',lootChanceCell(anvilRewardChance(node,d.BonusXpWeight)),number(d.BonusXpMultiplier)+'× base XP'],
+    ['Bonus sale value',lootChanceCell(anvilRewardChance(node,d.BonusSaleValueWeight)),number(d.BonusSaleValueMultiplier)+'× base sell price'],
+    ['Rare collectable',lootChanceCell(baseChance),odds(baseChance)+' per step'],
+  ];
+  entityV2Render(node,[['Skill',smithing],['Type','Recipe reward mode'],['Any collectable',odds(baseChance)+' per step']],[
+    {id:'unlock',title:'How to Unlock',body:unlockBody},
+    {id:'rewards',title:'How It Works',body:'<p>Enable Sacrificial Anvil on an eligible Smithing recipe. With the mode on, you give up the normal crafted item for Smithing XP and GP based on the item’s sell price.</p>'+
+      (restrictions?'<p>Excluded recipe categories: '+restrictions+'.</p>':'')+table(['Roll Outcome','Base Chance','Reward'],rewardRows,true)},
+    {id:'collectables',title:'Collectable Drop Table',body:'<p>These are the overall base odds per Smithing step with the mode enabled, not the odds after a collectable has already been rolled. The item you craft does not have to match the collectable.</p>'+
+      table(['Collectable','Base Chance per Step','Approximate Odds'],(d.Collectables||[]).map(row=>{
+        const p = anvilCollectableChance(node,row);
+        return [entityV2Named('Item',row.Item),lootChanceCell(p),sortValue(odds(p),p??0,true)];
+      }),true)}
+  ],'<p>Sacrificial Anvil is a '+smithing+' reward mode, not a Shop purchase. It trades the usual recipe output for XP and GP, and can roll rare collectable armour.</p>');
+  return true;
+}
+
 function publicItem(n) {
   const refs = incoming.get(n.key) || [], cap = n.data.Capabilities || {}, sections = [];
   const sources = entityV2Unique(refs.filter(r => r.role === 'source' && publicLinkable(r.from) && !/Task|Quest/.test(r.from.type)));

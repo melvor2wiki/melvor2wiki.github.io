@@ -38,6 +38,7 @@ function lootReference(ref) {
     CommonDropTable:'per successful stage', RareDropTable:'per successful stage', CompletionDropTable:'per completed target',
     RandomProductsPerHit:'per hit', RandomProductsPerCut:'per completed cut'
   })[root] || '';
+  if (node.type === 'SacrificialAnvilRewardMode' && root === 'Collectables') return {p: anvilCollectableChance(node,row), basis:'per step'};
   const tableIndex = path.indexOf('ItemTables');
   if (tableIndex >= 0 && property === 'Table') {
     const table = path.slice(0,tableIndex+2).reduce((value,key) => value?.[key],node.data);

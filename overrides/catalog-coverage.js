@@ -95,6 +95,7 @@ function catalogSkillTypes() {
     Agility:['AgilityCoursePath'],
     Thieving:['ThievingHeistBonus','ThievingRecipeType'],
     Firemaking:['FiremakingEvent'],
+    Smithing:['SacrificialAnvilRewardMode'],
     Astrology:['AstrologyItemEvent','AstrologyObservationEvent','AstrologyTableEvent','AstrologyEventType']
   };
 }

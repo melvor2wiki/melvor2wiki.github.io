@@ -8,6 +8,7 @@ function dropRateLabels() {
 
 function dropEstimateMethod(ref) {
   const {from: node,path,parent} = ref, [root] = path, d = node.data;
+  if (node.type === 'SacrificialAnvilRewardMode') return null; // No single recipe interval applies to this mode.
   const low = parent?.MinQuantity ?? parent?.Quantity ?? (node.type === 'ItemUpgrade' ? d.QuantityPerUpgrade : 1);
   const high = parent?.MaxQuantity ?? low;
   if (!Number.isSafeInteger(low) || !Number.isSafeInteger(high) || low < 0 || high < low || high === 0) return null;

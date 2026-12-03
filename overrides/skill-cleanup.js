@@ -54,6 +54,11 @@ function wikiSkillCoreSections(skill,actions) {
   if (bare(skill.id)==='Astrology') return astrologyOverview();
   if (bare(skill.id)==='Herblore') return cleanHerbloreSections(skill,actions);
   const sections=cleanOriginalCoreSections(skill,actions);
+  if (bare(skill.id)==='Smithing') {
+    const anvil = publicNode('SacrificialAnvilRewardMode','SacrificialAnvil');
+    if (anvil) sections.unshift(['sacrificial-anvil','Sacrificial Anvil',
+      '<p>The '+link(anvil)+' is a recipe mode unlocked through Astrology. Use it to trade the normal output for Smithing XP and GP, with a rare chance to obtain collectable armour. The guide lists all base drop chances.</p>']);
+  }
   if (bare(skill.id)==='Thieving') {
     const distractions=wikiThievingDistractions();
     if (distractions) sections.push(['distractions','Distractions',distractions]);

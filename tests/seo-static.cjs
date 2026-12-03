@@ -67,3 +67,19 @@ for (const name of bonfirePages) {
 }
 assert(read('shoppurchase-unlock-bonfire/index.html').includes('Unlock Bonfire' + bonfireBadge + '</h1>'),
   'The hidden shop purchase must be labeled as unavailable');
+
+// Sacrificial Anvil is a Smithing mode, not a Shop Purchase.
+const anvil = read('sacrificial-anvil/index.html');
+assert.match(anvil, /<h1>Sacrificial Anvil<\/h1>/);
+assert.match(anvil, /Iridan/);
+assert.match(anvil, /50[,.]000/);
+assert.match(anvil, /750[,.]000/);
+const collectables = [...anvil.matchAll(/<td[^>]*>[^<]*<a[^>]*href="\/(item-[^"]+-c)\//g)].map(m=>m[1]);
+assert.equal(new Set(collectables).size,20,'All 20 collectables link back to their item pages');
+for (const item of collectables) {
+  assert.match(read(item+'/index.html'), /href="\/sacrificial-anvil\/"[^>]*>[^<]*(?:<img[^>]*>|<span[^>]*>[^<]*<\/span>)?Sacrificial Anvil<\/a>[\s\S]{0,800}per step/, item);
+}
+assert.match(read('skill-smithing/index.html'), /href="\/sacrificial-anvil\//);
+assert.match(read('astrology-constellation-iridan/index.html'), /href="\/sacrificial-anvil\//);
+assert.match(read('item-adamant-platebody-c/index.html'), /href="\/sacrificial-anvil\//);
+assert.match(read('sacrificial-anvil-reward-mode-sacrificial-anvil/index.html'), /data-wiki-destination="\/sacrificial-anvil\//);
