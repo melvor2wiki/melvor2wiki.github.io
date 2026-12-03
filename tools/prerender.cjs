@@ -21,18 +21,32 @@ const tools = {
   'save-luck':'how-lucky-are-you',completion:'completion-guide',guides:'skill-training-guides',
   'stats-effects':'stats-and-effects',pets:'pets',patch:'patch-notes',esperienza:'xp-table',privacy:'privacy',famiglie:'game-data-index'
 };
-// Fragments can contain view state. Keep them out of HTTP requests and logs.
-function legacyDestination(links, hash) {
-  if (!hash.startsWith('#/')) return Object.hasOwn(links,hash) ? links[hash] : null;
-  if (Object.hasOwn(links,hash)) return links[hash];
-  const mark = hash.indexOf('?');
-  if (mark !== -1) {
-    const params = new URLSearchParams(hash.slice(mark+1));
-    params.sort();
-    const key = hash.slice(0,mark)+'?'+params;
-    if (Object.hasOwn(links,key)) return links[key];
+// Only known public route parameters may leave the browser. Search text,
+// personal calculations and previously shared save cards stay in history state.
+const publicRouteKeys={
+  categoria:['id','categoria','categoria2','category','tipo','pagina','ordine','direzione'],
+  famiglia:['id','categoria','categoria2','category','tipo','pagina','ordine','direzione'],
+  scheda:['id'],record:['id'],guide:['id'],'stats-effects':['id'],
+  money:['id','view','level','seconds','cost','skill','group','pagina','ordine','direzione'],
+  idle:['group','target','show'],save:['view','section'],completion:[],
+  'combat-simulator':[],'combat-planner':[], 'save-luck':[],
+};
+function wikiDestination(links, hash, allowed) {
+  if (!hash.startsWith('#/')) return Object.hasOwn(links,hash) ? {href:links[hash]} : null;
+  if (Object.hasOwn(links,hash)) return {href:links[hash]};
+  const mark=hash.indexOf('?'), screen=hash.slice(2,mark===-1?undefined:mark);
+  if (!/^[a-z][a-z-]{0,40}$/.test(screen)) return {href:'/',local:hash};
+  const query=new URLSearchParams(mark===-1?'':hash.slice(mark+1));
+  query.sort();
+  const normalized='#/'+screen+(query.size?'?'+query:'');
+  if (Object.hasOwn(links,normalized)) return {href:links[normalized]};
+  const keys=Object.hasOwn(allowed,screen)?allowed[screen]:[];
+  const output=new URLSearchParams({page:screen});
+  for (const [key,value] of query) {
+    if (!keys.includes(key)||value.length>240||/[\r\n]/.test(value)) return {href:'/view/?'+output,local:hash};
   }
-  return '/app/'+hash;
+  for(const [key,value] of query)output.append(key,value);
+  return {href:'/view/?'+output};
 }
 const flat = s => s.replace(/\s+/g,' ').trim();
 const write = (p,s) => {
@@ -68,13 +82,15 @@ async function run(){
         specs.push([detailUrl(node), node.type+'-'+node.name]);
         if(node.type==='Skill') specs.push([route('guide',{id:bare(node.id)}),'training-'+bare(node.id)]);
       }
+      for(const id of combatStatsEffectsIndex().keys())
+        specs.push([route('stats-effects',{id}),'@stat:'+id]);
       return specs;
     });
     const requested=[['#',''],...Object.entries(tools).map(([route,name])=>['#/'+route,name]),...catalog,[personalRoute,'personal']];
     const seen=new Set(), files=new Set(['index.html','app.html']), descriptors=[];
     for(const [hash,label] of requested){
       if(seen.has(hash))continue; seen.add(hash);
-      let file=hash===personalRoute?personalFile:label?slug(label)+'.html':'index.html';
+      let file=hash===personalRoute?personalFile:label.startsWith('@stat:')?'stats-and-effects/'+slug(label.slice(6).replace(/([a-z0-9])([A-Z])/g,'$1-$2'))+'.html':label?slug(label)+'.html':'index.html';
       if(label&&files.has(file)) file=slug(label)+'-'+digest(hash)+'.html';
       if(label&&files.has(file))throw Error('Duplicate output '+file);
       files.add(file); descriptors.push({hash,file});
@@ -118,91 +134,150 @@ async function run(){
     links['#/famiglia?id=Enemy']=links['#/categoria?id=enemies'];
     const normalizeLinks = (s,pathname) => s.replace(/(\bhref=")(#[^"]*)"/g,(_,attr,hash)=>{
       const decoded=hash.replaceAll('&amp;','&');
-      return attr+esc(legacyDestination(links,decoded) ?? (pathname==='/' ? decoded : pathname+decoded))+'"';
+      const dest=wikiDestination(links,decoded,publicRouteKeys);
+      if(!dest)return attr+esc(decoded)+'"';
+      return attr+esc(dest.href)+'"'+(dest.local?' data-wiki-local-route="'+esc(dest.local)+'"':'');
     });
     const appFile=path.join(output,'app.js');
     let app=fs.readFileSync(appFile,'utf8');
-    // Keep fragment-based controls and legacy URLs; clean pages supply their default route.
-    app=app.replace('"use strict";','"use strict";\nconst wikiToolRoutes = new Map([["/money-making-guide/","#/money"],["/money-making-guide/personal/","#/money?view=personal"],["/combat-simulator/","#/combat-simulator"],["/save-analyzer/","#/save"],["/can-i-idle/","#/idle"],["/how-lucky-are-you/","#/save-luck"]]);\nconst wikiPageHash = () => location.hash.startsWith("#/") ? location.hash : (wikiToolRoutes.get(location.pathname) || document.documentElement.dataset.wikiRoute || "");\nlet wikiPreserveScroll = false;');
+    // The existing renderers consume route keys; the address bar does not.
+    const appRouter = `const wikiToolRoutes=new Map([["/money-making-guide/","#/money"],["/money-making-guide/personal/","#/money?view=personal"],["/combat-simulator/","#/combat-simulator"],["/save-analyzer/","#/save"],["/can-i-idle/","#/idle"],["/how-lucky-are-you/","#/save-luck"]]);
+function wikiViewRoute(url) {
+  if(url.pathname!=='/view/'&&url.pathname!=='/view') return '';
+  const params=new URLSearchParams(url.search);const screen=params.get('page');
+  if(!screen||!/^[a-z][a-z-]{0,40}$/.test(screen))return '';
+  params.delete('page');
+  for(const key of [...params.keys()])if(/^utm_/.test(key)||key==='gclid'||key==='fbclid')params.delete(key);
+  return '#/'+screen+(params.size?'?'+params:'');
+}
+const wikiPageHash=()=>location.hash.startsWith('#/')?location.hash:
+  (history.state?.wikiLocalRoute||wikiViewRoute(location)||wikiToolRoutes.get(location.pathname)||document.documentElement.dataset.wikiRoute||'');
+const wikiGo=(route,replace=false,redraw=true)=>{
+  if(window.wikiCleanNavigate)window.wikiCleanNavigate(route,replace,redraw);
+};
+let wikiPreserveScroll=false;
+`;
+    app=app.replace('"use strict";','"use strict";\n'+appRouter);
     if (!app.includes('location.hash.slice(2).split')) throw Error('Unexpected router source');
     app=app.replaceAll('location.hash.slice(2).split','wikiPageHash().slice(2).split')
       .replaceAll("location.hash||'#'","wikiPageHash()||'#'")
       .replace('!location.hash || location.hash === "#"','!wikiPageHash()')
-      .replace("history.replaceState(history.state, '', nextHash)",
-        "history.replaceState(history.state, '', location.pathname + location.search + nextHash)");
+      .replace(/location\.hash\s*=\s*((?:route|url)\([^;\n]*\));/g,'wikiGo($1);')
+      .replace("if (form.isConnected && location.hash !== nextHash) history.replaceState(history.state, '', nextHash);",
+        "if (form.isConnected && wikiPageHash() !== nextHash) wikiGo(nextHash,true,false);")
+      .replace("window.addEventListener('hashchange',pageView);",
+        "window.addEventListener('hashchange',pageView); window.addEventListener('wiki:navigate',pageView);");
     if(!app.includes('window.scrollTo(0, 0);')) throw Error('Unexpected wiki scroll handler');
     app=app.replace('window.scrollTo(0, 0);','if (!wikiPreserveScroll) window.scrollTo(0, 0);');
     write('app.js',app);
     const runtime = `'use strict';
 (() => {
-  const links = ${JSON.stringify(links)};
-  const legacyDestination = ${legacyDestination.toString()};
-  const cleanHomeBookmark = () => {
-    if (location.pathname === '/' && location.href.endsWith('#'))
-      history.replaceState(history.state,'',location.pathname+location.search);
-  };
-  cleanHomeBookmark();
-  window.addEventListener('hashchange',cleanHomeBookmark);
-  const { wikiRoute, wikiCompat } = document.documentElement.dataset;
-  if (location.hash === ${JSON.stringify(personalRoute)} || (!wikiRoute && !wikiCompat && location.hash.startsWith('#/'))) {
-    const destination = legacyDestination(links,location.hash);
-    if (destination) {
-      const next = new URL(destination, location.href);
-      next.search = location.search;
-      location.replace(next.href);
-    }
-  }
-  // Keep runtime-generated navigation crawlable without affecting UI state hashes.
-  const rewrite = root => {
-    if (!(root instanceof Element)) return;
-    const anchors = [...root.querySelectorAll('a[href^="#"]')];
-    if (root.matches('a[href^="#"]')) anchors.push(root);
-    for (const a of anchors) {
-      const hash=a.getAttribute('href');
-      const next=legacyDestination(links,hash);
-      a.setAttribute('href', next ?? location.pathname + location.search + hash);
+  const links=${JSON.stringify(links)}, keys=${JSON.stringify(publicRouteKeys)};
+  const destination=${wikiDestination.toString()};
+  const reverse=new Map();
+  for(const [route,path] of Object.entries(links))if(!reverse.has(path))reverse.set(path,route);
+  const syncMeta=()=>{
+    const pathname=location.pathname;
+    const privateView=pathname==='/view/'||pathname==='/app/'||
+      ['/money-making-guide/personal/','/save-analyzer/','/how-lucky-are-you/','/privacy/'].includes(pathname);
+    let entry=document.querySelector('meta[name="robots"]');
+    if(${JSON.stringify(preview)}||privateView){
+      if(!entry){entry=document.createElement('meta');entry.name='robots';document.head.append(entry);}
+      entry.content=${JSON.stringify(preview)}?'noindex, nofollow':'noindex, follow';
+    }else entry?.remove();
+    let canonical=document.querySelector('link[rel="canonical"]');
+    if(pathname==='/view/'||pathname==='/app/')canonical?.remove();
+    else {
+      if(!canonical){canonical=document.createElement('link');canonical.rel='canonical';document.head.append(canonical);}
+      canonical.href=new URL(pathname,${JSON.stringify(origin)});
     }
   };
-  // Keep the decoded save warm across the Money tabs and save-aware tools.
-  const entryPath=location.pathname;
-  let previousPath=entryPath;
   const moneyPath = path => path==='/money-making-guide/' || path==='/money-making-guide/personal/';
-  const redrawTool = (oldPath, focus) => {
-    wikiPreserveScroll = moneyPath(oldPath)&&moneyPath(location.pathname);
-    try { render(); } finally { wikiPreserveScroll = false; }
-    if (focus) document.querySelector('nav[aria-label="Money making views"] [aria-current="page"]')?.focus({preventScroll:true});
+  let previousPath=location.pathname, lastView=wikiPageHash();
+  const redraw=(oldPath,focus)=>{
+    wikiPreserveScroll=moneyPath(oldPath)&&moneyPath(location.pathname);
+    try { render(); } finally { wikiPreserveScroll=false; }
+    if(focus) document.querySelector('nav[aria-label="Money making views"] [aria-current="page"]')?.focus({preventScroll:true});
+    window.dispatchEvent(new Event('wiki:navigate'));
+  };
+  const navigate=(route,replace=false,redrawNow=true,focus=false,keepCampaign=false)=>{
+    const dest=destination(links,route,keys);
+    if(!dest)return;
+    const url=new URL(dest.href,location.origin);
+    if(keepCampaign){
+      for(const [key,value] of new URLSearchParams(location.search))
+        if(/^utm_/.test(key)||key==='gclid'||key==='fbclid')url.searchParams.set(key,value);
+    }
+    const before=location.pathname;
+    const state=replace?{...history.state}:{};
+    // Keep the exact internal route on this history entry without broadcasting it.
+    state.wikiLocalRoute=route==='#'?'':route;
+    if(url.href!==location.href||wikiPageHash()!==route)
+      history[replace?'replaceState':'pushState'](state,'',url);
+    previousPath=location.pathname;
+    lastView=wikiPageHash();
+    syncMeta();
+    if(redrawNow)redraw(before,focus);
+  };
+  window.wikiCleanNavigate=navigate;
+  const stripAnchor = () => {
+    if (!location.href.includes('#')) return;
+    if (location.hash.startsWith('#/')) {
+      // The app already rendered the old route; change its address, not the document.
+      navigate(location.hash,true,false,false,true);
+    } else {
+      if(location.hash.length>1){
+        try{document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();}catch{}
+      }
+      history.replaceState(history.state,'',location.pathname+location.search);
+    }
+  };
+  stripAnchor();
+  syncMeta();
+  window.addEventListener('hashchange',stripAnchor);
+
+  const rewrite=root=>{
+    if(!(root instanceof Element))return;
+    const anchors=[...root.querySelectorAll('a[href^="#"]')];
+    if(root.matches('a[href^="#"]'))anchors.push(root);
+    for(const a of anchors){
+      const hash=a.getAttribute('href'),dest=destination(links,hash,keys);
+      if(dest){
+        a.setAttribute('href',dest.href);
+        if(dest.local)a.dataset.wikiLocalRoute=dest.local;
+      }else if(hash.length>1){
+        a.dataset.wikiSection=hash.slice(1);
+        a.setAttribute('href',location.pathname+location.search);
+      }
+    }
   };
   document.addEventListener('click',event=>{
-    if (event.defaultPrevented || event.button!==0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || location.hash.startsWith('#/')) return;
-    if (!wikiToolRoutes.has(location.pathname) && !document.querySelector('link[rel="canonical"]')) return;
+    if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
     const a=event.target.closest('a[href]');
-    if (!a || a.origin!==location.origin || !wikiToolRoutes.has(a.pathname) || a.target || a.hasAttribute('download') || a.hash || a.search) return;
+    if(!a||a.origin!==location.origin||a.target||a.hasAttribute('download'))return;
+    let section=a.dataset.wikiSection;
+    if(!section&&a.hash&&!a.hash.startsWith('#/')&&a.pathname===location.pathname)section=a.hash.slice(1);
+    if(section){
+      let id;try{id=decodeURIComponent(section);}catch{return;}
+      const target=document.getElementById(id);
+      if(target){event.preventDefault();target.scrollIntoView();}
+      return;
+    }
+    const local=a.dataset.wikiLocalRoute, view=wikiViewRoute(a);
+    const route=local||view||(wikiToolRoutes.has(a.pathname)&&!a.search?reverse.get(a.pathname):'');
+    if(!route)return;
     event.preventDefault();
-    if (a.pathname===location.pathname) return;
-    const oldPath=location.pathname;
-    const focus=!!a.closest('nav[aria-label="Money making views"]');
-    history.pushState({wikiToolView:true},'',a.href);
-    previousPath=location.pathname;
-    redrawTool(oldPath,focus);
+    if(route===wikiPageHash())return;
+    navigate(route,false,true,!!a.closest('nav[aria-label="Money making views"]'));
   });
-  // popstate can also occur on hash navigation. Only handle our directory changes.
   window.addEventListener('popstate',()=>{
-    if (location.pathname===previousPath || (location.pathname!==entryPath && !wikiToolRoutes.has(location.pathname))) return;
-    const oldPath=previousPath;
-    previousPath=location.pathname;
-    redrawTool(oldPath,false);
-  });
-  document.addEventListener('click',event=>{
-    if (event.defaultPrevented || !location.hash.startsWith('#/')) return;
-    const a=event.target.closest('a[href]');
-    if (!a || a.origin!==location.origin || a.pathname!==location.pathname || !a.hash || a.hash.startsWith('#/')) return;
-    let id;
-    try { id=decodeURIComponent(a.hash.slice(1)); } catch { return; }
-    const target=document.getElementById(id);
-    if(target){ event.preventDefault(); target.scrollIntoView(); }
+    const now=wikiPageHash();
+    if(now===lastView&&location.pathname===previousPath)return;
+    const before=previousPath;previousPath=location.pathname;lastView=now;
+    if(!location.hash.startsWith('#/')){syncMeta();redraw(before,false);}
   });
   rewrite(document.body);
-  new MutationObserver(records => records.forEach(record => record.addedNodes.forEach(rewrite)))
+  new MutationObserver(records=>records.forEach(record=>record.addedNodes.forEach(rewrite)))
     .observe(document.body,{childList:true,subtree:true});
 })();
 `;
@@ -253,7 +328,7 @@ async function run(){
         .replace(/(<meta property="og:title" content=")[^"]+/,(_,head)=>head+esc(title))
         .replace('</head>',()=>!indexable&&!preview?'<meta name="robots" content="noindex, follow">\n</head>':'</head>');
       write(pathname.slice(1)+'index.html',normalizeLinks(html,pathname));
-      if(!isHome&&!isPersonal) alias(page.file,pathname,title,indexable);
+      if(!isHome&&!isPersonal&&!page.file.startsWith('stats-and-effects/')) alias(page.file,pathname,title,indexable);
       if(indexable)sitemap.push(url);
     }
     const legacyShell = articleBase(template)
@@ -262,6 +337,7 @@ async function run(){
       .replace('<main id="main"></main>', '<main id="main"><noscript><p>This interactive view needs JavaScript. <a href="./">Read the wiki home and guides instead.</a></p></noscript></main>')
       .replace('</head>',()=>preview?'</head>':'<meta name="robots" content="noindex, follow">\n</head>');
     write('app/index.html',normalizeLinks(legacyShell,'/app/'));
+    write('view/index.html',normalizeLinks(legacyShell,'/view/'));
     alias('app.html','/app/','Interactive Melvor 2 Wiki',false);
     write('sitemap.xml','<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+sitemap.map(url=>'  <url><loc>'+esc(url)+'</loc></url>').join('\n')+'\n</urlset>\n');
     write('robots.txt',preview?'User-agent: *\nAllow: /\n':'User-agent: *\nAllow: /\nSitemap: '+origin+'sitemap.xml\n');

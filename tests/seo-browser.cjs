@@ -49,15 +49,15 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
 
     // Parameterized views must preserve UI state and keep fragments off the server.
     await page.goto(base+'#/cerca?q=bronze');
-    await page.waitForURL(/app\/#\/cerca\?q=bronze$/,{timeout:6000});
+    await page.waitForURL(/view\/\?page=cerca$/,{timeout:6000});
     await page.locator('main h1').filter({hasText:'Results for'}).waitFor();
     assert.equal(await page.locator('#query').inputValue(),'bronze');
     assert.equal(await page.locator('meta[name=robots]').count(),1);
     await page.goto(base+'#/categoria?id=items&pagina=2');
-    await page.waitForURL(/app\/#\/categoria\?id=items&pagina=2$/);
+    await page.waitForURL(/view\/\?page=categoria&id=items&pagina=2$/);
     await page.locator('main h1').filter({hasText:'Items'}).waitFor();
     await page.goto(base+'#/famiglia?id=ArtisanRecipe');
-    await page.waitForURL(/app\/#\/famiglia\?id=ArtisanRecipe$/);
+    await page.waitForURL(/view\/\?page=famiglia&id=ArtisanRecipe$/);
     await page.locator('main h1').filter({hasText:'Artisan Recipe'}).waitFor();
     await page.goto(base+'#/scheda?id=Skill%2FMelvorBase%3AThieving');
     await page.waitForURL(/skill-thieving\/$/);
@@ -68,10 +68,10 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     await page.waitForURL(/combat-simulator\/\?source=bookmark$/);
     await page.locator('#combat-planner').waitFor();
     await page.goto(base+'app.html#/cerca?q=bronze');
-    await page.waitForURL(/app\/#\/cerca\?q=bronze$/);
+    await page.waitForURL(/view\/\?page=cerca$/);
     assert.equal(await page.locator('#query').inputValue(),'bronze');
     await page.goto(base+'skill-thieving.html#skill-reference');
-    await page.waitForURL(/skill-thieving\/#skill-reference$/);
+    await page.waitForURL(/skill-thieving\/$/);
     assert.equal(await page.evaluate(()=>document.baseURI),base);
     const bad=await page.locator('a[href^="/"][href$=".html"]').count();
     assert.equal(bad,0,'No flat .html URLs in navigation');
@@ -238,6 +238,26 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     await page.waitForURL(base+'?source=bookmark');
     await page.getByText('Welcome to the Melvor 2 Wiki!',{exact:true}).waitFor();
     assert.equal(await page.evaluate(()=>location.href),base+'?source=bookmark');
+
+    await page.goto(base+'app/#/stats-effects?id=AttackInterval');
+    await page.waitForURL(/stats-and-effects\/attack-interval\/$/);
+    await page.locator('main h1').waitFor();
+    assert.equal(await page.evaluate(()=>location.hash),'');
+    const readableStat=await(await fetch(base+'stats-and-effects/attack-interval/')).text();
+    assert(readableStat.includes('<h1'));
+    await page.goto(base);
+    await page.evaluate(()=>window.__sameWikiDocument=73);
+    await page.locator('#query').fill('bronze');
+    await page.locator('#search').evaluate(form=>form.requestSubmit());
+    await page.waitForURL(/view\/\?page=cerca$/);
+    assert.equal(await page.locator('#query').inputValue(),'bronze');
+    assert.equal(await page.evaluate(()=>window.__sameWikiDocument),73,'Search must not reload the document');
+    assert(!page.url().includes('bronze'),'Search text stays out of network URLs');
+    await page.reload();
+    assert.equal(await page.locator('#query').inputValue(),'bronze','Local route survived reload');
+    await page.goBack();
+    await page.waitForURL(base);
+    await page.getByText('Welcome to the Melvor 2 Wiki!',{exact:true}).waitFor();
     assert.deepEqual(errors,[]);
     if(preview){
       assert.equal((await fetch(base+'config.js')).status,404);

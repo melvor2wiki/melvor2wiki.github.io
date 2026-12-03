@@ -43,10 +43,11 @@ The static preview reuses the site's renderer to write HTML for the home, curate
 guides, tools, categories and supported game reference pages. Clean directory URLs serve
 complete HTML before JavaScript. Previous flat .html addresses redirect to the
 new directories, retaining their query and fragment. The same browser app still handles saves, filters,
-simulations and stateful fragment URLs. Known legacy bookmarks forward to their
-clean equivalents. All other legacy fragments forward to the compatibility page
-with the original fragment intact (filters, searches and personalized views are
-not crawled or added to the sitemap).
+simulations and stateful fragment URLs. Known legacy bookmarks open their clean equivalents without a second page load.
+Other routes use a clean, non-indexable view. Search text and personal view
+settings stay in browser history instead of being sent as URL parameters.
+A legacy bookmark retains its original state when opened; a copy of the clean
+address by itself does not carry browser-only state.
 
 Use Node 24, Python 3 and Playwright's Chromium. From this checkout:
 

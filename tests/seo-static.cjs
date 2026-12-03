@@ -20,6 +20,10 @@ const paths = [...read('sitemap.xml').matchAll(/<loc>https:\/\/melvor2wiki\.gith
 assert(paths.length > 500, 'Include game reference pages as well as guides');
 assert.equal(new Set(paths).size, paths.length);
 assert(!read('sitemap.xml').includes('.html</loc>'), 'No .html URLs in the sitemap');
+const stat=read('stats-and-effects/attack-interval/index.html');
+assert.match(stat, /<link rel="canonical" href="https:\/\/melvor2wiki\.github\.io\/stats-and-effects\/attack-interval\/"/);
+const view=read('view/index.html');
+assert.match(view,/name="robots" content="noindex, follow"/);
 const app = read('app/index.html');
 assert.match(app, /data-wiki-compat="true"/);
 assert.match(app, /name="robots" content="noindex, follow"/);
@@ -32,7 +36,7 @@ for (const file of paths) {
   for (const [, target] of page.matchAll(/href="\/([a-z0-9][a-z0-9-]*\/)(?:[#?"][^"]*)?/g)) {
     assert(fs.existsSync(path.join(directory,target,'index.html')), file+' links to missing '+target);
   }
-  if(file!=='index.html'){
+  if(file!=='index.html'&&!file.startsWith('stats-and-effects/')){
     const older = file.replace('/index.html','.html');
     assert.match(read(older), /data-wiki-destination="\/[^"]+\/"/, older);
   }
