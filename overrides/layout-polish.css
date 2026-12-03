@@ -11,6 +11,8 @@
 .requirement .icon,.level-line .icon,.item-line>.row-link>.icon { display:block; margin:0; }
 .requirement .icon,.level-line .icon { width:24px; height:24px; }
 .currency-value { gap:2px; white-space:nowrap; }
+/* The pre-rendered home already includes navigation and the mobile selector. */
+#main:has(> #navigation-home) ~ :is(.navigation, .wiki-mobile-preferences) { display:none; }
 .home-navigation .nav-row { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; line-height:1.6; }
 .home-navigation .nav-row > strong,.home-navigation .nav-link,.home-navigation .nav-link > a {
   display:inline-flex; align-items:center; line-height:inherit;

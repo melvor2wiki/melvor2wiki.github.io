@@ -16,6 +16,16 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     browser=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{});
     const raw=await browser.newPage({javaScriptEnabled:false,viewport:{width:390,height:844}});
     await raw.goto(base); await raw.getByText('Welcome to the Melvor 2 Wiki!',{exact:true}).waitFor();
+    // The pre-rendered home must not flash the fallback navigation before JS.
+    for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+      await raw.setViewportSize(viewport);
+      await raw.reload();
+      assert.equal(await raw.locator('h2:visible').filter({hasText:/^Main Navigation$/}).count(),1,
+        'Only one home navigation on refresh without JavaScript');
+      assert.equal(await raw.locator('#wiki-number-format:visible,#wiki-number-format-mobile:visible,#wiki-number-format-home:visible').count(),1,
+        'Only one visible number-format control on the home');
+    }
+
     const guideLink = await raw.locator('a[href="/money-making-guide/"]:visible').first().getAttribute('href');
     await raw.goto(new URL(guideLink, raw.url()).href);
     assert.match(raw.url(),/money-making-guide\/$/);
