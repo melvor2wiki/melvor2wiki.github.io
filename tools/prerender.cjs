@@ -91,6 +91,15 @@ async function run(){
           if(!title) throw Error('No heading for '+row.hash);
           const copy=main.cloneNode(true);
           copy.querySelectorAll('.article-tabs').forEach(el=>el.remove());
+          // A static snapshot cannot know whether this browser has a local save.
+          copy.querySelector('[data-personal-money]')?.replaceChildren();
+          const savedStatus=copy.querySelector('[data-save-overview-info]');
+          if(savedStatus){
+            savedStatus.textContent='';
+            savedStatus.parentElement.setAttribute('data-save-restoring','');
+          }
+          copy.querySelector('.save-import-footer')?.setAttribute('data-save-restoring','');
+
           const paragraphs=[...copy.querySelectorAll('p')].map(p=>p.textContent).filter(p=>p.trim().length>85);
           const flags={};
           if(row.hash==='#') flags.navigation=nav.innerHTML;
@@ -114,13 +123,15 @@ async function run(){
     const appFile=path.join(output,'app.js');
     let app=fs.readFileSync(appFile,'utf8');
     // Keep fragment-based controls and legacy URLs; clean pages supply their default route.
-    app=app.replace('"use strict";','"use strict";\nconst wikiPageHash = () => location.hash.startsWith("#/") ? location.hash : (document.documentElement.dataset.wikiRoute || "");');
+    app=app.replace('"use strict";','"use strict";\nconst wikiToolRoutes = new Map([["/money-making-guide/","#/money"],["/money-making-guide/personal/","#/money?view=personal"],["/combat-simulator/","#/combat-simulator"],["/save-analyzer/","#/save"],["/can-i-idle/","#/idle"],["/how-lucky-are-you/","#/save-luck"]]);\nconst wikiPageHash = () => location.hash.startsWith("#/") ? location.hash : (wikiToolRoutes.get(location.pathname) || document.documentElement.dataset.wikiRoute || "");\nlet wikiPreserveScroll = false;');
     if (!app.includes('location.hash.slice(2).split')) throw Error('Unexpected router source');
     app=app.replaceAll('location.hash.slice(2).split','wikiPageHash().slice(2).split')
       .replaceAll("location.hash||'#'","wikiPageHash()||'#'")
       .replace('!location.hash || location.hash === "#"','!wikiPageHash()')
       .replace("history.replaceState(history.state, '', nextHash)",
         "history.replaceState(history.state, '', location.pathname + location.search + nextHash)");
+    if(!app.includes('window.scrollTo(0, 0);')) throw Error('Unexpected wiki scroll handler');
+    app=app.replace('window.scrollTo(0, 0);','if (!wikiPreserveScroll) window.scrollTo(0, 0);');
     write('app.js',app);
     const runtime = `'use strict';
 (() => {
@@ -146,6 +157,35 @@ async function run(){
       a.setAttribute('href', next ?? location.pathname + location.search + hash);
     }
   };
+  // Keep the decoded save warm across the Money tabs and save-aware tools.
+  const entryPath=location.pathname;
+  let previousPath=entryPath;
+  const moneyPath = path => path==='/money-making-guide/' || path==='/money-making-guide/personal/';
+  const redrawTool = (oldPath, focus) => {
+    wikiPreserveScroll = moneyPath(oldPath)&&moneyPath(location.pathname);
+    try { render(); } finally { wikiPreserveScroll = false; }
+    if (focus) document.querySelector('nav[aria-label="Money making views"] [aria-current="page"]')?.focus({preventScroll:true});
+  };
+  document.addEventListener('click',event=>{
+    if (event.defaultPrevented || event.button!==0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || location.hash.startsWith('#/')) return;
+    if (!wikiToolRoutes.has(location.pathname) && !document.querySelector('link[rel="canonical"]')) return;
+    const a=event.target.closest('a[href]');
+    if (!a || a.origin!==location.origin || !wikiToolRoutes.has(a.pathname) || a.target || a.hasAttribute('download') || a.hash || a.search) return;
+    event.preventDefault();
+    if (a.pathname===location.pathname) return;
+    const oldPath=location.pathname;
+    const focus=!!a.closest('nav[aria-label="Money making views"]');
+    history.pushState({wikiToolView:true},'',a.href);
+    previousPath=location.pathname;
+    redrawTool(oldPath,focus);
+  });
+  // popstate can also occur on hash navigation. Only handle our directory changes.
+  window.addEventListener('popstate',()=>{
+    if (location.pathname===previousPath || (location.pathname!==entryPath && !wikiToolRoutes.has(location.pathname))) return;
+    const oldPath=previousPath;
+    previousPath=location.pathname;
+    redrawTool(oldPath,false);
+  });
   document.addEventListener('click',event=>{
     if (event.defaultPrevented || !location.hash.startsWith('#/')) return;
     const a=event.target.closest('a[href]');
@@ -194,7 +234,7 @@ async function run(){
       const title=isHome?'Melvor 2 Wiki':(isPersonal?'Best for My Save | ':'')+page.title+' | Melvor 2 Wiki';
       // Account-dependent tools remain interactive, not stand-alone search landing pages.
       const indexable=!isPersonal&&!['save-analyzer.html','how-lucky-are-you.html','privacy.html'].includes(page.file);
-      const html=(isHome?template:articleBase(template))
+      const html=articleBase(template)
         .replace('<html lang="en">',()=>'<html lang="en"'+(isHome?'':' data-wiki-route="'+esc(page.hash)+'"')+'>')
         .replace('<main id="main"></main>',()=>'<main id="main">'+normalizeLinks(page.article,pathname)+'</main>')
         .replace('id="brand-icon"></span>','id="brand-icon"><img alt="" src="favicon.png"></span>')

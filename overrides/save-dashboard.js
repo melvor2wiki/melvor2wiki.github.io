@@ -459,7 +459,7 @@ function wikiSaveCache(mode,file,key='latest') {
 
 function wikiLocalSaveState(){
   return wikiLocalSaveState.current ||= {record:null,epoch:0,analysis:null,ready:null,views:new Map(),
-    cacheFailed:false,storage:Promise.resolve()};
+    cacheFailed:false,restored:false,storage:Promise.resolve()};
 }
 
 function wikiLocalSaveNotify(){
@@ -470,12 +470,13 @@ function wikiLocalSaveNotify(){
   }
 }
 
-function wikiLocalSaveWatch(node,render){
+function wikiLocalSaveWatch(node,render,afterRestore=false){
   for(const saved of wikiLocalSaveState().views.keys()){
     if(!saved.isConnected)wikiLocalSaveState().views.delete(saved);
   }
-  wikiLocalSaveState().views.set(node,render);
-  render(wikiLocalSaveState());
+  const update=state=>{if(!afterRestore||state.restored)render(state);};
+  wikiLocalSaveState().views.set(node,update);
+  update(wikiLocalSaveState());
   wikiLocalSaveStart();
 }
 
@@ -512,18 +513,22 @@ function wikiLocalSaveStart(){
   return state.ready=(async()=>{
     const file=await wikiSaveCache('read').catch(()=>null);
     // Remove permissions stored by previous releases while keeping the local snapshot.
-    const linked=await wikiSaveCache('read',null,'watch-save').catch(()=>null);
-    if(linked)state.channel?.postMessage('stop');
-    wikiLocalSaveStore(['remove',null,'watch-save'],['remove',null,'watch-folder']).catch(()=>{});
+    wikiSaveCache('read',null,'watch-save').catch(()=>null).then(linked=>{
+      if(linked)state.channel?.postMessage('stop');
+      return wikiLocalSaveStore(['remove',null,'watch-save'],['remove',null,'watch-folder']);
+    }).catch(()=>{});
     if(state.epoch===0&&file){
       try{
         const record=await wikiLocalSaveDecode(file);
-        if(state.epoch===0)wikiLocalSaveAccept(record);
+        if(state.epoch===0){state.record=record;state.analysis=null;}
       }catch{
-        if(state.epoch===0){state.cacheFailed=true;wikiLocalSaveNotify();}
+        if(state.epoch===0)state.cacheFailed=true;
       }
     }
-  })();
+  })().finally(()=>{
+    state.restored=true;
+    wikiLocalSaveNotify();
+  });
 }
 
 function wikiSaveControls(settings=false){
@@ -531,12 +536,12 @@ function wikiSaveControls(settings=false){
     '<label for="wiki-save-string">Paste Save String</label>'+
     '<div class="save-paste-row"><textarea id="wiki-save-string" rows="1" data-save-string autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>'+
     '<button type="button" data-import-save-string>Import string</button></div>'+
-    (settings?'<div class="save-controls save-import-footer"><button id="wiki-save-clear" type="button" hidden>Clear save</button><span id="wiki-save-date" hidden></span></div>':'')+
+    (settings?'<div class="save-controls save-import-footer" data-save-restoring><button id="wiki-save-clear" type="button" hidden>Clear save</button><span id="wiki-save-date" hidden></span></div>':'')+
     '<p class="save-paste-status" role="status"></p>'+
     '<details class="save-paste-instructions"><summary>Where to find the save string</summary>'+
     '<div class="save-paste-help"><p>In Melvor Idle 2, open the <strong>Character menu</strong> in the top-right corner and select <strong>Copy Save String to Clipboard</strong>.</p>'+
     '<img src="assets/save-string-menu.png" width="219" height="115" loading="lazy" alt="Character menu with Copy Save String to Clipboard"></div></details></div>';
-  if(!settings)return '<div data-save-overview class="save-overview"><span data-save-overview-info></span> <a href="#/save">Save Analyzer</a>'+paste+'</div>';
+  if(!settings)return '<div data-save-overview class="save-overview"><p class="save-overview-status" data-save-restoring><span data-save-overview-info></span> <a href="#/save">Save Analyzer</a></p>'+paste+'</div>';
   return '<div class="save-file-panel"><div class="save-controls"><label for="wiki-save-file">Save (.sav or .bak)</label>'+
     '<input type="file" id="wiki-save-file" accept=".sav,.bak,application/octet-stream"></div>'+
     '<p id="wiki-save-status" role="status"></p>'+paste+
@@ -589,20 +594,22 @@ function wikiBindSaveControls(container,render){
     const overview=container.querySelector('[data-save-overview]');
     const info=overview.querySelector('[data-save-overview-info]');
     wikiLocalSaveWatch(overview,state=>{
+      info.closest('[data-save-restoring]')?.removeAttribute('data-save-restoring');
       info.textContent=state.record?displayDate(state.record)||'Save loaded':'Import or update your save in';
       if(previous!==state.record){previous=state.record;render(state.record?.save||null,state.record);}
-    });
+    },true);
     return;
   }
   const status=container.querySelector('#wiki-save-status'),date=container.querySelector('#wiki-save-date');
   wikiBindSaveFolderHelp(container);
   wikiLocalSaveWatch(field,state=>{
+    clear.closest('[data-save-restoring]')?.removeAttribute('data-save-restoring');
     clear.hidden=!state.record;
     date.textContent=displayDate(state.record);
     date.hidden=!date.textContent;
     if(state.cacheFailed&&!state.record)status.textContent='Could not restore the previous import. Choose the save again.';
     if(previous!==state.record){previous=state.record;render(state.record?.save||null,state.record);}
-  });
+  },true);
   field.addEventListener('change',()=>{
     const file=field.files[0];
     field.value='';

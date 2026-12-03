@@ -89,6 +89,50 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     await page.evaluate(()=>wikiSaveCache('remove',null,'seo-route-test'));
     assert.equal(await page.locator('meta[name=robots]').count(),1);
     assert(!(await(await fetch(base+'sitemap.xml')).text()).includes('/money-making-guide/personal/'));
+    await page.goto(base+'money-making-guide/');
+    await page.evaluate(()=>window.__sameWikiDocument = 71);
+    await page.locator('a[href="/money-making-guide/personal/"]').first().evaluate(a=>a.click());
+    await page.waitForURL(/money-making-guide\/personal\/$/);
+    await page.locator('[data-personal-money]').waitFor({state:'attached'});
+    assert.equal(await page.evaluate(()=>window.__sameWikiDocument),71,'Money tabs must not reload the document');
+    await page.goBack();
+    await page.waitForURL(/money-making-guide\/$/);
+    assert.equal(await page.evaluate(()=>window.__sameWikiDocument),71,'Back must stay in the same document');
+    await page.locator('#money-explorer').waitFor({state:'attached'});
+
+    await page.locator('a[href="/combat-simulator/"]').first().evaluate(a=>a.click());
+    await page.waitForURL(/combat-simulator\/$/);
+    await page.locator('#combat-planner').waitFor();
+    assert.equal(await page.evaluate(()=>window.__sameWikiDocument),71,'The simulator must reuse the warm document');
+    assert(await page.evaluate(()=>wikiLocalSaveState().restored),'Local save state stays initialized');
+    await page.goBack();
+    await page.waitForURL(/money-making-guide\/$/);
+    await page.locator('#money-explorer').waitFor({state:'attached'});
+
+    await page.goto(base);
+    await page.evaluate(()=>window.__sameWikiDocument=72);
+    await page.locator('a[href="/combat-simulator/"]').first().evaluate(a=>a.click());
+    await page.waitForURL(/combat-simulator\/$/);
+    await page.locator('#combat-planner').waitFor();
+    assert.equal(await page.evaluate(()=>window.__sameWikiDocument),72,'Home-to-simulator must keep the document');
+    assert.equal(await page.evaluate(()=>document.baseURI),base,'Assets stay rooted after tab navigation');
+    await page.goBack();
+    await page.waitForURL(base);
+    await page.getByText('Welcome to the Melvor 2 Wiki!',{exact:true}).waitFor();
+
+    const slow = await browser.newPage();
+    await slow.route('**/app.js?*',async request=>{
+      const response=await request.fetch(), body=await response.text();
+      const marker="    const file=await wikiSaveCache('read').catch(()=>null);";
+      assert(body.includes(marker),'Expected saved-game restoration entry point');
+      await request.fulfill({response,body:body.replace(marker,'    await new Promise(resolve=>setTimeout(resolve,1500));\n'+marker)});
+    });
+    await slow.goto(base+'money-making-guide/personal/',{waitUntil:'domcontentloaded'});
+    await slow.locator('[data-save-restoring]').waitFor({state:'attached'});
+    assert.equal(await slow.getByText('Load a save to see methods available to your character.',{exact:true}).count(),0);
+    await slow.locator('[data-save-restoring]').waitFor({state:'detached'});
+    await slow.getByText('Load a save to see methods available to your character.',{exact:true}).waitFor();
+    await slow.close();
     assert.deepEqual(errors,[]);
     if(preview){
       assert.equal((await fetch(base+'config.js')).status,404);

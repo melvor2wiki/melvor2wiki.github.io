@@ -149,3 +149,10 @@
 #money-explorer input[type="number"] { width:8rem; }
 
 #training-plan input[name="currentXP"],#training-manual input[name="currentXP"],#farming-training input[name="currentXP"],#training-manual input[name="rate"],#farming-training input[name="rate"] { width:12ch; max-width:100%; }
+
+/* Keep the save status in place while the browser restores the local file. */
+.save-overview-status { min-block-size: 1.6em; margin: 0; }
+.save-import-footer { min-block-size: 2rem; }
+.save-overview-status[data-save-restoring],
+.save-import-footer[data-save-restoring] { visibility: hidden; }
+[data-personal-money]:empty { min-block-size: 3rem; }
