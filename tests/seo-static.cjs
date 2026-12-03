@@ -52,3 +52,18 @@ for(const file of files.filter(file=>file==='index.html'||file.endsWith('/index.
   assert(!/href="\/view\/\?page=scheda(?:&|")/.test(html),file+' must link directly to each detail');
 }
 console.log('Verified', paths.length, 'unique indexable pages and scanned all generated routes.');
+
+// Bonfire records are documented, but their shop unlock is hidden in this build.
+const bonfireBadge = ' <span class="completion-wip">(NOT IN GAME YET)</span>';
+assert(read('skill-firemaking/index.html').includes('Bonfires' + bonfireBadge + '</h2>'),
+  'Firemaking must label Bonfires as unavailable');
+assert(read('skill-crafting/index.html').includes('Bonfires' + bonfireBadge + '</h3>'),
+  'Skill boosters must label Bonfires as unavailable');
+const bonfirePages = fs.readdirSync(directory).filter(name=>/^firemaking-bonfire-/.test(name) && fs.statSync(path.join(directory,name)).isDirectory());
+assert.equal(bonfirePages.length, 8, 'Keep all eight Bonfire reference pages');
+for (const name of bonfirePages) {
+  assert(read(name+'/index.html').includes('Bonfire' + bonfireBadge + '</h1>'),
+    name + ' must label its Bonfire as unavailable');
+}
+assert(read('shoppurchase-unlock-bonfire/index.html').includes('Unlock Bonfire' + bonfireBadge + '</h1>'),
+  'The hidden shop purchase must be labeled as unavailable');

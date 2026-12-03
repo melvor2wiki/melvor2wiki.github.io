@@ -111,7 +111,7 @@ function readerBoosters(skill) {
       }).sort((a,b)=>wikiLevel(a.node)-wikiLevel(b.node)||collator.compare(a.node.name,b.node.name));
       return rows.length?'<h4>'+escape(cat)+'</h4>'+table(['Source','Effect','Requirements'],rows.map(({node,effect})=>[readerBoosterName(node),effect,readerBoosterRequirements(node)]),true):'';
     }).join('');
-    return '<h3 id="boost-'+group.toLowerCase().replaceAll(' ','-')+'">'+escape(group)+'</h3>'+tables;
+    return '<h3 id="boost-'+group.toLowerCase().replaceAll(' ','-')+'">'+wikiBonfireHeading(group)+'</h3>'+tables;
   }).join('');
 }
 function readerBoosterRequirements(n) {

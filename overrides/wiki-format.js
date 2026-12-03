@@ -265,3 +265,12 @@ function polishGoldText(text) {
   const value = Number(raw);
   return Number.isFinite(value) ? goldNumber(value) + ' GP' : text;
 }
+
+// Use the same quiet inline treatment as the Completion Guide status.
+function wikiBonfireHeading(title, unavailable = title === 'Bonfires') {
+  return escape(title) + (unavailable ? ' <span class="completion-wip">(NOT IN GAME YET)</span>' : '');
+}
+function wikiRecordHeading(node) {
+  return wikiBonfireHeading(node.name, node.type === 'FiremakingBonfire' ||
+    node.key === 'ShopPurchase/MelvorBase:UnlockBonfire');
+}

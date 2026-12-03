@@ -327,6 +327,14 @@ for placement in (
 toolbar_links = "main.querySelectorAll('.article-tabs a')"
 assert app.count(toolbar_links) == 1, 'Unexpected article toolbar link'
 app = app.replace(toolbar_links, "document.querySelectorAll('.wiki-content > .article-tabs a')", 1)
+# Mark unavailable Bonfires at their shared section and record headings only.
+for original, updated in (
+    ("'\"><h2>' + escape(heading)", "'\"><h2>' + wikiBonfireHeading(heading)"),
+    ("icon(n) + '<h1>' + escape(n.name) + '</h1></header>'", "icon(n) + '<h1>' + wikiRecordHeading(n) + '</h1></header>'"),
+    ("main.innerHTML = '<h1>' + escape(title) + '</h1>' + (hint", "main.innerHTML = '<h1>' + wikiBonfireHeading(title, screen === 'famiglia' && params.get('id') === 'FiremakingBonfire') + '</h1>' + (hint"),
+):
+    assert app.count(original) == 1, 'Unexpected Bonfire heading renderer: ' + original
+    app = app.replace(original, updated, 1)
 app_path.write_text(app,encoding='utf-8')
 style=out/'style.css'
 style.write_text(style.read_text(encoding='utf-8')+'\n'+(root/'overrides/suggest.css').read_text(encoding='utf-8-sig'),encoding='utf-8')

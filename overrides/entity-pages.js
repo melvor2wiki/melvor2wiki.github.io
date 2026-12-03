@@ -179,7 +179,7 @@ function entityV2Render(n, rows, sections, intro = '') {
   const toc = '<nav class="wiki-toc entity-toc" aria-label="Contents"><div class="toc-title"><strong>Contents</strong><button type="button" data-toggle-toc aria-expanded="true">hide</button></div><ol>' +
     sections.map(s => '<li><a href="#' + s.id + '" data-jump="' + s.id + '">' + escape(s.title) + '</a>' +
       (s.children?.length ? '<ol>' + s.children.map(c => '<li><a href="#' + c.id + '" data-jump="' + c.id + '">' + escape(c.title) + '</a></li>').join('') + '</ol>' : '') + '</li>').join('') + '</ol></nav>';
-  main.innerHTML = '<article class="entity-v2"><header class="page-head"><h1>' + escape(n.name) + '</h1></header>' +
+  main.innerHTML = '<article class="entity-v2"><header class="page-head"><h1>' + wikiRecordHeading(n) + '</h1></header>' +
     '<div class="entity-layout">' + entityV2Infobox(n, rows) + '<div class="entity-copy">' + intro + (sections.length ? toc : '') +
     sections.map(s => wikiSection(s.id, s.title, s.body)).join('') + '</div></div></article>';
 }
