@@ -234,6 +234,10 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
       assert.match(result.checks[0][1],/combat-compare-better/);
       assert.match(result.checks[1][1],/combat-compare-worse/);
     }
+    await page.goto(base+'?source=bookmark#');
+    await page.waitForURL(base+'?source=bookmark');
+    await page.getByText('Welcome to the Melvor 2 Wiki!',{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>location.href),base+'?source=bookmark');
     assert.deepEqual(errors,[]);
     if(preview){
       assert.equal((await fetch(base+'config.js')).status,404);

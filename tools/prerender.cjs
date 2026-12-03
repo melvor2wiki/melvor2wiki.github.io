@@ -137,6 +137,12 @@ async function run(){
 (() => {
   const links = ${JSON.stringify(links)};
   const legacyDestination = ${legacyDestination.toString()};
+  const cleanHomeBookmark = () => {
+    if (location.pathname === '/' && location.href.endsWith('#'))
+      history.replaceState(history.state,'',location.pathname+location.search);
+  };
+  cleanHomeBookmark();
+  window.addEventListener('hashchange',cleanHomeBookmark);
   const { wikiRoute, wikiCompat } = document.documentElement.dataset;
   if (location.hash === ${JSON.stringify(personalRoute)} || (!wikiRoute && !wikiCompat && location.hash.startsWith('#/'))) {
     const destination = legacyDestination(links,location.hash);
