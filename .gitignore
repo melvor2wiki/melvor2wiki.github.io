@@ -5,3 +5,4 @@
 .vercel/
 __pycache__/
 public/
+node_modules/

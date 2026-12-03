@@ -1,0 +1,164 @@
+/* Generate crawlable HTML with the original wiki renderer, not a second copy of its content. */
+'use strict';
+const fs = require('node:fs');
+const http = require('node:http');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { chromium } = require('playwright');
+const output = path.resolve(process.argv[2] || 'public');
+const preview = process.argv.includes('--preview');
+const origin = 'https://melvor2wiki.github.io/';
+const index = path.join(output, 'index.html');
+const shell = fs.readFileSync(index, 'utf8');
+if (!shell.includes('<main id="main"></main>')) throw Error('Run python3 build.py before prerendering.');
+const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const digest = s => crypto.createHash('sha256').update(s).digest('hex').slice(0,12);
+const slug = s => s.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,72) || 'entry';
+const tools = {
+  money:'money-making-guide', 'combat-simulator':'combat-simulator', idle:'can-i-idle', save:'save-analyzer',
+  'save-luck':'how-lucky-are-you',completion:'completion-guide',guides:'skill-training-guides',
+  'stats-effects':'stats-and-effects',pets:'pets',patch:'patch-notes',esperienza:'xp-table',privacy:'privacy',famiglie:'game-data-index'
+};
+const flat = s => s.replace(/\s+/g,' ').trim();
+const write = (p,s) => fs.writeFileSync(path.join(output,p),s);
+async function run(){
+  const server = http.createServer((req,res)=>{
+    const filename = new URL(req.url,'http://localhost').pathname.slice(1) || 'index.html';
+    if (!/^[\w./-]+$/.test(filename)||filename.split('/').includes('..')) return res.writeHead(404).end();
+    const file = path.join(output,filename);
+    if (!fs.existsSync(file)||!fs.statSync(file).isFile()) return res.writeHead(404).end();
+    const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.wasm':'application/wasm'};
+    res.writeHead(200,{'Content-Type':types[path.extname(file)]||'application/octet-stream'});
+    fs.createReadStream(file).pipe(res);
+  });
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  let browser;
+  try {
+    browser = await chromium.launch(process.env.CHROMIUM_PATH ? {executablePath:process.env.CHROMIUM_PATH} : {});
+    const base = 'http://127.0.0.1:'+server.address().port+'/';
+    const page=await browser.newPage({serviceWorkers:'block'});
+    await page.route('**/*',r=>r.request().url().startsWith(base) && r.request().resourceType()!=='image'?r.continue():r.abort());
+    await page.goto(base,{waitUntil:'domcontentloaded'});
+    await page.waitForFunction(()=>typeof all!=='undefined' && !!document.querySelector('#main h1'));
+    const catalog=await page.evaluate(()=>{
+      const specs=[...groups.map(([id])=>[route('categoria',{id}),'category-'+id])];
+      for(const node of all){
+        if(!publicLinkable(node)||publicCanonical(node)!==node) continue;
+        if(!/^(Item|Skill|Enemy|CombatArea|Dungeon|Quest|Pet|ShopPurchase|ItemUpgrade|MagicSpell|Imbuement|Prayer|SpellBook)$/.test(node.type)) continue;
+        specs.push([detailUrl(node), node.type+'-'+node.name]);
+        if(node.type==='Skill') specs.push([route('guide',{id:bare(node.id)}),'training-'+bare(node.id)]);
+      }
+      return specs;
+    });
+    const requested=[['#',''],...Object.entries(tools).map(([route,name])=>['#/'+route,name]),...catalog];
+    const seen=new Set(), files=new Set(['index.html']), descriptors=[];
+    for(const [hash,label] of requested){
+      if(seen.has(hash))continue; seen.add(hash);
+      let file=label?slug(label)+'.html':'index.html';
+      if(label&&files.has(file)) file=slug(label)+'-'+digest(hash)+'.html';
+      if(label&&files.has(file))throw Error('Duplicate output '+file);
+      files.add(file); descriptors.push({hash,file});
+    }
+    const collected=[];
+    for(let i=0;i<descriptors.length;i+=25){
+      const records=await page.evaluate(async batch=>{
+        const out=[];
+        for(const row of batch){
+          history.replaceState(null,'',row.hash);
+          try { render(); } catch (e) { throw Error(row.hash+': '+e.stack); }
+          await Promise.resolve();
+          const title=main.querySelector('h1')?.textContent?.trim();
+          if(!title) throw Error('No heading for '+row.hash);
+          const copy=main.cloneNode(true);
+          copy.querySelectorAll('.article-tabs').forEach(el=>el.remove());
+          const paragraphs=[...copy.querySelectorAll('p')].map(p=>p.textContent).filter(p=>p.trim().length>85);
+          const flags={};
+          if(row.hash==='#') flags.navigation=nav.innerHTML;
+          out.push({...row,title,article:copy.innerHTML,description:paragraphs[0]||title+' in Melvor Idle 2: browse related game data, requirements and guides.',...flags});
+        }
+        return out;
+      },descriptors.slice(i,i+25));
+      collected.push(...records);
+      if (i % 250 === 0) console.log('Rendered', i + records.length, 'of', descriptors.length);
+    }
+    const links=Object.fromEntries(collected.map(({hash,file})=>[hash,file==='index.html'?'./':file]));
+    // Earlier simulator bookmarks use the old route name.
+    links['#/combat-planner']=links['#/combat-simulator'];
+    const normalizeLinks = s => s.replace(/(\bhref=")(#[^"]*)"/g,(_,attr,hash)=>{
+      const decoded=hash.replaceAll('&amp;','&');
+      return attr+esc(links[decoded] ?? (decoded.startsWith('#/')?'./'+decoded:decoded))+'"';
+    });
+    const appFile=path.join(output,'app.js');
+    let app=fs.readFileSync(appFile,'utf8');
+    // Keep fragment-based controls and legacy URLs; clean pages supply their default route.
+    app=app.replace('"use strict";','"use strict";\nconst wikiPageHash = () => location.hash.startsWith("#/") ? location.hash : (document.documentElement.dataset.wikiRoute || "");');
+    if (!app.includes('location.hash.slice(2).split')) throw Error('Unexpected router source');
+    app=app.replaceAll('location.hash.slice(2).split','wikiPageHash().slice(2).split')
+      .replaceAll("location.hash||'#'","wikiPageHash()||'#'")
+      .replace('!location.hash || location.hash === "#"','!wikiPageHash()');
+    write('app.js',app);
+    const runtime = `'use strict';
+(() => {
+  const links = ${JSON.stringify(links)};
+  if (!document.documentElement.dataset.wikiRoute && location.hash.startsWith('#/')) {
+    const destination = links[location.hash];
+    if (destination) {
+      const next = new URL(destination, location.href);
+      next.search = location.search;
+      location.replace(next.href);
+    }
+  }
+  // Keep runtime-generated navigation crawlable without affecting UI state hashes.
+  const rewrite = root => {
+    if (!(root instanceof Element)) return;
+    const anchors = [...root.querySelectorAll('a[href^="#"]')];
+    if (root.matches('a[href^="#"]')) anchors.push(root);
+    for (const a of anchors) {
+      const next = links[a.getAttribute('href')];
+      if (next) a.setAttribute('href', next);
+    }
+  };
+  rewrite(document.body);
+  new MutationObserver(records => records.forEach(record => record.addedNodes.forEach(rewrite)))
+    .observe(document.body,{childList:true,subtree:true});
+})();
+`;
+    write('wiki-clean-links.js',runtime);
+    const sitemap=[];
+    let template=shell.replace(/app\.js\?v=[a-f0-9]+/,'app.js?v='+digest(app))
+      .replace('</body>', '<script src="wiki-clean-links.js?v='+digest(runtime)+'"></script>\n</body>');
+    if(preview) {
+      template=template.replace(/\s*<meta name="google-adsense-account"[^>]+>/,'')
+        .replace('</head>','  <meta name="robots" content="noindex, nofollow">\n</head>')
+        .replace(/connect-src 'self' https:\/\/[^;]+/,"connect-src 'self'")
+        .replace(/config\.js\?v=[a-f0-9]+/,'preview-config.js');
+      write('preview-config.js','window.WIKI_CONFIG = {};\n');
+      fs.rmSync(path.join(output,'config.js'));
+      for(const filename of fs.readdirSync(output))if(/^google[a-f0-9]+\.html$/.test(filename))fs.rmSync(path.join(output,filename));
+    }
+    for(const page of collected){
+      const isHome=page.file==='index.html', url=new URL(isHome?'':page.file,origin).href;
+      const title=isHome?'Melvor 2 Wiki':page.title+' | Melvor 2 Wiki';
+      // Account-dependent tools remain interactive, not stand-alone search landing pages.
+      const indexable=!['save-analyzer.html','how-lucky-are-you.html','privacy.html'].includes(page.file);
+      const html=template
+        .replace('<html lang="en">',()=>'<html lang="en"'+(isHome?'':' data-wiki-route="'+esc(page.hash)+'"')+'>')
+        .replace('<main id="main"></main>',()=>'<main id="main">'+normalizeLinks(page.article)+'</main>')
+        .replace('id="brand-icon"></span>','id="brand-icon"><img alt="" src="favicon.png"></span>')
+        .replace('id="wiki-logo-icon"></span>','id="wiki-logo-icon"><img alt="" src="favicon.png"></span>')
+        .replace('<nav id="nav" aria-label="Database Categories"></nav>',()=>'<nav id="nav" aria-label="Database Categories">'+normalizeLinks(page.navigation||'')+'</nav>')
+        .replace('<title>Melvor 2 Wiki</title>',()=>'<title>'+esc(title)+'</title>')
+        .replace(/(<meta name="description" content=")[^"]+/,(_,head)=>head+esc(flat(page.description).slice(0,165)))
+        .replace(/(<link rel="canonical" href=")[^"]+/,(_,head)=>head+url)
+        .replace(/(<meta property="og:url" content=")[^"]+/,(_,head)=>head+url)
+        .replace(/(<meta property="og:title" content=")[^"]+/,(_,head)=>head+esc(title))
+        .replace('</head>',()=>!indexable&&!preview?'<meta name="robots" content="noindex, follow">\n</head>':'</head>');
+      write(page.file,normalizeLinks(html));
+      if(indexable)sitemap.push(url);
+    }
+    write('sitemap.xml','<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+sitemap.map(url=>'  <url><loc>'+esc(url)+'</loc></url>').join('\n')+'\n</urlset>\n');
+    write('robots.txt',preview?'User-agent: *\nAllow: /\n':'User-agent: *\nAllow: /\nSitemap: '+origin+'sitemap.xml\n');
+    console.log('Rendered '+collected.length+' pages; '+sitemap.length+' URLs in the candidate sitemap.');
+  }finally{if(browser)await browser.close(); await new Promise(resolve=>server.close(resolve));}
+}
+run().catch(e=>{console.error(e);process.exitCode=1;});

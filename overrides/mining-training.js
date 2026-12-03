@@ -18,7 +18,7 @@ function miningCycle(rock, bonuses = {}) {
   if (interval<=0) return null;
   const shatter = clamp(value('ShatterChance'));
   const xp = Math.max(0,(d.BaseExperience+value('FlatXPGained'))*(1+value('PercentXPGained')))*(1+shatter);
-  const quantity = (Math.max(0,d.Product.Quantity+Math.trunc(value('FlatProductQuantity'))) +
+  const quantity = (Math.max(0,(d.Product?.Quantity ?? 0)+Math.trunc(value('FlatProductQuantity'))) +
     clamp(value('AdditionalProductQuantityChance')))*(1+clamp(value('DoublingChance')))*(1+2*shatter);
   const active=swings*interval, prep=swings*value('RefillPerHit')+value('RefillPerBreak');
   return {p,prospecting,cap,swings,interval,shatter,xp,quantity,active,prep,rate:xp/(active+prep)};

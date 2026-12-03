@@ -1,0 +1,11 @@
+{
+  "name": "melvor2-wiki-static-preview",
+  "private": true,
+  "scripts": {
+    "prerender": "node tools/prerender.cjs public",
+    "test:seo": "node tests/seo-static.cjs public"
+  },
+  "devDependencies": {
+    "playwright": "1.62.1"
+  }
+}

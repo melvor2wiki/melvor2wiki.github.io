@@ -1,0 +1,30 @@
+name: Build isolated SEO preview
+on:
+  push:
+    branches: [seo-static-preview]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium --only-shell
+      - run: python3 build.py
+      - run: npm run prerender
+      - run: npm run test:seo
+      - run: node tests/seo-browser.cjs
+      - run: rm -rf public
+      - run: python3 build.py
+      - run: npm run prerender -- --preview
+      - run: node tests/seo-browser.cjs --preview
+      - uses: actions/upload-artifact@v4
+        with:
+          name: melvor-wiki-seo-preview
+          path: public/
+          retention-days: 7

@@ -36,3 +36,33 @@ Feedback UI sources: `overrides/public-suggest.js` and `overrides/suggest.css`. 
 Database access is denied to anonymous and ordinary authenticated API roles. Maintainer access uses the project dashboard. Server code and SQL are in `backend/`; provider settings are stored privately in the database, never in this repository. New accepted suggestions trigger individual emails immediately after database commit via `backend/instant-mail.sql`. The previous daily digest is disabled; its records are preserved. Private delivery status is reconciled every minute; ambiguous outcomes are not automatically resent. The inbox retains all messages even when mail fails.
 
 Reader-facing page sources are in `overrides/wiki-format.*`, `overrides/entity-pages.*` and `overrides/training-guides.*` and `overrides/training-reader.*`. Training tables cover levels 1Ã¢â‚¬â€œ99. Thirteen skills have calculated base XP/s, including Thieving success, stages and stuns. Other guides show actual unlocks and state when a full-cycle rate depends on additional systems. Boosters are grouped by XP, Action Time, Success and Accuracy, Action Progress, Resources and Other Bonuses on guide and skill pages. One-source upgrade comparisons use the supported formulas rather than editorial scores. See research/training-models.json for source hashes and Monte Carlo checks.
+
+## SEO preview (isolated branch)
+
+The static preview reuses the site's renderer to write HTML for the home, curated
+guides, tools, categories and supported game reference pages. Clean links serve
+complete HTML before JavaScript. The same browser app still handles saves, filters,
+simulations and stateful fragment URLs. Known legacy bookmarks forward to their
+clean equivalents; other fragments keep the existing router.
+
+Use Node 24, Python 3 and Playwright's Chromium. From this checkout:
+
+```sh
+npm ci
+npx playwright install chromium --only-shell
+python3 build.py
+npm run prerender
+npm run test:seo
+```
+
+For an isolated copy, rebuild from a clean output and run
+`npm run prerender -- --preview`. It marks pages noindex and omits the public
+feedback endpoint, analytics configuration, AdSense tag and Search Console
+verification file. Serve the result over HTTP, not as file URLs. The opt-in
+`CHROMIUM_PATH` overrides the executable for development. The branch workflow
+uploads a test artifact only; it does not deploy to GitHub Pages.
+
+The regular Pages deployment is deliberately unchanged. To promote after review,
+enable the verified prerender step in the production workflow, rebuild **without**
+`--preview`, and verify old bookmarks, save imports, the sitemap and live URL
+inspection. Do not copy preview configuration into the public site.
