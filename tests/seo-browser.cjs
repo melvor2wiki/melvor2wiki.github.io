@@ -41,6 +41,22 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     assert.equal(await page.locator(selector).inputValue(),'en-US','locale persists across clean pages');
     await page.goto(base+item);
     assert.equal((await page.locator('main h1').innerText()).trim(),title.trim());
+
+    // Parameterized views must preserve UI state and keep fragments off the server.
+    await page.goto(base+'#/cerca?q=bronze');
+    await page.waitForURL(/app\.html#\/cerca\?q=bronze$/,{timeout:6000});
+    await page.locator('main h1').filter({hasText:'Results for'}).waitFor();
+    assert.equal(await page.locator('#query').inputValue(),'bronze');
+    assert.equal(await page.locator('meta[name=robots]').count(),1);
+    await page.goto(base+'#/categoria?id=items&pagina=2');
+    await page.waitForURL(/app\.html#\/categoria\?id=items&pagina=2$/);
+    await page.locator('main h1').filter({hasText:'Items'}).waitFor();
+    await page.goto(base+'#/famiglia?id=ArtisanRecipe');
+    await page.waitForURL(/app\.html#\/famiglia\?id=ArtisanRecipe$/);
+    await page.locator('main h1').filter({hasText:'Artisan Recipe'}).waitFor();
+    await page.goto(base+'#/scheda?id=Skill%2FMelvorBase%3AThieving');
+    await page.waitForURL(/skill-thieving\.html$/);
+    await page.locator('main h1').filter({hasText:'Thieving'}).waitFor();
     assert.deepEqual(errors,[]);
     if(preview){
       assert.equal((await fetch(base+'config.js')).status,404);

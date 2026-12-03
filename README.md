@@ -43,7 +43,9 @@ The static preview reuses the site's renderer to write HTML for the home, curate
 guides, tools, categories and supported game reference pages. Clean links serve
 complete HTML before JavaScript. The same browser app still handles saves, filters,
 simulations and stateful fragment URLs. Known legacy bookmarks forward to their
-clean equivalents; other fragments keep the existing router.
+clean equivalents. All other legacy fragments forward to the compatibility page
+with the original fragment intact (filters, searches and personalized views are
+not crawled or added to the sitemap).
 
 Use Node 24, Python 3 and Playwright's Chromium. From this checkout:
 
@@ -62,7 +64,7 @@ verification file. Serve the result over HTTP, not as file URLs. The opt-in
 `CHROMIUM_PATH` overrides the executable for development. The branch workflow
 uploads a test artifact only; it does not deploy to GitHub Pages.
 
-The regular Pages deployment is deliberately unchanged. To promote after review,
-enable the verified prerender step in the production workflow, rebuild **without**
-`--preview`, and verify old bookmarks, save imports, the sitemap and live URL
-inspection. Do not copy preview configuration into the public site.
+The Pages deployment only runs from main and validates the production-format
+artifact before releasing it. Verify old bookmarks, save imports, the sitemap
+and live URL inspection after deployment. Never use the preview configuration
+for the public site.

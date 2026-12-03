@@ -12,9 +12,18 @@ assert.match(guide, /rel="canonical" href="https:\/\/melvor2wiki\.github\.io\/mo
 const paths = [...read('sitemap.xml').matchAll(/<loc>https:\/\/melvor2wiki\.github\.io\/([^<]*)<\/loc>/g)].map(m => m[1] || 'index.html');
 assert(paths.length > 500, 'Include game reference pages as well as guides');
 assert.equal(new Set(paths).size, paths.length);
+const app = read('app.html');
+assert.match(app, /data-wiki-compat="true"/);
+assert.match(app, /name="robots" content="noindex, follow"/);
+assert(!paths.includes('app.html'));
 for (const file of paths) {
   const page = read(file);
   assert.match(page, /<main\b[^>]*>\s*[^<\s]*[\s\S]*?<h1[\s>]/i, file);
   assert(!page.includes('name="robots" content="noindex'), file);
+  assert(!/href="#\//.test(page), 'Route hash must not be a standalone link in '+file);
+  for (const [, target] of page.matchAll(/href="([a-z0-9][a-z0-9-]*\.html)(?:[#?"][^"]*)?/g)) {
+    assert(fs.existsSync(path.join(directory,target)), file+' links to missing '+target);
+  }
+
 }
 console.log('Verified', paths.length, 'unique static pages.');

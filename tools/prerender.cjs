@@ -19,6 +19,19 @@ const tools = {
   'save-luck':'how-lucky-are-you',completion:'completion-guide',guides:'skill-training-guides',
   'stats-effects':'stats-and-effects',pets:'pets',patch:'patch-notes',esperienza:'xp-table',privacy:'privacy',famiglie:'game-data-index'
 };
+// Fragments can contain view state. Keep them out of HTTP requests and logs.
+function legacyDestination(links, hash) {
+  if (!hash.startsWith('#/')) return Object.hasOwn(links,hash) ? links[hash] : null;
+  if (Object.hasOwn(links,hash)) return links[hash];
+  const mark = hash.indexOf('?');
+  if (mark !== -1) {
+    const params = new URLSearchParams(hash.slice(mark+1));
+    params.sort();
+    const key = hash.slice(0,mark)+'?'+params;
+    if (Object.hasOwn(links,key)) return links[key];
+  }
+  return 'app.html'+hash;
+}
 const flat = s => s.replace(/\s+/g,' ').trim();
 const write = (p,s) => fs.writeFileSync(path.join(output,p),s);
 async function run(){
@@ -41,7 +54,7 @@ async function run(){
     await page.goto(base,{waitUntil:'domcontentloaded'});
     await page.waitForFunction(()=>typeof all!=='undefined' && !!document.querySelector('#main h1'));
     const catalog=await page.evaluate(()=>{
-      const specs=[...groups.map(([id])=>[route('categoria',{id}),'category-'+id])];
+      const specs=[...groups.filter(([id])=>id!=='pets').map(([id])=>[route('categoria',{id}),'category-'+id])];
       for(const node of all){
         if(!publicLinkable(node)||publicCanonical(node)!==node) continue;
         if(!/^(Item|Skill|Enemy|CombatArea|Dungeon|Quest|Pet|ShopPurchase|ItemUpgrade|MagicSpell|Imbuement|Prayer|SpellBook)$/.test(node.type)) continue;
@@ -51,7 +64,7 @@ async function run(){
       return specs;
     });
     const requested=[['#',''],...Object.entries(tools).map(([route,name])=>['#/'+route,name]),...catalog];
-    const seen=new Set(), files=new Set(['index.html']), descriptors=[];
+    const seen=new Set(), files=new Set(['index.html','app.html']), descriptors=[];
     for(const [hash,label] of requested){
       if(seen.has(hash))continue; seen.add(hash);
       let file=label?slug(label)+'.html':'index.html';
@@ -84,9 +97,12 @@ async function run(){
     const links=Object.fromEntries(collected.map(({hash,file})=>[hash,file==='index.html'?'./':file]));
     // Earlier simulator bookmarks use the old route name.
     links['#/combat-planner']=links['#/combat-simulator'];
+    links['#/categoria?id=pets']=links['#/pets'];
+    links['#/famiglia?id=Pet']=links['#/pets'];
+    links['#/famiglia?id=Enemy']=links['#/categoria?id=enemies'];
     const normalizeLinks = s => s.replace(/(\bhref=")(#[^"]*)"/g,(_,attr,hash)=>{
       const decoded=hash.replaceAll('&amp;','&');
-      return attr+esc(links[decoded] ?? (decoded.startsWith('#/')?'./'+decoded:decoded))+'"';
+      return attr+esc(legacyDestination(links,decoded) ?? decoded)+'"';
     });
     const appFile=path.join(output,'app.js');
     let app=fs.readFileSync(appFile,'utf8');
@@ -100,8 +116,10 @@ async function run(){
     const runtime = `'use strict';
 (() => {
   const links = ${JSON.stringify(links)};
-  if (!document.documentElement.dataset.wikiRoute && location.hash.startsWith('#/')) {
-    const destination = links[location.hash];
+  const legacyDestination = ${legacyDestination.toString()};
+  const { wikiRoute, wikiCompat } = document.documentElement.dataset;
+  if (!wikiRoute && !wikiCompat && location.hash.startsWith('#/')) {
+    const destination = legacyDestination(links,location.hash);
     if (destination) {
       const next = new URL(destination, location.href);
       next.search = location.search;
@@ -114,7 +132,7 @@ async function run(){
     const anchors = [...root.querySelectorAll('a[href^="#"]')];
     if (root.matches('a[href^="#"]')) anchors.push(root);
     for (const a of anchors) {
-      const next = links[a.getAttribute('href')];
+      const next = legacyDestination(links,a.getAttribute('href'));
       if (next) a.setAttribute('href', next);
     }
   };
@@ -156,6 +174,12 @@ async function run(){
       write(page.file,normalizeLinks(html));
       if(indexable)sitemap.push(url);
     }
+    const legacyShell = template
+      .replace('<html lang="en">','<html lang="en" data-wiki-compat="true">')
+      .replace('<link rel="canonical" href="'+origin+'">','')
+      .replace('<main id="main"></main>', '<main id="main"><noscript><p>This interactive view needs JavaScript. <a href="./">Read the wiki home and guides instead.</a></p></noscript></main>')
+      .replace('</head>',()=>preview?'</head>':'<meta name="robots" content="noindex, follow">\n</head>');
+    write('app.html',normalizeLinks(legacyShell));
     write('sitemap.xml','<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+sitemap.map(url=>'  <url><loc>'+esc(url)+'</loc></url>').join('\n')+'\n</urlset>\n');
     write('robots.txt',preview?'User-agent: *\nAllow: /\n':'User-agent: *\nAllow: /\nSitemap: '+origin+'sitemap.xml\n');
     console.log('Rendered '+collected.length+' pages; '+sitemap.length+' URLs in the candidate sitemap.');
