@@ -562,6 +562,13 @@ function wikiBindSaveControls(container,render){
     return date&&Number.isFinite(date.getTime())&&date.getFullYear()>=1900?
       'Save date '+date.toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'}):'';
   };
+  const showSaveDate=(target,record,fallback='')=>{
+    const value=displayDate(record);
+    if(!value){ target.textContent=fallback; return; }
+    const strong=document.createElement('strong');
+    strong.textContent=value;
+    target.replaceChildren(strong);
+  };
   async function importSave(getFile,status,fallback){
     status.textContent='Reading save…';
     const state=wikiLocalSaveState(),epoch=++state.epoch;
@@ -607,7 +614,7 @@ function wikiBindSaveControls(container,render){
     const info=overview.querySelector('[data-save-overview-info]');
     wikiLocalSaveWatch(overview,state=>{
       info.closest('[data-save-restoring]')?.removeAttribute('data-save-restoring');
-      info.textContent=state.record?displayDate(state.record)||'Save loaded':'No save loaded.';
+      showSaveDate(info,state.record,state.record?'Save loaded':'No save loaded.');
       if(previous!==state.record){previous=state.record;render(state.record?.save||null,state.record);}
     },true);
     return;
@@ -617,7 +624,7 @@ function wikiBindSaveControls(container,render){
   wikiLocalSaveWatch(field,state=>{
     clear.closest('[data-save-restoring]')?.removeAttribute('data-save-restoring');
     clear.hidden=!state.record;
-    date.textContent=displayDate(state.record)||(topStatus?(state.record?'Save loaded':'No save loaded.'):'');
+    showSaveDate(date,state.record,topStatus?(state.record?'Save loaded':'No save loaded.'):'');
     date.hidden=!date.textContent;
     topStatus?.removeAttribute('data-save-restoring');
     if(state.cacheFailed&&!state.record)status.textContent='Could not restore the previous import. Choose the save again.';

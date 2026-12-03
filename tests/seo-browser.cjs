@@ -161,6 +161,40 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     const saveStatus=page.locator('.save-overview-status');
     await saveStatus.getByRole('link',{name:'Save Analyzer',exact:true}).waitFor();
     assert.equal(await saveStatus.getByRole('link',{name:'Save Analyzer',exact:true}).getAttribute('href'),'/save-analyzer/');
+
+    const formattedDates=await page.evaluate(async()=>{
+      await wikiLocalSaveState().ready;
+      const results=[];
+      for (const [settings,topDate] of [[false,false],[true,false],[true,true]]) {
+        const sample=document.createElement('div');
+        sample.innerHTML=wikiSaveControls(settings,topDate);
+        document.body.append(sample);
+        wikiBindSaveControls(sample,()=>{});
+        const watcher=sample.querySelector(settings?'#wiki-save-file':'[data-save-overview]');
+        const date=sample.querySelector(settings?'#wiki-save-date':'[data-save-overview-info]');
+        const apply=wikiLocalSaveState().views.get(watcher);
+        const record={save:{ticks:639003600000000000n}};
+        apply({restored:true,record});
+        const link=sample.querySelector('.save-overview-status a');
+        results.push({
+          date:date.querySelector('strong')?.textContent,
+          link:link?.textContent,
+          boldLink:!!link?.closest('strong'),
+          style:link?getComputedStyle(link).fontWeight:null
+        });
+        apply({restored:true,record:null});
+        results.at(-1).boldWithoutSave=!!date.querySelector('strong');
+        sample.remove();
+        wikiLocalSaveState().views.delete(watcher);
+      }
+      return results;
+    });
+    for(const result of formattedDates){
+      assert.match(result.date,/^Save date /);
+      assert.equal(result.boldWithoutSave,false);
+      assert.equal(result.boldLink,false);
+      if(result.link){assert.equal(result.link,'Save Analyzer');assert.equal(result.style,'400');}
+    }
     assert.deepEqual(errors,[]);
     if(preview){
       assert.equal((await fetch(base+'config.js')).status,404);

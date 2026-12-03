@@ -372,7 +372,7 @@ function combatCompareMarkup(target,A,B,buildA,buildB,metric,xpSkill,hours,conti
   ];
   return '<div class="combat-result-context"><h3>'+icon(target.node)+escape(target.node.name)+'</h3></div>'+
     '<p class="combat-matchup-note">'+(continuous?number(hours)+' h sessions · same encounter and sampling seeds':'Per-fight / wave benchmarks · session survival unavailable')+'</p>'+
-    '<div class="combat-compare-scroll"><table class="combat-compare-table"><thead><tr><th>Metric</th><th>Setup A</th><th>Setup B</th><th>B − A</th></tr></thead><tbody>'+
+    '<div class="combat-compare-scroll"><table class="combat-compare-table"><thead><tr><th>Metric</th><th>Setup A</th><th>Setup B</th><th aria-label="B, difference from A">B</th></tr></thead><tbody>'+
     rows.map(([label,x,y,suffix,direction])=>{
       const delta=Number.isFinite(x)&&Number.isFinite(y)?y-x:null;
       const better=delta==null||Math.abs(delta)<1e-8?'':delta*direction>0?'combat-compare-better':'combat-compare-worse';
