@@ -239,6 +239,45 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     await page.getByText('Welcome to the Melvor 2 Wiki!',{exact:true}).waitFor();
     assert.equal(await page.evaluate(()=>location.href),base+'?source=bookmark');
 
+    const asphyxiate='damage-over-time-effect-asphyxiate/';
+    await raw.goto(base+asphyxiate);
+    await raw.getByRole('heading',{name:'Asphyxiate',exact:true,level:1}).waitFor({timeout:3000});
+    await page.goto(base+'view/?page=scheda&id=DamageOverTimeEffect%2FMelvorBase%3AAsphyxiate');
+    await page.waitForURL(base+asphyxiate,{timeout:3000});
+    await page.getByRole('heading',{name:'Asphyxiate',exact:true,level:1}).waitFor();
+    await page.goto(base+'stats-and-effects/');
+    const accuracy=page.getByRole('link',{name:'Accuracy Rating',exact:true}).first();
+    await accuracy.waitFor();
+    assert.equal(await accuracy.getAttribute('href'),'/stats-and-effects/accuracy-rating/');
+    // An href changed after insertion must never enter browser history as a hash.
+    await page.evaluate(()=>{
+      window.__sameWikiDocument=74;
+      window.__legacyHashEvents=0;
+      addEventListener('hashchange',()=>window.__legacyHashEvents++);
+      const anchor=document.createElement('a');
+      anchor.textContent='Route regression';
+      anchor.href='/app/#/stats-effects?id=AccuracyRating';
+      document.querySelector('main').append(anchor);
+      anchor.click();
+    });
+    await page.waitForURL(base+'stats-and-effects/accuracy-rating/');
+    assert.equal(await page.evaluate(()=>window.__sameWikiDocument),74);
+    assert.equal(await page.evaluate(()=>window.__legacyHashEvents),0);
+    await page.goBack();
+    await page.waitForURL(base+'stats-and-effects/');
+
+    const legacySlow=await browser.newPage();
+    let releaseData;
+    const hold=new Promise(resolve=>{releaseData=resolve;});
+    await legacySlow.route('**/data.js?*',async request=>{await hold;await request.continue();});
+    try{
+      await legacySlow.goto(base+'app/#/stats-effects?id=AccuracyRating',{waitUntil:'commit'});
+      await legacySlow.waitForURL(base+'stats-and-effects/accuracy-rating/',{waitUntil:'commit'});
+      assert.equal(await legacySlow.locator('main h1').count(),0,'The bookmark URL is cleaned before game data and UI load');
+    }finally{releaseData();}
+    await legacySlow.getByRole('heading',{name:'Accuracy Rating',exact:true,level:1}).waitFor();
+    await legacySlow.close();
+
     await page.goto(base+'app/#/stats-effects?id=AttackInterval');
     await page.waitForURL(/stats-and-effects\/attack-interval\/$/);
     await page.locator('main h1').waitFor();

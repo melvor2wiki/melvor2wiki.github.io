@@ -42,4 +42,13 @@ for (const file of paths) {
   }
 
 }
-console.log('Verified', paths.length, 'unique static pages.');
+const effect=read('damage-over-time-effect-asphyxiate/index.html');
+assert.match(effect, /<h1[^>]*>Asphyxiate<\/h1>/i);
+assert.match(effect, /rel="canonical" href="https:\/\/melvor2wiki\.github\.io\/damage-over-time-effect-asphyxiate\/"/);
+const files=fs.readdirSync(directory,{recursive:true}).map(String);
+for(const file of files.filter(file=>file==='index.html'||file.endsWith('/index.html'))){
+  const html=read(file);
+  assert(!/href="(?:\/app\/?)?#\//.test(html),file+' must not link to a legacy route');
+  assert(!/href="\/view\/\?page=scheda(?:&|")/.test(html),file+' must link directly to each detail');
+}
+console.log('Verified', paths.length, 'unique indexable pages and scanned all generated routes.');
