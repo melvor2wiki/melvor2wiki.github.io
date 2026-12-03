@@ -133,6 +133,19 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     await slow.locator('[data-save-restoring]').waitFor({state:'detached'});
     await slow.getByText('Load a save to see methods available to your character.',{exact:true}).waitFor();
     await slow.close();
+
+    for (const route of ['can-i-idle/','money-making-guide/personal/','completion-guide/','how-lucky-are-you/','combat-simulator/','save-analyzer/']) {
+      const response=await fetch(base+route), html=await response.text();
+      assert.equal(response.status,200,route);
+      const file=html.indexOf('id="wiki-save-file"'), string=html.indexOf('id="wiki-save-string"');
+      assert(file>=0 && string>file,route+' should offer the file picker before the save string');
+    }
+    await page.goto(base+'can-i-idle/');
+    await page.locator('#wiki-save-file').setInputFiles({name:'invalid.sav',mimeType:'application/octet-stream',buffer:Buffer.from('bad')});
+    await page.waitForFunction(()=>document.querySelector('#wiki-save-status')?.textContent.includes('Could not read the save'));
+    await page.locator('#wiki-save-string').fill('bad!');
+    await page.locator('[data-import-save-string]').evaluate(el=>el.click());
+    await page.waitForFunction(()=>document.querySelector('.save-paste-status')?.textContent.includes('Could not read the save string'));
     assert.deepEqual(errors,[]);
     if(preview){
       assert.equal((await fetch(base+'config.js')).status,404);

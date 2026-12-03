@@ -532,6 +532,10 @@ function wikiLocalSaveStart(){
 }
 
 function wikiSaveControls(settings=false){
+  // Every save-aware tool accepts both a local file and a pasted save string.
+  const picker='<div class="save-controls"><label for="wiki-save-file">Save (.sav or .bak)</label>'+
+    '<input type="file" id="wiki-save-file" accept=".sav,.bak,application/octet-stream"></div>'+
+    '<p id="wiki-save-status" role="status"></p>';
   const paste='<div class="save-paste">'+
     '<label for="wiki-save-string">Paste Save String</label>'+
     '<div class="save-paste-row"><textarea id="wiki-save-string" rows="1" data-save-string autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>'+
@@ -541,10 +545,8 @@ function wikiSaveControls(settings=false){
     '<details class="save-paste-instructions"><summary>Where to find the save string</summary>'+
     '<div class="save-paste-help"><p>In Melvor Idle 2, open the <strong>Character menu</strong> in the top-right corner and select <strong>Copy Save String to Clipboard</strong>.</p>'+
     '<img src="assets/save-string-menu.png" width="219" height="115" loading="lazy" alt="Character menu with Copy Save String to Clipboard"></div></details></div>';
-  if(!settings)return '<div data-save-overview class="save-overview"><p class="save-overview-status" data-save-restoring><span data-save-overview-info></span> <a href="#/save">Save Analyzer</a></p>'+paste+'</div>';
-  return '<div class="save-file-panel"><div class="save-controls"><label for="wiki-save-file">Save (.sav or .bak)</label>'+
-    '<input type="file" id="wiki-save-file" accept=".sav,.bak,application/octet-stream"></div>'+
-    '<p id="wiki-save-status" role="status"></p>'+paste+
+  if(!settings)return '<div data-save-overview class="save-overview"><p class="save-overview-status" data-save-restoring><span data-save-overview-info></span> <a href="#/save">Save Analyzer</a></p>'+picker+paste+'</div>';
+  return '<div class="save-file-panel">'+picker+paste+
     '<details class="save-steam-path"><summary>Steam folder path</summary>'+wikiSaveFolderHelp()+'</details></div>';
 }
 
@@ -590,17 +592,25 @@ function wikiBindSaveControls(container,render){
     },pasteStatus,'Could not read the save string. Copy it again from the Character menu and paste the complete string.');
     if(imported&&string.value===original)string.value='';
   });
-  if(!field){
-    const overview=container.querySelector('[data-save-overview]');
+  const status=container.querySelector('#wiki-save-status');
+  field.addEventListener('change',()=>{
+    const file=field.files[0];
+    field.value='';
+    if(!file)return;
+    pasteStatus.textContent='';
+    importSave(()=>file,status,'Could not read the save. Use a complete .sav or .bak under 8 MB.');
+  });
+  const overview=container.querySelector('[data-save-overview]');
+  if(overview){
     const info=overview.querySelector('[data-save-overview-info]');
     wikiLocalSaveWatch(overview,state=>{
       info.closest('[data-save-restoring]')?.removeAttribute('data-save-restoring');
-      info.textContent=state.record?displayDate(state.record)||'Save loaded':'Import or update your save in';
+      info.textContent=state.record?displayDate(state.record)||'Save loaded':'No save loaded.';
       if(previous!==state.record){previous=state.record;render(state.record?.save||null,state.record);}
     },true);
     return;
   }
-  const status=container.querySelector('#wiki-save-status'),date=container.querySelector('#wiki-save-date');
+  const date=container.querySelector('#wiki-save-date');
   wikiBindSaveFolderHelp(container);
   wikiLocalSaveWatch(field,state=>{
     clear.closest('[data-save-restoring]')?.removeAttribute('data-save-restoring');
@@ -610,13 +620,6 @@ function wikiBindSaveControls(container,render){
     if(state.cacheFailed&&!state.record)status.textContent='Could not restore the previous import. Choose the save again.';
     if(previous!==state.record){previous=state.record;render(state.record?.save||null,state.record);}
   },true);
-  field.addEventListener('change',()=>{
-    const file=field.files[0];
-    field.value='';
-    if(!file)return;
-    pasteStatus.textContent='';
-    importSave(()=>file,status,'Could not read the save. Use a complete .sav or .bak under 8 MB.');
-  });
   clear.addEventListener('click',async()=>{
     const state=wikiLocalSaveState(),epoch=++state.epoch;
     string.value='';
