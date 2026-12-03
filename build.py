@@ -315,6 +315,18 @@ app=app.replace('toLocaleString("en-US")', 'toLocaleString(wikiNumberLocale(), {
 footer_marker = '<span>Unofficial Melvor Idle 2 community wiki.'
 assert app.count(footer_marker) == 1, 'Unexpected footer markup'
 app = app.replace(footer_marker, ' · <a href="#/privacy">Privacy and cookies</a>' + footer_marker)
+# Keep the toolbar mounted above main; updating its link must not move it after h1.
+for placement in (
+    "  const tabs=main.querySelector('.page-head .article-tabs'); if(tabs)main.querySelector('.page-head').after(tabs);",
+    '  const tabs = document.querySelector(".article-tabs");',
+    '  if (tabs) document.querySelector(".wiki-content").prepend(tabs);',
+    '  if (title && tabs) title.after(tabs);',
+):
+    assert app.count(placement) == 1, 'Unexpected article toolbar placement'
+    app = app.replace(placement+'\n', '', 1)
+toolbar_links = "main.querySelectorAll('.article-tabs a')"
+assert app.count(toolbar_links) == 1, 'Unexpected article toolbar link'
+app = app.replace(toolbar_links, "document.querySelectorAll('.wiki-content > .article-tabs a')", 1)
 app_path.write_text(app,encoding='utf-8')
 style=out/'style.css'
 style.write_text(style.read_text(encoding='utf-8')+'\n'+(root/'overrides/suggest.css').read_text(encoding='utf-8-sig'),encoding='utf-8')
@@ -337,6 +349,9 @@ mobile_number_format = (
     '<option value="it-IT">1.234,56</option><option value="en-US">1,234.56</option>'
     '</select></label></div>'
 )
+page_tab = '<div class="article-tabs"><a href="#">Page</a>'
+assert markup.count(page_tab) == 1, 'Unexpected Page tab'
+markup = markup.replace(page_tab, '<div class="article-tabs">', 1)
 navigation_marker = '<section class="navigation" aria-labelledby="navigation-title">'
 assert markup.count(navigation_marker) == 1, 'Unexpected main navigation wrapper'
 markup = markup.replace(navigation_marker, mobile_number_format+'\n    '+navigation_marker, 1)

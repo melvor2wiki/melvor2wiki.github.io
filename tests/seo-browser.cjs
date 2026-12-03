@@ -14,6 +14,13 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     }
     const preview=process.argv.includes('--preview');
     browser=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{});
+
+    async function checkEditToolbar(tab){
+      const toolbar=tab.locator('.article-tabs');
+      assert.deepEqual(await toolbar.locator('a').allTextContents(),['Suggest an edit']);
+      const top=await toolbar.boundingBox(), title=await tab.locator('main h1').boundingBox();
+      assert(top&&title&&top.y+top.height<=title.y,'Suggest an edit must be above the page title');
+    }
     const raw=await browser.newPage({javaScriptEnabled:false,viewport:{width:390,height:844}});
     await raw.goto(base); await raw.getByText('Welcome to the Melvor 2 Wiki!',{exact:true}).waitFor();
     // The pre-rendered home must not flash the fallback navigation before JS.
@@ -26,6 +33,7 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
         'Only one visible number-format control on the home');
     }
 
+    await checkEditToolbar(raw);
     const guideLink = await raw.locator('a[href="/money-making-guide/"]:visible').first().getAttribute('href');
     await raw.goto(new URL(guideLink, raw.url()).href);
     assert.match(raw.url(),/money-making-guide\/$/);
@@ -47,6 +55,13 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     await page.goto(base+'#/money');
     await page.waitForURL(/money-making-guide\/$/);
     await page.locator('main h1').filter({hasText:'Money Making Guide'}).waitFor();
+    await checkEditToolbar(page);
+    await page.locator('.article-tabs a').click();
+    await page.locator('#suggest-form').waitFor();
+    assert.equal(await page.locator('#suggest-form input[name=page]').inputValue(),'Money Making Guide');
+    await page.goBack();
+    await page.waitForURL(/money-making-guide\/$/);
+    await checkEditToolbar(page);
     const selector='#wiki-number-format';
     await page.locator(selector).selectOption('en-US');
     await page.waitForLoadState();
