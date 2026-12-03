@@ -342,6 +342,12 @@ for original, updated in (
 ):
     assert app.count(original) == 1, 'Unexpected Sacrificial Anvil integration point: ' + original
     app = app.replace(original, updated, 1)
+# The bundled shell used to render before overrides initialized their shared state.
+# Direct links now resolve during that first render, so start only after all code is loaded.
+initial_render = 'window.addEventListener("hashchange", render);\nrender();'
+assert app.count(initial_render) == 1, 'Unexpected initial render'
+app = app.replace(initial_render, 'window.addEventListener("hashchange", render);', 1)
+app += '\nrender();\n'
 app_path.write_text(app,encoding='utf-8')
 style=out/'style.css'
 style.write_text(style.read_text(encoding='utf-8')+'\n'+(root/'overrides/suggest.css').read_text(encoding='utf-8-sig'),encoding='utf-8')

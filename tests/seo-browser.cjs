@@ -52,6 +52,25 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
         errors.push('Failed asset '+url.pathname+' '+response.status());
     });
     page.on('pageerror',e=>errors.push(e.message));
+    // Direct entry replaces the pre-rendered guide: tables must survive initialization.
+    await raw.goto(base+'training-farming/');
+    await raw.locator('#farming-training-sources table').waitFor();
+    await page.goto(base+'training-farming/');
+    assert.deepEqual(errors,[],'Farming must initialize without browser errors on direct entry');
+    const farmingTable=page.locator('#farming-training-sources table');
+    await farmingTable.waitFor();
+    const farmingResult=page.locator('#farming-training-result');
+    const initialFarmingResult=await farmingResult.innerText();
+    await page.locator('#farming-training [name=to]').fill('5');
+    await farmingResult.getByText('XP left to level 5').waitFor();
+    assert.notEqual(await farmingResult.innerText(),initialFarmingResult);
+    await farmingTable.waitFor();
+    await page.reload();
+    await farmingTable.waitFor();
+    assert.deepEqual(errors,[],'Farming must initialize without browser errors on reload');
+    await page.goto(base+'training-mining/');
+    await page.locator('main h1').filter({hasText:'Mining/Training'}).waitFor();
+    assert.deepEqual(errors,[],'Other training guides must initialize without browser errors');
     await page.goto(base+'#/money');
     await page.waitForURL(/money-making-guide\/$/);
     await page.locator('main h1').filter({hasText:'Money Making Guide'}).waitFor();
@@ -161,8 +180,10 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     await cold.route('**/data.js?*',async request=>{await welcomeDataHold;await request.continue();});
     try {
       await cold.goto(base,{waitUntil:'commit'});
-      await cold.getByRole('heading',{name:'Main Navigation',exact:true}).waitFor();
+      await cold.locator('#navigation-home h2').waitFor();
       await cold.waitForFunction(()=>[...document.styleSheets].some(sheet=>sheet.href?.includes('style.css')));
+      assert.equal(await cold.getByRole('heading',{name:'Main Navigation',exact:true}).count(),1,
+        'Only the static home navigation should be visible while game data loads');
       assert.equal(await cold.locator('#wiki-welcome-player').isVisible(),false,
         'A saved player must not see the generic welcome while the game data loads');
     } finally {releaseWelcomeData();}
