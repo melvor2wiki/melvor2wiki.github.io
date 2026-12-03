@@ -217,6 +217,7 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
         return {tables:box.content.querySelectorAll('table').length,rows:body.rows.length,
           scores:[...body.rows].map(row=>Number(row.cells[3].dataset.sort)),
           checks:[...body.rows].slice(0,3).map(row=>[row.cells[4].textContent,row.cells[4].firstElementChild?.className]),
+          rateNotes:box.content.querySelectorAll('.combat-rate-note').length,
           header:box.content.querySelector('thead').textContent};
       });
       return {unique:new Set(pool.map(row=>row.entry)).size,reports};
@@ -225,7 +226,8 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     for(const [i,result] of optimizeView.reports.entries()){
       assert.equal(result.tables,1);
       assert.equal(result.rows,10);
-      assert.match(result.header,i===0?/XP\/h/:/Net GP\/h/);
+      assert.match(result.header,i===0?/XP\/h/:/GP\/h \(items included\)/);
+      assert.equal(result.rateNotes,0);
       assert.match(result.header,/Idle Check:/);
       assert.deepEqual(result.scores,[...result.scores].sort((a,b)=>b-a));
       assert.deepEqual(result.checks.map(([status])=>status),['CAN IDLE','CAN NOT IDLE','—']);

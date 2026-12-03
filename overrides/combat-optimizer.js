@@ -320,7 +320,7 @@ async function combatOptimizeRank(players,entries,xpSkill,progress,active,contex
   return {ranked,hours};
 }
 function combatOptimizeMarkup(result, context, xpSkill, imageFor) {
-  const {ranked,hours}=result;
+  const {ranked}=result;
   const gold=xpSkill==='gold';
   const choices=new Map();
   const nodeLink=(node,clickable=true)=>{
@@ -352,14 +352,13 @@ function combatOptimizeMarkup(result, context, xpSkill, imageFor) {
   const rowFor=row=>{
     const {entry,player,rate,safety}=row;
     const amount=rateCell(rate);
-    if(gold)amount.html+='<small class="combat-rate-note">'+(row.sessionTrials?number(row.sessionTrials)+' × '+number(hours)+' h sessions':'Per-wave or per-fight estimate')+'</small>';
     return [targetName(entry),styleName(player),details(player,entry.target),amount,
       safety?.margin>=0?'<span class="idle-result idle-fit combat-compare-better">CAN IDLE</span>':
         safety?.margin<0?'<span class="idle-result idle-exceeds combat-compare-worse">CAN NOT IDLE</span>':'<span title="Idle safety not verified">—</span>'];
   };
   const label=nodeLink(publicNode('Skill',xpSkill));
   const html='<h4>'+(gold?'Best net gold per hour':'Fastest training')+(!gold&&xpSkill?' <span class="combat-opt-skill">'+label+'</span>':'')+'</h4>'+
-    (ranked.length?formatV2OriginalTable(['Encounter','Stance','Loadout',gold?'Net GP/h':'XP/h','Idle Check:'],combatOptimizeDistinctPool(ranked,10).map(rowFor),true):
+    (ranked.length?formatV2OriginalTable(['Encounter','Stance','Loadout',gold?'GP/h (items included)':'XP/h','Idle Check:'],combatOptimizeDistinctPool(ranked,10).map(rowFor),true):
       '<p>No eligible fight produced a repeatable, sampled rate for this selection.</p>')+
     '<details><summary>How to read the results</summary><ul>'+
     '<li>Gold finalists for individual enemies use continuous sessions; stopping at death lowers their hourly gold. Net gold subtracts food, ammo and runes at their sell value.</li>'+
