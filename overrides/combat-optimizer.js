@@ -210,11 +210,27 @@ async function combatOptimizeBuilds(context,xpSkill,progress,active,modelOptions
   return {players:finalists,count};
 }
 
+function combatOptimizeDistinctPool(rows, limit) {
+  // Reserve the best candidate for every encounter before spending the budget
+  // on alternate loadouts. Otherwise the top scores can all be the same fight.
+  const selected=new Set(), encounters=new Set();
+  for (const row of rows) {
+    if(encounters.has(row.entry))continue;
+    encounters.add(row.entry);
+    selected.add(row);
+    if(selected.size>=limit)break;
+  }
+  for(const row of rows){
+    if(selected.size>=limit)break;
+    selected.add(row);
+  }
+  return rows.filter(row=>selected.has(row));
+}
+
 async function combatOptimizeRank(players,entries,xpSkill,progress,active,context,safeOnly,hours) {
   const gold=xpSkill==='gold';
   const score=rate=>gold?(rate.net??rate.netPreview??rate.value):rate.xp;
-  const shortlist=new Map(entries.map(entry=>[entry,{xp:[],estimate:[],idle:null}]));
-  let broadest=null;
+  const shortlist=new Map(entries.map(entry=>[entry,{xp:[],estimate:[]}]));
   const add=(list,row)=>{
     list.push(row);
     list.sort((a,b)=>score(b.rate)-score(a.rate));
@@ -226,7 +242,7 @@ async function combatOptimizeRank(players,entries,xpSkill,progress,active,contex
       progress('Checking rates and idle safety · '+number(i)+' / '+number(players.length)+' setups…');
       await new Promise(resolve=>setTimeout(resolve,0));
     }
-    const player=players[i], cache=new Map(), cleared=[];
+    const player=players[i], cache=new Map();
     const configuration={slots:player.input.slots,style:player.style,stock:context.stock};
     const eligible=node=>context.profile.eligible(node,null,configuration);
     if ([...player.input.equipment,player.input.spell,player.input.imbuement,player.input.prayer,player.input.prayer2]
@@ -246,19 +262,10 @@ async function combatOptimizeRank(players,entries,xpSkill,progress,active,contex
       }
       const row={entry,player,rate,safety};
       if (gold?rate.value>0:score(rate)>0) add(result.advanced?.length||result.parts?.some(({row})=>row.advanced.length)?pick.estimate:pick.xp,row);
-      if (safety?.margin>=0) cleared.push(row);
-      if (safety && (!pick.idle || safety.margin>pick.idle.safety.margin ||
-          safety.margin===pick.idle.safety.margin&&score(rate)>score(pick.idle.rate))) pick.idle=row;
     }
-    const dungeons=cleared.filter(row=>row.entry.target.kind==='dungeon').length;
-    if (cleared.length&&(!broadest||cleared.length>broadest.cleared.length||
-      cleared.length===broadest.cleared.length&&dungeons>broadest.dungeons)) broadest={player,cleared,dungeons};
   }
   const candidates=[];
-  for (const {xp,estimate,idle} of shortlist.values()) {
-    if (idle&&![...xp,...estimate].some(row=>row.player===idle.player)) candidates.push(idle);
-    candidates.push(...xp,...estimate.slice(0,1));
-  }
+  for (const {xp,estimate} of shortlist.values()) candidates.push(...xp,...estimate.slice(0,1));
   // First use a smaller sample against every shortlisted target, then resample the best.
   const resample=(row,trials,caches)=>{
     if (!caches.has(row.player)) caches.set(row.player,new Map());
@@ -281,13 +288,14 @@ async function combatOptimizeRank(players,entries,xpSkill,progress,active,contex
   const training=tested.filter(row=>row.sampled&&(gold?row.rate.net!=null:row.rate.xp>0)).sort((a,b)=>score(b.rate)-score(a.rate));
   const finalCache=new Map();
   const refined=new Map();
-  for (const row of training.slice(0,24)) {
+  const finalistsByEncounter=combatOptimizeDistinctPool(training,24);
+  for (const row of finalistsByEncounter) {
     if (!active()) return [];
     const sampled=resample(row,512,finalCache);
     if (sampled) refined.set(row,sampled);
     await new Promise(resolve=>setTimeout(resolve,0));
   }
-  let ranked=training.slice(0,24).map(row=>refined.get(row)||row).filter(row=>!gold||row.rate.net!=null).sort((a,b)=>score(b.rate)-score(a.rate));
+  let ranked=finalistsByEncounter.map(row=>refined.get(row)||row).filter(row=>!gold||row.rate.net!=null).sort((a,b)=>score(b.rate)-score(a.rate));
   if(gold) {
     const sessions=async (row,trials,index,total)=>{
       if(row.entry.fightTarget.kind)return row;
@@ -309,12 +317,10 @@ async function combatOptimizeRank(players,entries,xpSkill,progress,active,contex
     }
     ranked=screened.sort((a,b)=>score(b.rate)-score(a.rate));
   }
-  const defensive=tested.filter(row=>row.safety).sort((a,b)=>b.safety.margin-a.safety.margin||score(b.rate)-score(a.rate));
-  const estimates=tested.filter(row=>(!row.sampled||gold&&row.rate.net==null)&&(gold?row.rate.value>0:row.rate.xp>0)).sort((a,b)=>score(b.rate)-score(a.rate));
-  return {ranked,defensive,estimates,broadest,hours};
+  return {ranked,hours};
 }
-function combatOptimizeMarkup(result, context, baseline, xpSkill, imageFor) {
-  const {ranked,defensive,estimates,broadest,hours}=result;
+function combatOptimizeMarkup(result, context, xpSkill, imageFor) {
+  const {ranked,hours}=result;
   const gold=xpSkill==='gold';
   const choices=new Map();
   const nodeLink=(node,clickable=true)=>{
@@ -322,8 +328,6 @@ function combatOptimizeMarkup(result, context, baseline, xpSkill, imageFor) {
     const src=imageFor(node);
     return '<span class="combat-opt-name">'+(src?'<img class="icon" alt="" src="'+escape(src)+'">':'')+ (clickable?link(node):escape(node.name))+'</span>';
   };
-  const distinct=(rows,max)=>[...new Map(rows.map(row=>[row.entry.target,row]).reverse()).values()]
-    .sort((a,b)=>rows.indexOf(a)-rows.indexOf(b)).slice(0,max);
   const targetName=entry=>{
     const {node,area}=entry.target;
     return nodeLink(node)+(area?'<small>'+nodeLink(area)+'</small>':'');
@@ -344,55 +348,22 @@ function combatOptimizeMarkup(result, context, baseline, xpSkill, imageFor) {
       '<div class="combat-fields"><button type="button" data-opt-apply="'+id+'" data-opt-target="'+escape(target?.node.id||'')+
       '" data-opt-area="'+escape(target?.area?.id||'')+'">Use this setup</button></div></details>';
   };
-  const rateCell=(rate,isEstimate)=>gold?moneyAmount(isEstimate?rate.value:rate.net):numericCell(rate.xp);
-  const rowFor=(row,isEstimate=false)=>{
+  const rateCell=rate=>gold?moneyAmount(rate.net):numericCell(rate.xp);
+  const rowFor=row=>{
     const {entry,player,rate,safety}=row;
-    const amount=rateCell(rate,isEstimate);
-    if(gold&&!isEstimate)amount.html+='<small class="combat-rate-note">'+(row.sessionTrials?number(row.sessionTrials)+' × '+number(hours)+' h sessions':'Per-wave or per-fight estimate')+'</small>';
+    const amount=rateCell(rate);
+    if(gold)amount.html+='<small class="combat-rate-note">'+(row.sessionTrials?number(row.sessionTrials)+' × '+number(hours)+' h sessions':'Per-wave or per-fight estimate')+'</small>';
     return [targetName(entry),styleName(player),details(player,entry.target),amount,
-      ...(!isEstimate?[safety?.margin>=0?'<span class="idle-result idle-fit">Within limit</span>':
-        rate.deaths!=null?numericCell(rate.deaths,'',2):'—']:[])];
+      safety?.margin>=0?'<span class="idle-result idle-fit combat-compare-better">CAN IDLE</span>':
+        safety?.margin<0?'<span class="idle-result idle-exceeds combat-compare-worse">CAN NOT IDLE</span>':'<span title="Idle safety not verified">—</span>'];
   };
-  const baseSafety=new Map();
-  const newWith=row=>{
-    if (!baseline||baseline.invalid.length||baseline.safetyUnknown.size) return false;
-    if (!baseSafety.has(row.entry)) baseSafety.set(row.entry,combatOptimizeSafety(baseline,row.entry));
-    const result=baseSafety.get(row.entry);
-    return result!=null && result.margin<0;
-  };
-  const unique=distinct(defensive,Infinity);
-  const difficulty=row=>row.entry.encounters.reduce((max,encounter)=>Math.max(max,encounter.stats?.combatLevel||0),0);
-  const safer=unique.filter(row=>row.safety.margin>=0).sort((a,b)=>Number(b.entry.target.kind==='dungeon')-
-    Number(a.entry.target.kind==='dungeon')||difficulty(b)-difficulty(a)||b.safety.margin-a.safety.margin);
-  const upgrades=safer.filter(newWith);
-  const nearer=unique.filter(row=>row.safety.margin<0).slice(0,5);
-  const idleRows=(upgrades.length?[...upgrades,...safer.filter(row=>!newWith(row))]:safer).slice(0,12);
-  const defenseRow=row=>{
-    const {entry,player,safety}=row;
-    return [targetName(entry),styleName(player),details(player,entry.target),numericCell(player.protection('MelvorBase:Normal')),
-      numericCell(safety.worstDamage),numericCell(safety.threshold),numericCell(safety.margin),
-      safety.margin<0?'Above limit':newWith(row)?'<span class="idle-result idle-fit">New with this setup</span>':'<span class="idle-result idle-fit">Within limit</span>'];
-  };
-  const defenseHeaders=['Encounter','Stance','Loadout','Protection','Worst hit','Auto Eat HP','HP margin','Idle check'];
   const label=nodeLink(publicNode('Skill',xpSkill));
   const html='<h4>'+(gold?'Best net gold per hour':'Fastest training')+(!gold&&xpSkill?' <span class="combat-opt-skill">'+label+'</span>':'')+'</h4>'+
-    (ranked.length?table(['Encounter','Stance','Loadout',gold?'Net GP/h':'XP/h','Deaths/h or idle check'],distinct(ranked,10).map(row=>rowFor(row)),true):
+    (ranked.length?formatV2OriginalTable(['Encounter','Stance','Loadout',gold?'Net GP/h':'XP/h','Idle Check:'],combatOptimizeDistinctPool(ranked,10).map(rowFor),true):
       '<p>No eligible fight produced a repeatable, sampled rate for this selection.</p>')+
-    '<h4>Idle loadouts</h4>'+
-    (broadest?'<div class="combat-opt-coverage"><strong>One set for the most encounters</strong>'+
-      styleName(broadest.player)+details(broadest.player)+'<span>'+number(broadest.cleared.length)+' within limit · '+
-      number(broadest.dungeons)+' dungeons</span></div>'+
-      '<details><summary>Encounters for this set</summary><ul class="combat-opt-clears">'+broadest.cleared.map(({entry})=>
-        '<li>'+targetName(entry)+'</li>').join('')+'</ul></details>':'')+
-    (idleRows.length?table(defenseHeaders,idleRows.map(defenseRow),true):
-      '<p>No tested loadout passed the worst-case check for these targets.</p>')+
-    (nearer.length?'<details><summary>Closest fights above the Auto Eat limit</summary>'+
-      table(defenseHeaders,nearer.map(defenseRow),true)+'</details>':'')+
-    (estimates.length?'<details><summary>Benchmarks with unmodeled effects</summary><p>Normal-attack benchmark. Special effects can change these rates.</p>'+
-      table(['Encounter','Stance','Loadout',gold?'Gross GP/h':'XP/h'],distinct(estimates,10).map(row=>rowFor(row,true)),true)+'</details>':'')+
     '<details><summary>How to read the results</summary><ul>'+
     '<li>Gold finalists for individual enemies use continuous sessions; stopping at death lowers their hourly gold. Net gold subtracts food, ammo and runes at their sell value.</li>'+
     '<li>The idle check uses the worst modeled damage event after armour can break. Keep food, ammunition, runes and prayer points stocked.</li>'+
-    '<li>Unmodeled effects can keep a setup out of the idle results. The optimizer checks the saved unlocks and balances, with no time charged for earning replacement supplies.</li></ul></details>';
+    '<li>Unmodeled effects can keep a setup out of the ranked results. The optimizer checks the saved unlocks and balances, with no time charged for earning replacement supplies.</li></ul></details>';
   return {html,choices:[...choices.keys()]};
 }

@@ -195,6 +195,43 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
       assert.equal(result.boldLink,false);
       if(result.link){assert.equal(result.link,'Save Analyzer');assert.equal(result.style,'400');}
     }
+
+    await page.goto(base+'combat-simulator/');
+    const opt=page.locator('#combat-optimize');
+    assert.equal(await opt.locator('#combat-opt-run').textContent(),'Simulate');
+    assert.equal(await opt.locator('#combat-opt-target option').first().textContent(),'All Available');
+    assert.equal(await opt.locator('#combat-opt-target option[value="monsters"]').count(),0);
+    const optimizeView=await page.evaluate(()=>{
+      const player={style:'Melee',input:{slots:new Map(),stance:{id:'MelvorBase:Slash'}},activeSets:[]};
+      const enemies=byType.get('Enemy').slice(0,12);
+      const rows=enemies.map((node,i)=>({
+        entry:{target:{node}},player,rate:{xp:1200-i,net:2500-i},
+        safety:i===0?{margin:5}:i===1?{margin:-1}:i===2?null:{margin:1}
+      }));
+      const duplicates=Array.from({length:24},()=>({...rows[0]}));
+      const pool=combatOptimizeDistinctPool([...duplicates,...rows.slice(1)],24);
+      const reports=['Attack','gold'].map(skill=>{
+        const {html}=combatOptimizeMarkup({ranked:pool,hours:24},{stock:new Map()},skill,()=>null);
+        const box=document.createElement('template'); box.innerHTML=html;
+        const body=box.content.querySelector('tbody');
+        return {tables:box.content.querySelectorAll('table').length,rows:body.rows.length,
+          scores:[...body.rows].map(row=>Number(row.cells[3].dataset.sort)),
+          checks:[...body.rows].slice(0,3).map(row=>[row.cells[4].textContent,row.cells[4].firstElementChild?.className]),
+          header:box.content.querySelector('thead').textContent};
+      });
+      return {unique:new Set(pool.map(row=>row.entry)).size,reports};
+    });
+    assert.equal(optimizeView.unique,12,'Repeated gear for one target must not crowd out other encounters');
+    for(const [i,result] of optimizeView.reports.entries()){
+      assert.equal(result.tables,1);
+      assert.equal(result.rows,10);
+      assert.match(result.header,i===0?/XP\/h/:/Net GP\/h/);
+      assert.match(result.header,/Idle Check:/);
+      assert.deepEqual(result.scores,[...result.scores].sort((a,b)=>b-a));
+      assert.deepEqual(result.checks.map(([status])=>status),['CAN IDLE','CAN NOT IDLE','—']);
+      assert.match(result.checks[0][1],/combat-compare-better/);
+      assert.match(result.checks[1][1],/combat-compare-worse/);
+    }
     assert.deepEqual(errors,[]);
     if(preview){
       assert.equal((await fetch(base+'config.js')).status,404);

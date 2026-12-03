@@ -409,8 +409,8 @@ function combatPlannerPage(container,params,save) {
     '<div class="combat-fields"><label>To farm <select id="combat-opt-skill">'+
     combatOption('','Combat XP')+['Attack','Strength','Defence','Hitpoints','Ranged','Magic','Prayer','Slayer'].map(x=>combatOption(x,x+' XP')).join('')+combatOption('gold','Gold')+
     '</select></label><label>Encounter <select id="combat-opt-target"></select></label>'+
-    '<label class="combat-toggle"><input type="checkbox" id="combat-opt-safe"> Idle-safe setups only</label>'+
-    '<button type="button" id="combat-opt-run">Optimize owned gear</button></div>'+
+    '<label class="combat-toggle"><input type="checkbox" id="combat-opt-safe"> Idle Safe Only</label>'+
+    '<button type="button" id="combat-opt-run">Simulate</button></div>'+
     '<p role="status" id="combat-opt-status"></p><div id="combat-opt-results"></div></details>'+
     '<details class="combat-advanced"><summary>Simulation coverage</summary><p>Encounter rankings sample individual fights. Select an enemy to simulate continuous combat for the chosen duration. The model uses unlimited selected supplies and includes accuracy, protection, armour, combat triangle, critical hits, darkness, Auto Eat and respawn time.</p>'+
     '<p>Special attacks, ward and unsupported effects use a normal-attack benchmark. Dungeon and Slayer results combine individual fight rates; they do not give a death rate for a complete run. Costs use base sale prices and exclude prayer points and charge savings. Selected utility charms are assumed to remain stocked throughout the session. The owned gear optimizer does not search utility combinations.</p></details>';
@@ -702,8 +702,8 @@ function combatPlannerPage(container,params,save) {
   const areaIndex=new Map(idleData().areas.map(area=>[area.node.id,area]));
   let optEntries=[];
   function showOptimization() {
-    const {result,baseline,skill}=optimizeResult;
-    const rendered=combatOptimizeMarkup(result,ownedContext,baseline,skill,node=>privateWikiIcon(node,images));
+    const {result,skill}=optimizeResult;
+    const rendered=combatOptimizeMarkup(result,ownedContext,skill,node=>privateWikiIcon(node,images));
     optOutput.innerHTML=rendered.html;
     optimizeChoices=rendered.choices;
   }
@@ -714,7 +714,7 @@ function combatPlannerPage(container,params,save) {
     optOutput.replaceChildren();
     ownedContext=save?combatOwnedContext(save):null;
     optEntries=ownedContext?targets.map(target=>combatOptimizeEncounter(target,ownedContext,areaIndex)).filter(Boolean):[];
-    optTarget.innerHTML=combatOption('','All available encounters')+combatOption('monsters','All available monsters')+categories.map(category=>{
+    optTarget.innerHTML=combatOption('','All Available')+categories.map(category=>{
       const options=optEntries.map((entry,i)=>({entry,i})).filter(({entry})=>entry.target.category===category);
       return options.length?'<optgroup label="'+escape(category)+'">'+options.map(({entry:{target},i})=>
         combatOption(String(i),target.node.name+(target.area?' · '+target.area.name:''))).join('')+'</optgroup>':'';
@@ -726,12 +726,12 @@ function combatPlannerPage(container,params,save) {
   optButton.addEventListener('click',async()=>{
     if (!ownedContext || optButton.disabled) return;
     const ticket=++optimizeRun, context=ownedContext, skill=optSkill.value;
-    const entries=optTarget.value==='monsters'?optEntries.filter(entry=>!entry.target.kind):optTarget.value===''?optEntries:[optEntries[+optTarget.value]].filter(Boolean);
+    const entries=optTarget.value===''?optEntries:[optEntries[+optTarget.value]].filter(Boolean);
     if(!entries.length){optStatus.textContent='No eligible encounters found.';return;}
     const safeOnly=optSafe.checked;
     const active=()=>form.isConnected&&optimizeRun===ticket;
     const progress=message=>{ if (active()) optStatus.textContent=message; };
-    const baseline=update(root);
+    update(root);
     optButton.disabled=optTarget.disabled=optSkill.disabled=optSafe.disabled=true;
     optimizeResult=null;
     optOutput.replaceChildren();
@@ -749,7 +749,7 @@ function combatPlannerPage(container,params,save) {
       const hours=duration.validity.valid?+duration.value:+duration.defaultValue;
       const result=await combatOptimizeRank(players,entries,skill,progress,active,context,safeOnly,hours);
       if (!active()) return;
-      optimizeResult={result,baseline,skill};
+      optimizeResult={result,skill};
       showOptimization();
       progress(number(count)+' loadouts explored · '+number(players.length)+' finalists · '+number(entries.length)+' encounters checked.');
     } catch(error) {
