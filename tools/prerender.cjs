@@ -14,6 +14,8 @@ if (!shell.includes('<main id="main"></main>')) throw Error('Run python3 build.p
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const digest = s => crypto.createHash('sha256').update(s).digest('hex').slice(0,12);
 const slug = s => s.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,72) || 'entry';
+const personalRoute = '#/money?view=personal';
+const personalFile = 'money-making-guide/personal.html';
 const tools = {
   money:'money-making-guide', 'combat-simulator':'combat-simulator', idle:'can-i-idle', save:'save-analyzer',
   'save-luck':'how-lucky-are-you',completion:'completion-guide',guides:'skill-training-guides',
@@ -68,11 +70,11 @@ async function run(){
       }
       return specs;
     });
-    const requested=[['#',''],...Object.entries(tools).map(([route,name])=>['#/'+route,name]),...catalog];
+    const requested=[['#',''],...Object.entries(tools).map(([route,name])=>['#/'+route,name]),...catalog,[personalRoute,'personal']];
     const seen=new Set(), files=new Set(['index.html','app.html']), descriptors=[];
     for(const [hash,label] of requested){
       if(seen.has(hash))continue; seen.add(hash);
-      let file=label?slug(label)+'.html':'index.html';
+      let file=hash===personalRoute?personalFile:label?slug(label)+'.html':'index.html';
       if(label&&files.has(file)) file=slug(label)+'-'+digest(hash)+'.html';
       if(label&&files.has(file))throw Error('Duplicate output '+file);
       files.add(file); descriptors.push({hash,file});
@@ -125,7 +127,7 @@ async function run(){
   const links = ${JSON.stringify(links)};
   const legacyDestination = ${legacyDestination.toString()};
   const { wikiRoute, wikiCompat } = document.documentElement.dataset;
-  if (!wikiRoute && !wikiCompat && location.hash.startsWith('#/')) {
+  if (location.hash === ${JSON.stringify(personalRoute)} || (!wikiRoute && !wikiCompat && location.hash.startsWith('#/'))) {
     const destination = legacyDestination(links,location.hash);
     if (destination) {
       const next = new URL(destination, location.href);
@@ -188,9 +190,10 @@ async function run(){
     }
     for(const page of collected){
       const isHome=page.file==='index.html', pathname=cleanPath(page.file), url=new URL(pathname,origin).href;
-      const title=isHome?'Melvor 2 Wiki':page.title+' | Melvor 2 Wiki';
+      const isPersonal=page.hash===personalRoute;
+      const title=isHome?'Melvor 2 Wiki':(isPersonal?'Best for My Save | ':'')+page.title+' | Melvor 2 Wiki';
       // Account-dependent tools remain interactive, not stand-alone search landing pages.
-      const indexable=!['save-analyzer.html','how-lucky-are-you.html','privacy.html'].includes(page.file);
+      const indexable=!isPersonal&&!['save-analyzer.html','how-lucky-are-you.html','privacy.html'].includes(page.file);
       const html=(isHome?template:articleBase(template))
         .replace('<html lang="en">',()=>'<html lang="en"'+(isHome?'':' data-wiki-route="'+esc(page.hash)+'"')+'>')
         .replace('<main id="main"></main>',()=>'<main id="main">'+normalizeLinks(page.article,pathname)+'</main>')
@@ -204,7 +207,7 @@ async function run(){
         .replace(/(<meta property="og:title" content=")[^"]+/,(_,head)=>head+esc(title))
         .replace('</head>',()=>!indexable&&!preview?'<meta name="robots" content="noindex, follow">\n</head>':'</head>');
       write(pathname.slice(1)+'index.html',normalizeLinks(html,pathname));
-      if(!isHome) alias(page.file,pathname,title,indexable);
+      if(!isHome&&!isPersonal) alias(page.file,pathname,title,indexable);
       if(indexable)sitemap.push(url);
     }
     const legacyShell = articleBase(template)

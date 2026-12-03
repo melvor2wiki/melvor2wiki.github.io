@@ -75,6 +75,20 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     assert.equal(await page.evaluate(()=>document.baseURI),base);
     const bad=await page.locator('a[href^="/"][href$=".html"]').count();
     assert.equal(bad,0,'No flat .html URLs in navigation');
+
+    await page.goto(base+'money-making-guide/');
+    const personal = page.getByRole('link',{name:'Best for My Save',exact:true});
+    await personal.waitFor();
+    assert.equal(await personal.getAttribute('href'),'/money-making-guide/personal/');
+    await page.evaluate(()=>wikiSaveCache('write','safe-test-value','seo-route-test'));
+    await page.goto(base+'app/#/money?view=personal');
+    await page.waitForURL(/money-making-guide\/personal\/$/,{timeout:6000});
+    await page.locator('[data-personal-money]').waitFor({state:'attached'});
+    assert.equal(await personal.getAttribute('aria-current'),'page');
+    assert.equal(await page.evaluate(()=>wikiSaveCache('read',null,'seo-route-test')),'safe-test-value');
+    await page.evaluate(()=>wikiSaveCache('remove',null,'seo-route-test'));
+    assert.equal(await page.locator('meta[name=robots]').count(),1);
+    assert(!(await(await fetch(base+'sitemap.xml')).text()).includes('/money-making-guide/personal/'));
     assert.deepEqual(errors,[]);
     if(preview){
       assert.equal((await fetch(base+'config.js')).status,404);
