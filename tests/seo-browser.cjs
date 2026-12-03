@@ -146,6 +146,21 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     await page.locator('#wiki-save-string').fill('bad!');
     await page.locator('[data-import-save-string]').evaluate(el=>el.click());
     await page.waitForFunction(()=>document.querySelector('.save-paste-status')?.textContent.includes('Could not read the save string'));
+
+    for (const route of ['combat-simulator/','save-analyzer/']) {
+      const expected=(route==='combat-simulator/');
+      const html=await(await fetch(base+route)).text();
+      assert.equal((html.match(/id="wiki-save-date"/g)||[]).length,1,route+' should have one save date');
+      assert.equal(html.includes('class="save-overview-status"'),expected,route+' combat-only status line');
+      if(expected){
+        assert.match(html, /class="save-overview-status"[^>]*><span id="wiki-save-date"[^>]*><\/span> <a href="\/save-analyzer\/">Save Analyzer<\/a><\/p>/);
+        assert(html.indexOf('id="wiki-save-date"')<html.indexOf('id="wiki-save-file"'), 'Date should be above the file picker');
+      }
+    }
+    await page.goto(base+'combat-simulator/');
+    const saveStatus=page.locator('.save-overview-status');
+    await saveStatus.getByRole('link',{name:'Save Analyzer',exact:true}).waitFor();
+    assert.equal(await saveStatus.getByRole('link',{name:'Save Analyzer',exact:true}).getAttribute('href'),'/save-analyzer/');
     assert.deepEqual(errors,[]);
     if(preview){
       assert.equal((await fetch(base+'config.js')).status,404);

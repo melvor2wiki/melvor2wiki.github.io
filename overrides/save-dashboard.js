@@ -531,7 +531,7 @@ function wikiLocalSaveStart(){
   });
 }
 
-function wikiSaveControls(settings=false){
+function wikiSaveControls(settings=false, topDate=false){
   // Every save-aware tool accepts both a local file and a pasted save string.
   const picker='<div class="save-controls"><label for="wiki-save-file">Save (.sav or .bak)</label>'+
     '<input type="file" id="wiki-save-file" accept=".sav,.bak,application/octet-stream"></div>'+
@@ -540,13 +540,15 @@ function wikiSaveControls(settings=false){
     '<label for="wiki-save-string">Paste Save String</label>'+
     '<div class="save-paste-row"><textarea id="wiki-save-string" rows="1" data-save-string autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>'+
     '<button type="button" data-import-save-string>Import string</button></div>'+
-    (settings?'<div class="save-controls save-import-footer" data-save-restoring><button id="wiki-save-clear" type="button" hidden>Clear save</button><span id="wiki-save-date" hidden></span></div>':'')+
+    (settings?'<div class="save-controls save-import-footer" data-save-restoring><button id="wiki-save-clear" type="button" hidden>Clear save</button>'+
+      (topDate?'':'<span id="wiki-save-date" hidden></span>')+'</div>':'')+
     '<p class="save-paste-status" role="status"></p>'+
     '<details class="save-paste-instructions"><summary>Where to find the save string</summary>'+
     '<div class="save-paste-help"><p>In Melvor Idle 2, open the <strong>Character menu</strong> in the top-right corner and select <strong>Copy Save String to Clipboard</strong>.</p>'+
     '<img src="assets/save-string-menu.png" width="219" height="115" loading="lazy" alt="Character menu with Copy Save String to Clipboard"></div></details></div>';
   if(!settings)return '<div data-save-overview class="save-overview"><p class="save-overview-status" data-save-restoring><span data-save-overview-info></span> <a href="#/save">Save Analyzer</a></p>'+picker+paste+'</div>';
-  return '<div class="save-file-panel">'+picker+paste+
+  const combatStatus=topDate?'<p class="save-overview-status" data-save-restoring><span id="wiki-save-date" data-save-overview-info></span> <a href="#/save">Save Analyzer</a></p>':'';
+  return '<div class="save-file-panel">'+combatStatus+picker+paste+
     '<details class="save-steam-path"><summary>Steam folder path</summary>'+wikiSaveFolderHelp()+'</details></div>';
 }
 
@@ -610,13 +612,14 @@ function wikiBindSaveControls(container,render){
     },true);
     return;
   }
-  const date=container.querySelector('#wiki-save-date');
+  const date=container.querySelector('#wiki-save-date'),topStatus=date.closest('.save-overview-status');
   wikiBindSaveFolderHelp(container);
   wikiLocalSaveWatch(field,state=>{
     clear.closest('[data-save-restoring]')?.removeAttribute('data-save-restoring');
     clear.hidden=!state.record;
-    date.textContent=displayDate(state.record);
+    date.textContent=displayDate(state.record)||(topStatus?(state.record?'Save loaded':'No save loaded.'):'');
     date.hidden=!date.textContent;
+    topStatus?.removeAttribute('data-save-restoring');
     if(state.cacheFailed&&!state.record)status.textContent='Could not restore the previous import. Choose the save again.';
     if(previous!==state.record){previous=state.record;render(state.record?.save||null,state.record);}
   },true);
@@ -668,7 +671,7 @@ function wikiSavePage(params,legacyCombat=false,subpage=''){
   const coins=publicNode('Currency','GoldPieces'),orb=publicNode('Item','DrownedOrb');
   const shortcuts=combatMode?'':links([['#/idle',wikiIdleIcon()+'Can I Idle?'],['#/combat-simulator',combatStatsArt('AttacksIcon')+'Combat Simulator'],
     ['#/money?view=personal',(coins?icon(coins):'')+'Money Making'],['#/save-luck',(orb?icon(orb):'')+'How Lucky Are You?',selected?.[0]==='luck'],['#/completion?save=1',completionGuideIcon()+'100% Completion Guide']]);
-  main.innerHTML='<h1>'+(combatMode?'Combat Simulator':selected?.[1]||'Save Analyzer')+'</h1>'+wikiSaveControls(combatMode||!selected)+shortcuts+pages+
+  main.innerHTML='<h1>'+(combatMode?'Combat Simulator':selected?.[1]||'Save Analyzer')+'</h1>'+wikiSaveControls(combatMode||!selected,combatMode)+shortcuts+pages+
     '<div id="wiki-save-report"></div>';
   const report=main.querySelector('#wiki-save-report');
   const combat=combatMode?combatPlannerPage(report,params,null):null;
