@@ -16,11 +16,11 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     browser=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{});
     const raw=await browser.newPage({javaScriptEnabled:false,viewport:{width:390,height:844}});
     await raw.goto(base); await raw.getByText('Welcome to the Melvor 2 Wiki!',{exact:true}).waitFor();
-    const guideLink = await raw.locator('a[href="money-making-guide.html"]:visible').first().getAttribute('href');
+    const guideLink = await raw.locator('a[href="/money-making-guide/"]:visible').first().getAttribute('href');
     await raw.goto(new URL(guideLink, raw.url()).href);
-    assert.match(raw.url(),/money-making-guide\.html$/);
+    assert.match(raw.url(),/money-making-guide\/$/);
     await raw.locator('main h1').filter({hasText:'Money Making Guide'}).waitFor();
-    const item=[...(await(await fetch(base+'sitemap.xml')).text()).matchAll(/<loc>[^<]+\/(item-[^<]+\.html)<\/loc>/g)][0]?.[1];
+    const item=[...(await(await fetch(base+'sitemap.xml')).text()).matchAll(/<loc>[^<]+\/(item-[^<]+\/)<\/loc>/g)][0]?.[1];
     assert(item,'sitemap contains item pages');
     await raw.goto(base+item);
     const title=await raw.locator('main h1').innerText(); assert(title.trim().length>0);
@@ -28,15 +28,20 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     const page=await browser.newPage();
     await page.route('**/*',r=>r.request().url().startsWith(base) ? r.continue() : r.abort());
     const errors=[];
+    page.on('response',response=>{
+      const url=new URL(response.url());
+      if(response.status()>=400 && url.origin===new URL(base).origin && /\.(?:js|css)$/.test(url.pathname))
+        errors.push('Failed asset '+url.pathname+' '+response.status());
+    });
     page.on('pageerror',e=>errors.push(e.message));
     await page.goto(base+'#/money');
-    await page.waitForURL(/money-making-guide\.html$/);
+    await page.waitForURL(/money-making-guide\/$/);
     await page.locator('main h1').filter({hasText:'Money Making Guide'}).waitFor();
     const selector='#wiki-number-format';
     await page.locator(selector).selectOption('en-US');
     await page.waitForLoadState();
     await page.goto(base+'#/combat-planner');
-    await page.waitForURL(/combat-simulator\.html$/);
+    await page.waitForURL(/combat-simulator\/$/);
     await page.locator('main h1').filter({hasText:'Combat Simulator'}).waitFor();
     assert.equal(await page.locator(selector).inputValue(),'en-US','locale persists across clean pages');
     await page.goto(base+item);
@@ -44,19 +49,32 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
 
     // Parameterized views must preserve UI state and keep fragments off the server.
     await page.goto(base+'#/cerca?q=bronze');
-    await page.waitForURL(/app\.html#\/cerca\?q=bronze$/,{timeout:6000});
+    await page.waitForURL(/app\/#\/cerca\?q=bronze$/,{timeout:6000});
     await page.locator('main h1').filter({hasText:'Results for'}).waitFor();
     assert.equal(await page.locator('#query').inputValue(),'bronze');
     assert.equal(await page.locator('meta[name=robots]').count(),1);
     await page.goto(base+'#/categoria?id=items&pagina=2');
-    await page.waitForURL(/app\.html#\/categoria\?id=items&pagina=2$/);
+    await page.waitForURL(/app\/#\/categoria\?id=items&pagina=2$/);
     await page.locator('main h1').filter({hasText:'Items'}).waitFor();
     await page.goto(base+'#/famiglia?id=ArtisanRecipe');
-    await page.waitForURL(/app\.html#\/famiglia\?id=ArtisanRecipe$/);
+    await page.waitForURL(/app\/#\/famiglia\?id=ArtisanRecipe$/);
     await page.locator('main h1').filter({hasText:'Artisan Recipe'}).waitFor();
     await page.goto(base+'#/scheda?id=Skill%2FMelvorBase%3AThieving');
-    await page.waitForURL(/skill-thieving\.html$/);
+    await page.waitForURL(/skill-thieving\/$/);
     await page.locator('main h1').filter({hasText:'Thieving'}).waitFor();
+
+    // Last release's .html bookmarks must also migrate without losing URL state.
+    await page.goto(base+'combat-simulator.html?source=bookmark');
+    await page.waitForURL(/combat-simulator\/\?source=bookmark$/);
+    await page.locator('#combat-planner').waitFor();
+    await page.goto(base+'app.html#/cerca?q=bronze');
+    await page.waitForURL(/app\/#\/cerca\?q=bronze$/);
+    assert.equal(await page.locator('#query').inputValue(),'bronze');
+    await page.goto(base+'skill-thieving.html#skill-reference');
+    await page.waitForURL(/skill-thieving\/#skill-reference$/);
+    assert.equal(await page.evaluate(()=>document.baseURI),base);
+    const bad=await page.locator('a[href^="/"][href$=".html"]').count();
+    assert.equal(bad,0,'No flat .html URLs in navigation');
     assert.deepEqual(errors,[]);
     if(preview){
       assert.equal((await fetch(base+'config.js')).status,404);

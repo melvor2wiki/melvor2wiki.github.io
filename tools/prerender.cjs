@@ -30,10 +30,15 @@ function legacyDestination(links, hash) {
     const key = hash.slice(0,mark)+'?'+params;
     if (Object.hasOwn(links,key)) return links[key];
   }
-  return 'app.html'+hash;
+  return '/app/'+hash;
 }
 const flat = s => s.replace(/\s+/g,' ').trim();
-const write = (p,s) => fs.writeFileSync(path.join(output,p),s);
+const write = (p,s) => {
+  const file=path.join(output,p);
+  fs.mkdirSync(path.dirname(file),{recursive:true});
+  fs.writeFileSync(file,s);
+};
+const cleanPath = file => file==='index.html' ? '/' : '/'+file.replace(/\.html$/,'/');
 async function run(){
   const server = http.createServer((req,res)=>{
     const filename = new URL(req.url,'http://localhost').pathname.slice(1) || 'index.html';
@@ -94,15 +99,15 @@ async function run(){
       collected.push(...records);
       if (i % 250 === 0) console.log('Rendered', i + records.length, 'of', descriptors.length);
     }
-    const links=Object.fromEntries(collected.map(({hash,file})=>[hash,file==='index.html'?'./':file]));
+    const links=Object.fromEntries(collected.map(({hash,file})=>[hash,cleanPath(file)]));
     // Earlier simulator bookmarks use the old route name.
     links['#/combat-planner']=links['#/combat-simulator'];
     links['#/categoria?id=pets']=links['#/pets'];
     links['#/famiglia?id=Pet']=links['#/pets'];
     links['#/famiglia?id=Enemy']=links['#/categoria?id=enemies'];
-    const normalizeLinks = s => s.replace(/(\bhref=")(#[^"]*)"/g,(_,attr,hash)=>{
+    const normalizeLinks = (s,pathname) => s.replace(/(\bhref=")(#[^"]*)"/g,(_,attr,hash)=>{
       const decoded=hash.replaceAll('&amp;','&');
-      return attr+esc(legacyDestination(links,decoded) ?? decoded)+'"';
+      return attr+esc(legacyDestination(links,decoded) ?? (pathname==='/' ? decoded : pathname+decoded))+'"';
     });
     const appFile=path.join(output,'app.js');
     let app=fs.readFileSync(appFile,'utf8');
@@ -111,7 +116,9 @@ async function run(){
     if (!app.includes('location.hash.slice(2).split')) throw Error('Unexpected router source');
     app=app.replaceAll('location.hash.slice(2).split','wikiPageHash().slice(2).split')
       .replaceAll("location.hash||'#'","wikiPageHash()||'#'")
-      .replace('!location.hash || location.hash === "#"','!wikiPageHash()');
+      .replace('!location.hash || location.hash === "#"','!wikiPageHash()')
+      .replace("history.replaceState(history.state, '', nextHash)",
+        "history.replaceState(history.state, '', location.pathname + location.search + nextHash)");
     write('app.js',app);
     const runtime = `'use strict';
 (() => {
@@ -132,16 +139,41 @@ async function run(){
     const anchors = [...root.querySelectorAll('a[href^="#"]')];
     if (root.matches('a[href^="#"]')) anchors.push(root);
     for (const a of anchors) {
-      const next = legacyDestination(links,a.getAttribute('href'));
-      if (next) a.setAttribute('href', next);
+      const hash=a.getAttribute('href');
+      const next=legacyDestination(links,hash);
+      a.setAttribute('href', next ?? location.pathname + location.search + hash);
     }
   };
+  document.addEventListener('click',event=>{
+    if (event.defaultPrevented || !location.hash.startsWith('#/')) return;
+    const a=event.target.closest('a[href]');
+    if (!a || a.origin!==location.origin || a.pathname!==location.pathname || !a.hash || a.hash.startsWith('#/')) return;
+    let id;
+    try { id=decodeURIComponent(a.hash.slice(1)); } catch { return; }
+    const target=document.getElementById(id);
+    if(target){ event.preventDefault(); target.scrollIntoView(); }
+  });
   rewrite(document.body);
   new MutationObserver(records => records.forEach(record => record.addedNodes.forEach(rewrite)))
     .observe(document.body,{childList:true,subtree:true});
 })();
 `;
     write('wiki-clean-links.js',runtime);
+    const redirect = "'use strict';\nconst next = new URL(document.documentElement.dataset.wikiDestination, location.origin);\nnext.search = location.search;\nnext.hash = location.hash;\nif (next.origin === location.origin) location.replace(next.href);\n";
+    write('wiki-url-redirect.js',redirect);
+    const alias = (file,pathname,title,indexable) => write(file,
+      '<!doctype html><html lang="en" data-wiki-destination="'+esc(pathname)+'"><head><meta charset="utf-8">'+
+      '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'self\'; base-uri \'none\'">'+
+      '<meta name="viewport" content="width=device-width, initial-scale=1">'+
+      '<title>'+esc(title)+'</title>'+
+      '<link rel="canonical" href="'+esc(new URL(pathname,origin).href)+'">'+
+      (preview||!indexable?'<meta name="robots" content="noindex, follow">':'')+
+      '<script src="/wiki-url-redirect.js?v='+digest(redirect)+'"></script>'+
+      '<noscript><meta http-equiv="refresh" content="0; url='+esc(pathname)+'"></noscript>'+
+      '</head><body><p>This page has moved. <a href="'+esc(pathname)+'">'+esc(title)+'</a></p></body></html>\n');
+    // Keep browser assets rooted at the origin while articles live in directories.
+    const articleBase = html => html.replace("base-uri 'none'","base-uri 'self'")
+      .replace('  <meta name="referrer"', '  <base href="/">\n  <meta name="referrer"');
     const sitemap=[];
     let template=shell.replace(/app\.js\?v=[a-f0-9]+/,'app.js?v='+digest(app))
       .replace('</body>', '<script src="wiki-clean-links.js?v='+digest(runtime)+'"></script>\n</body>');
@@ -155,31 +187,33 @@ async function run(){
       for(const filename of fs.readdirSync(output))if(/^google[a-f0-9]+\.html$/.test(filename))fs.rmSync(path.join(output,filename));
     }
     for(const page of collected){
-      const isHome=page.file==='index.html', url=new URL(isHome?'':page.file,origin).href;
+      const isHome=page.file==='index.html', pathname=cleanPath(page.file), url=new URL(pathname,origin).href;
       const title=isHome?'Melvor 2 Wiki':page.title+' | Melvor 2 Wiki';
       // Account-dependent tools remain interactive, not stand-alone search landing pages.
       const indexable=!['save-analyzer.html','how-lucky-are-you.html','privacy.html'].includes(page.file);
-      const html=template
+      const html=(isHome?template:articleBase(template))
         .replace('<html lang="en">',()=>'<html lang="en"'+(isHome?'':' data-wiki-route="'+esc(page.hash)+'"')+'>')
-        .replace('<main id="main"></main>',()=>'<main id="main">'+normalizeLinks(page.article)+'</main>')
+        .replace('<main id="main"></main>',()=>'<main id="main">'+normalizeLinks(page.article,pathname)+'</main>')
         .replace('id="brand-icon"></span>','id="brand-icon"><img alt="" src="favicon.png"></span>')
         .replace('id="wiki-logo-icon"></span>','id="wiki-logo-icon"><img alt="" src="favicon.png"></span>')
-        .replace('<nav id="nav" aria-label="Database Categories"></nav>',()=>'<nav id="nav" aria-label="Database Categories">'+normalizeLinks(page.navigation||'')+'</nav>')
+        .replace('<nav id="nav" aria-label="Database Categories"></nav>',()=>'<nav id="nav" aria-label="Database Categories">'+normalizeLinks(page.navigation||'',pathname)+'</nav>')
         .replace('<title>Melvor 2 Wiki</title>',()=>'<title>'+esc(title)+'</title>')
         .replace(/(<meta name="description" content=")[^"]+/,(_,head)=>head+esc(flat(page.description).slice(0,165)))
         .replace(/(<link rel="canonical" href=")[^"]+/,(_,head)=>head+url)
         .replace(/(<meta property="og:url" content=")[^"]+/,(_,head)=>head+url)
         .replace(/(<meta property="og:title" content=")[^"]+/,(_,head)=>head+esc(title))
         .replace('</head>',()=>!indexable&&!preview?'<meta name="robots" content="noindex, follow">\n</head>':'</head>');
-      write(page.file,normalizeLinks(html));
+      write(pathname.slice(1)+'index.html',normalizeLinks(html,pathname));
+      if(!isHome) alias(page.file,pathname,title,indexable);
       if(indexable)sitemap.push(url);
     }
-    const legacyShell = template
+    const legacyShell = articleBase(template)
       .replace('<html lang="en">','<html lang="en" data-wiki-compat="true">')
       .replace('<link rel="canonical" href="'+origin+'">','')
       .replace('<main id="main"></main>', '<main id="main"><noscript><p>This interactive view needs JavaScript. <a href="./">Read the wiki home and guides instead.</a></p></noscript></main>')
       .replace('</head>',()=>preview?'</head>':'<meta name="robots" content="noindex, follow">\n</head>');
-    write('app.html',normalizeLinks(legacyShell));
+    write('app/index.html',normalizeLinks(legacyShell,'/app/'));
+    alias('app.html','/app/','Interactive Melvor 2 Wiki',false);
     write('sitemap.xml','<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+sitemap.map(url=>'  <url><loc>'+esc(url)+'</loc></url>').join('\n')+'\n</urlset>\n');
     write('robots.txt',preview?'User-agent: *\nAllow: /\n':'User-agent: *\nAllow: /\nSitemap: '+origin+'sitemap.xml\n');
     console.log('Rendered '+collected.length+' pages; '+sitemap.length+' URLs in the candidate sitemap.');

@@ -40,8 +40,9 @@ Reader-facing page sources are in `overrides/wiki-format.*`, `overrides/entity-p
 ## SEO preview (isolated branch)
 
 The static preview reuses the site's renderer to write HTML for the home, curated
-guides, tools, categories and supported game reference pages. Clean links serve
-complete HTML before JavaScript. The same browser app still handles saves, filters,
+guides, tools, categories and supported game reference pages. Clean directory URLs serve
+complete HTML before JavaScript. Previous flat .html addresses redirect to the
+new directories, retaining their query and fragment. The same browser app still handles saves, filters,
 simulations and stateful fragment URLs. Known legacy bookmarks forward to their
 clean equivalents. All other legacy fragments forward to the compatibility page
 with the original fragment intact (filters, searches and personalized views are
