@@ -43,7 +43,7 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     await raw.goto(base+item);
     const title=await raw.locator('main h1').innerText(); assert(title.trim().length>0);
     if(preview) assert.equal(await raw.locator('meta[name=robots]').getAttribute('content'),'noindex, nofollow');
-    const page=await browser.newPage();
+    const page=await (await browser.newContext()).newPage();
     await page.route('**/*',r=>r.request().url().startsWith(base) ? r.continue() : r.abort());
     const errors=[];
     page.on('response',response=>{
@@ -144,6 +144,40 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     await page.goBack();
     await page.waitForURL(base);
     await page.getByText('Welcome to the Melvor 2 Wiki!',{exact:true}).waitFor();
+
+    // Exercise a real compressed synthetic save through the normal IndexedDB restore.
+    const saveI32=value=>{const b=Buffer.alloc(4);b.writeInt32LE(value);return b;};
+    const saveName=value=>Buffer.concat([Buffer.from([Buffer.byteLength(value)]),Buffer.from(value)]);
+    const saveRegion=value=>Buffer.concat([saveI32(value.length),value]);
+    const saveComponent=Buffer.concat([saveI32(1),saveName('Experience'),saveRegion(Buffer.alloc(8))]);
+    const compressed=require('node:zlib').brotliCompressSync(Buffer.concat([
+      saveI32(33),Buffer.alloc(16),saveName('Reload Test'),saveName('MelvorBase:Standard'),Buffer.alloc(8),
+      Buffer.alloc(4),saveI32(1),Buffer.alloc(17),saveI32(1),saveName('MelvorBase:Woodcutting'),saveRegion(saveComponent),
+    ]));
+    await page.evaluate(bytes=>wikiSaveCache('write',new File([new Uint8Array(bytes)],'test.sav')),Array.from(compressed));
+    const cold=await page.context().newPage();
+    let releaseWelcomeData;
+    const welcomeDataHold=new Promise(resolve=>{releaseWelcomeData=resolve;});
+    await cold.route('**/data.js?*',async request=>{await welcomeDataHold;await request.continue();});
+    try {
+      await cold.goto(base,{waitUntil:'commit'});
+      await cold.getByRole('heading',{name:'Main Navigation',exact:true}).waitFor();
+      await cold.waitForFunction(()=>[...document.styleSheets].some(sheet=>sheet.href?.includes('style.css')));
+      assert.equal(await cold.locator('#wiki-welcome-player').isVisible(),false,
+        'A saved player must not see the generic welcome while the game data loads');
+    } finally {releaseWelcomeData();}
+    await cold.getByRole('heading',{name:'Welcome, Reload Test!',exact:true}).waitFor();
+    await cold.evaluate(()=>window.__sameWelcomeDocument=1);
+    await cold.locator('a[href="/combat-simulator/"]').first().evaluate(anchor=>anchor.click());
+    await cold.waitForURL(base+'combat-simulator/');
+    await cold.goBack();
+    await cold.waitForURL(base);
+    assert.equal(await cold.evaluate(()=>window.__sameWelcomeDocument),1);
+    await cold.getByRole('heading',{name:'Welcome, Reload Test!',exact:true}).waitFor();
+    await cold.evaluate(()=>wikiSaveCache('remove'));
+    await cold.reload();
+    await cold.getByRole('heading',{name:'Welcome to the Melvor 2 Wiki!',exact:true}).waitFor();
+    await cold.close();
 
     const slow = await browser.newPage();
     await slow.route('**/app.js?*',async request=>{

@@ -331,11 +331,19 @@ function anvilDetail(node) {
   const baseChance = anvilRewardChance(node, d.CollectableWeight);
   const restrictions = (d.DisallowedCategories || []).map(human).map(escape).join(', ');
   const smithing = entityV2Named('Skill','Smithing');
-  const unlockBody = constellation && major
-    ? '<p>Study '+link(constellation,true)+' in Astrology, activate '+number(constellation.data.MinorNodesPerMajorNode)+
-      ' minor nodes, then select '+link(major)+'.</p><p><strong>To study '+escape(constellation.name)+':</strong> '+
-      entityV2Requirements(constellation)+'; '+entityV2Requirements({...constellation,data:{Requirements:constellation.data.SecondaryRequirements}})+'.</p>'
-    : '<p>Check Astrology for the required major node.</p>';
+  let unlockBody = '<p>Check Astrology for the required major node.</p>';
+  if (constellation && major) {
+    const {Requirements: primary = [], SecondaryRequirements: secondary = []} = constellation.data;
+    const alternateLevels = primary.length === 1 && secondary.length === 2 && secondary[1].Data?.IsOr &&
+      [...primary,...secondary].every(req => bare(req.Type)==='Level');
+    const prerequisites = alternateLevels
+      ? ' You need '+wikiTaskCondition(primary[0],constellation)+' and either '+wikiTaskCondition(secondary[0],constellation)+
+        ' or '+wikiTaskCondition(secondary[1],constellation)+'.'
+      : '<div>'+entityV2Requirements(constellation)+
+        entityV2Requirements({...constellation,data:{Requirements:secondary}})+'</div>';
+    unlockBody = '<ol><li>Study '+link(constellation,true)+' in Astrology.'+prerequisites+
+      '</li><li>Activate '+number(constellation.data.MinorNodesPerMajorNode)+' minor nodes, then select '+link(major)+'.</li></ol>';
+  }
   const rewardRows = [
     ['Bonus Smithing XP',lootChanceCell(anvilRewardChance(node,d.BonusXpWeight)),number(d.BonusXpMultiplier)+'× base XP'],
     ['Bonus sale value',lootChanceCell(anvilRewardChance(node,d.BonusSaleValueWeight)),number(d.BonusSaleValueMultiplier)+'× base sell price'],

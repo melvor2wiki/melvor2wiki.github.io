@@ -704,5 +704,6 @@ function wikiSaveHomeWelcome(){
   const title=document.querySelector('#wiki-welcome-player');
   if(title)wikiLocalSaveWatch(title,state=>{
     title.textContent=state.record?.save.character?'Welcome, '+state.record.save.character+'!':'Welcome to the Melvor 2 Wiki!';
-  });
+    title.removeAttribute('data-wiki-welcome-pending');
+  },true);
 }

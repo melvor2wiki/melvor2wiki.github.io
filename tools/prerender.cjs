@@ -132,6 +132,11 @@ async function run(){
             savedStatus.parentElement.setAttribute('data-save-restoring','');
           }
           copy.querySelector('.save-import-footer')?.setAttribute('data-save-restoring','');
+          const welcome=copy.querySelector('#wiki-welcome-player');
+          if(welcome) {
+            welcome.textContent='Welcome to the Melvor 2 Wiki!';
+            welcome.setAttribute('data-wiki-welcome-pending','');
+          }
 
           const paragraphs=[...copy.querySelectorAll('p')].map(p=>p.textContent).filter(p=>p.trim().length>85);
           const flags={};

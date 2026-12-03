@@ -156,3 +156,9 @@
 .save-overview-status[data-save-restoring],
 .save-import-footer[data-save-restoring] { visibility: hidden; }
 [data-personal-money]:empty { min-block-size: 3rem; }
+
+/* Keep the home layout stable without showing the generic greeting before
+   local save restoration. The static greeting stays readable without scripts. */
+@media (scripting: enabled) {
+  #wiki-welcome-player[data-wiki-welcome-pending] { visibility: hidden; }
+}

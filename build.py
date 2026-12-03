@@ -283,7 +283,7 @@ app = app.replace('>Experience Table</a>', '>XP Table</a>').replace('<h1>Experie
 app = app.replace('table(["Level", "Cumulative XP", "XP from Previous Level"], rows, true);',
     '\'<div class="xp-table-grid">\' + [rows.slice(0,50),rows.slice(50)].map(part=>table(["LVL","Cumulative XP","XP from Previous Level"],part,true)).join("") + \'</div>\';')
 app = app.replace('+ escape(title) +\n  \':</strong> \'', '+ (title==="Combat" ? navGroup("combat") : escape(title)) +\n  \':</strong> \'')
-app = app.replace('<h2>Welcome to the Melvor 2 Wiki!</h2>', '<h2 id="wiki-welcome-player">Welcome to the Melvor 2 Wiki!</h2>')
+app = app.replace('<h2>Welcome to the Melvor 2 Wiki!</h2>', '<h2 id="wiki-welcome-player" data-wiki-welcome-pending>Welcome to the Melvor 2 Wiki!</h2>')
 app = app.replace('    \'<a href="#/famiglie">Game Data Index</a>\',\n', '')
 app, outline_count = re.subn(r'  const outline = document.getElementById\("article-outline"\);\n.*?(?=  publicFinishPage\(\);)', '', app, flags=re.S)
 assert outline_count == 1
