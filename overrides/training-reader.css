@@ -2,3 +2,7 @@
 
 .mining-source-choices { display:flex; flex-wrap:wrap; gap:.35rem .8rem; }
 .mining-source-choices label { display:inline-flex; align-items:center; gap:.25rem; }
+
+#training-plan .training-chest-keys{margin:12px 0;padding:8px 12px;min-width:0}
+.training-chest-keys label{display:inline-flex;align-items:center;gap:4px;margin:2px 12px 2px 0}
+.training-chest-keys p{margin:6px 0 0;font-size:.92em}

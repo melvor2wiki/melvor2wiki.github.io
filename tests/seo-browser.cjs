@@ -94,6 +94,70 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     const huntLevels=await page.locator('#leveling table tbody tr td:first-child').allTextContents();
     assert.ok(huntLevels.length&&/^66(?:–|$)/.test(huntLevels[0]));
     assert.ok(huntLevels.flatMap(label=>label.split('–').map(Number)).every(level=>level>=66&&level<=80));
+    // Key choices alter the real plan, rather than only adding an explanatory note.
+    await raw.goto(base+'training-thieving/');
+    const rawChests=raw.locator('#training-chest-comparison tbody tr');
+    assert.equal(await rawChests.count(),4);
+    assert.deepEqual((await rawChests.locator('td:first-child').allTextContents()).map(text=>text.trim()),
+      ['Locked Thug Chest','Locked Ranchers Chest','Locked Bank Chest','Locked Beast Chest']);
+    assert.equal(await rawChests.filter({hasText:'+500 Stealth'}).count(),4);
+    assert.equal(await rawChests.filter({hasText:'+50 Fortune'}).count(),4);
+    assert.equal(await rawChests.getByText('Key halves',{exact:true}).count(),4);
+    await page.goto(base+'training-thieving/');
+    const thieving=page.locator('#training-plan');
+    const chestRoute=page.locator('#training-plan-result');
+    const chestFrom=thieving.locator('[name=from]');
+    await chestFrom.fill('64');
+    await page.getByRole('heading',{name:'Training (64–99)',exact:true}).waitFor();
+    const ranchKey=thieving.getByRole('checkbox',{name:'Ranchers Chest Key'});
+    const bankKey=thieving.getByRole('checkbox',{name:'Bank Chest Key'});
+    const beastKey=thieving.getByRole('checkbox',{name:'Beast Chest Key'});
+    assert.equal(await ranchKey.isChecked(),false);
+    assert.equal(await chestRoute.getByRole('link',{name:'Ranchers Chest Key'}).count(),0);
+    const chestComparison=page.locator('#training-chest-comparison tbody');
+    const bank=chestComparison.getByRole('row').filter({hasText:'Locked Bank Chest'});
+    assert.match(await bank.locator('td').nth(3).textContent(),/49[.,]29% success/);
+    assert.match(await bank.locator('td').nth(4).textContent(),/12[.,]18% success/);
+    assert.match(await bank.locator('td').nth(4).textContent(),/picks\/h/);
+    await ranchKey.check();
+    await chestRoute.getByRole('link',{name:'Ranchers Chest Key'}).waitFor();
+    await bankKey.check();
+    await ranchKey.uncheck();
+    await chestRoute.getByRole('link',{name:'Bank Chest Key'}).waitFor();
+    const estimate=mode=>thieving.locator('[data-training-estimate="'+mode+'"]').textContent();
+    assert.equal(await thieving.getByRole('radio').count(),4);
+    assert.notEqual(await estimate('keys-picks'),await estimate('picks-only'));
+    await thieving.getByRole('radio',{name:/No keys or Lockpicks/}).check();
+    await chestRoute.getByRole('link',{name:'Stone Mason'}).waitFor();
+    assert.equal(await chestRoute.getByRole('link',{name:/Chest Key|Lockpick/}).count(),0);
+    assert.equal(await chestRoute.getByRole('link',{name:/Shark/}).count(),0,'Unlimited food adds no gathering steps');
+    await thieving.getByRole('radio',{name:/Your keys, no Lockpicks/}).check();
+    await chestRoute.getByRole('link',{name:'Bank Chest Key'}).waitFor();
+    assert.equal(await chestRoute.getByRole('link',{name:'Lockpick'}).count(),0);
+    await thieving.getByRole('radio',{name:/Your keys \+ Lockpicks/}).check();
+    const beast=chestComparison.getByRole('row').filter({hasText:'Locked Beast Chest'});
+    await beastKey.check();
+    assert.match(await beast.locator('td').nth(3).textContent(),/Locked/);
+    await thieving.locator('[name=hunting]').fill('80');
+    await beast.getByText(/success/).first().waitFor();
+    assert.match(await beast.locator('td').nth(1).textContent(),/Hunting 80/);
+    assert.ok((await chestRoute.locator('tbody td:first-child').allTextContents()).every(text=>Number(text.split(' → ')[0])>=64));
+    // Lockpicks are counted per attempt, and their source time is part of the optimizer.
+    const modeled=await page.evaluate(()=>{
+      const chest=trainingChestRows().find(x=>x.key.id==='MelvorBase:BankChestKey');
+      const action=readerCandidates('Thieving').find(x=>x.id===chest.node.id);
+      const profile={mode:'supply',support:99,hunting:80,lockpickSupply:()=>({
+        node:publicNode('ThievingRecipe','Thug'),seconds:100,xp:4
+      })};
+      const model=()=>moneySourceModel(99,'Thieving',64,false);
+      const noFood=trainingChoice(action,'Thieving',64,profile,()=>{throw Error('Food must not trigger supply modeling');},{tool:chest.key,mods:chest.mods});
+      const exact=trainingChoice(action,'Thieving',64,profile,model,{tool:chest.lockpick,lockpick:true});
+      const reusable=trainingChoice(action,'Thieving',64,profile,model,{tool:chest.key,mods:chest.mods});
+      return {chargedExtra:exact.prep>=thievingTiming(chest.node,64).attempts*100-1e-8,
+        source:exact.lockpickSource.name, faster:reusable.rate>exact.rate, foodPrep:noFood.prep};
+    });
+    assert.deepEqual(modeled,{chargedExtra:true,source:'Thug',faster:true,foodPrep:0});
+    assert.deepEqual(errors,[],'Thieving must render and recalculate without browser errors');
     await page.goto(base+'#/money');
     await page.waitForURL(/money-making-guide\/$/);
     await page.locator('main h1').filter({hasText:'Money Making Guide'}).waitFor();
@@ -224,6 +288,30 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     await cold.getByRole('heading',{name:'Training (66–99)',exact:true}).waitFor();
     assert.equal(await cold.locator('#training-manual [name=from]').inputValue(),'66');
     assert.equal(Number(await cold.locator('#leveling table tbody tr td:first-child').first().textContent()),70);
+    const thievingXP=Buffer.alloc(8); thievingXP.writeDoubleLE(433545);
+    const huntingXP=Buffer.alloc(8); huntingXP.writeDoubleLE(1986068);
+    const slot=Buffer.concat([saveI32(1),saveName('MelvorBase:ThievingTool'),
+      saveRegion(Buffer.concat([saveI32(1),Buffer.from([1]),saveName('MelvorBase:BankChestKey')]))]);
+    const bankItems=Buffer.concat([saveI32(0),saveI32(1),Buffer.alloc(14),saveI32(2),
+      saveI32(1),Buffer.alloc(2),saveName('MelvorBase:RanchersChestKey'),
+      saveI32(1),Buffer.from([1,0]),saveName('MelvorBase:ThugChestKey'),
+      saveName('Bank'),saveI32(0),Buffer.alloc(1)]);
+    const thievingSave=require('node:zlib').brotliCompressSync(Buffer.concat([
+      saveI32(33),Buffer.alloc(16),saveName('Thieving Test'),saveName('MelvorBase:Standard'),Buffer.alloc(8),
+      Buffer.alloc(4),saveI32(1),Buffer.alloc(17),saveI32(3),
+      saveName('MelvorBase:Thieving'),saveRegion(Buffer.concat([saveI32(2),saveName('Experience'),saveRegion(thievingXP),
+        saveName('Toolbelt'),saveRegion(slot)])),
+      saveName('MelvorBase:Hunting'),saveRegion(Buffer.concat([saveI32(1),saveName('Experience'),saveRegion(huntingXP)])),
+      saveName('MelvorBase:Bank'),saveRegion(Buffer.concat([saveI32(1),saveName('Inventory'),saveRegion(bankItems)])),
+    ]));
+    await cold.evaluate(bytes=>wikiSaveCache('write',new File([new Uint8Array(bytes)],'thieving.sav')),Array.from(thievingSave));
+    await cold.goto(base+'training-thieving/');
+    await cold.getByRole('heading',{name:'Training (64–99)',exact:true}).waitFor();
+    await cold.locator('#training-plan input[name=chestKey]:checked').nth(1).waitFor();
+    assert.deepEqual(await cold.locator('#training-plan input[name=chestKey]:checked').evaluateAll(fields=>fields.map(field=>field.value)),
+      ['MelvorBase:RanchersChestKey','MelvorBase:BankChestKey']);
+    assert.equal(await cold.locator('#training-plan [name=hunting]').inputValue(),'80');
+    await cold.locator('#training-plan-result').getByRole('link',{name:'Bank Chest Key'}).waitFor();
     await cold.goto(base);
     await cold.evaluate(()=>wikiSaveCache('remove'));
     await cold.reload();
