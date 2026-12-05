@@ -1770,6 +1770,10 @@ function* completionRoutePlan(save,profile,done,priority) {
   const order=['Woodcutting','Mining','Fishing','Cooking','Smithing','Fletching','Crafting','Firemaking','Astrology',
     'Farming','Ranching','Hunting','Agility','Thieving','Runecrafting','Herblore','Beastcrafting',
     'Attack','Strength','Defence','Hitpoints','Ranged','Magic','Prayer','Slayer'];
+  for(const name of (features.find(s=>s.startsWith('train-first='))||'').slice(12).split(',')){
+    const index=order.indexOf(name);
+    if(index>=0)order.unshift(...order.splice(index,1));
+  }
   const storyQuests=Map.groupBy(byGroup.get('quests'),row=>bare(row.node.data.Category));
   const sideQuests=byGroup.get('quests').filter(r=>!/^Act/.test(bare(r.node.data.Category)));
   // Large training steps do more computation than individual collection entries.
