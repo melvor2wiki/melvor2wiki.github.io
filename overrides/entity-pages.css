@@ -60,3 +60,5 @@
 .hunting-overview .sort-head { padding-inline-end:12px; }
 .hunting-overview .sort-indicator { right:0; }
 .hunting-overview .table-frame:focus-visible { outline:2px solid var(--link); outline-offset:-2px; }
+.drop-fishing-rates { display:block; margin-block-start:.4rem; }
+.drop-estimate-form [data-drop-manual] { margin-block:.45rem; }

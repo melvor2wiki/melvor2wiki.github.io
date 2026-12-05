@@ -87,8 +87,12 @@ function farmingTrainingChoices(crops,level,profile,acquire) {
     const data=node.data,category=data.Category,plots=available.get(category);
     const categoryNode=publicNode('FarmingCategory',category);
     if(!plots||!eligible(node)||(categoryNode&&!eligible(categoryNode)))continue;
-    const growth=data.BaseInterval/1000,regrowth=(data.RegrowInterval||0)/1000;
-    const regrows=regrowth>0?Math.max(0,data.Regrows||0):0,harvestXP=data.BaseExperience;
+    const mods=profile.savedValues?.(node)||(()=>0);
+    const interval=(ms,flat,pct)=>Math.max(0,Math.floor((ms+mods(flat))*(1+mods(pct))))/1000;
+    const growth=interval(data.BaseInterval,'FlatInterval','PercentInterval');
+    const regrowth=data.RegrowInterval>0?interval(data.RegrowInterval,'FlatInterval','PercentInterval'):0;
+    const regrows=regrowth>0?Math.max(0,Math.trunc((data.Regrows||0)+mods('FlatRegrows'))):0;
+    const harvestXP=Math.max(0,(data.BaseExperience+mods('FlatXPGained'))*(1+mods('PercentXPGained')));
     if(!(harvestXP>0)||!(growth>0))continue;
     const supplies=data.Ingredients?.Items||[];
     const sources=profile.banked?[]:supplies.map(input=>acquire(publicNode('Item',input.Item),level));
@@ -202,14 +206,22 @@ function farmingStartTraining() {
   if(!form)return;
   const crops=guideV2UnlockNodes('Farming').slice().sort(wikiByLevel);
   const result=main.querySelector('#farming-training-result'),sources=main.querySelector('#farming-training-sources');
+  let loadedSave, savedProfile;
+  const modifiers=new Map();
+  const savedValues=node=>{
+    if(!savedProfile)return null;
+    if(!modifiers.has(node.id))modifiers.set(node.id,wikiSaveSkillValues(loadedSave,savedProfile,'Farming',node));
+    return modifiers.get(node.id);
+  };
   const render=()=>{
-    const profile={...trainingTargetValues(form),support:form.elements.support.valueAsNumber,banked:form.elements.banked.checked};
+    const profile={...trainingTargetValues(form),support:form.elements.support.valueAsNumber,banked:form.elements.banked.checked,savedValues};
     const acquire=farmingSeedModel(profile.support),plan=farmingTrainingPlan(crops,profile,acquire);
     const remaining=Math.max(0,trainingXP(profile.to)-profile.currentXP),measuredRate=trainingXPInputValue(form.elements.rate);
     result.innerHTML='<p><strong>'+trainingWholeXP(Math.ceil(remaining))+' XP left to level '+profile.to+'</strong>'+
       (plan.reached>=profile.to&&remaining?' · Estimated elapsed time <strong>'+farmingDuration(plan.elapsed)+'</strong>':'')+
       (measuredRate>0&&remaining?' · At your measured rate <strong>'+farmingDuration(remaining*3600/measuredRate)+'</strong>':'')+'</p>'+
-      (plan.reached<profile.to?'<p>The timed route ends at level '+plan.reached+'. Check seed sources or select banked planting supplies.</p>':'');
+      (plan.reached<profile.to?'<p>The timed route ends at level '+plan.reached+'. Check seed sources or select banked planting supplies.</p>':'')+
+      (savedProfile?'<p>Uses permanent growth and XP bonuses the save verifies; plot-specific states and consumables are not forecast.</p>':'');
     const rateFor=({plots,harvestXP,regrows,growth,regrowth,prep})=>{
       const elapsed=growth+regrows*regrowth+prep*plots.length;
       return elapsed>0?3600*harvestXP*(1+regrows)*plots.length/elapsed:0;
@@ -229,7 +241,13 @@ function farmingStartTraining() {
       '</tr></thead>'+groups.join('')+'</table></div><p>XP/h is per crop across the listed plots. It includes growth, regrowth and the time to get every planting material for those plots'+
       (profile.banked?' unless already banked.':'. Different crops can grow in parallel.')+'</p>':'<p>No crops needed in this level range.</p>';
   };
-  trainingTargetEvents(form,'Farming',render);
+  trainingTargetEvents(form,'Farming',render,save=>{
+    if(loadedSave===save)return false;
+    loadedSave=save;
+    savedProfile=save?wikiSaveProfile(save):null;
+    modifiers.clear();
+    return true;
+  });
 }
 
 function farmingTrainingAssumptions() {

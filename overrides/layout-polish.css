@@ -145,7 +145,8 @@ body :is(button,input,select,textarea,legend,summary) { font-family:inherit !imp
 .wiki-section .table-frame td:has(.icon) { padding-block:7px; }
 .wiki-section .table-frame td > .item-line:not(:first-child) { margin-block-start:2px; }
 .wiki-section .table-frame td .requirement + .requirement { margin-block-start:2px; }
-.hunting-overview .hunting-tool-stack { display:grid; gap:4px; justify-items:start; text-align:left; }
+.hunting-overview .hunting-tool-stack { display:grid; gap:10px; justify-items:start; text-align:left; }
+.hunting-overview td:has(> .hunting-tool-stack) { padding-block:9px; }
 .hunting-overview .hunting-tool-stack .row-link { line-height:1.55; vertical-align:baseline; }
 @media (min-width:1101px) {
   .hunting-overview .hunting-tool-stack .row-link:has(> .icon) {

@@ -1,8 +1,8 @@
 function dropRateLabels() {
   return {
     common:'Common loot chance (%)', rare:'Rare loot chance (%)', fish:'Fish catch chance (%)',
-    specialFlat:'Special chance bonus (percentage points)', specialRelative:'Special chance increase (%)',
-    secondSpecial:'Second special roll chance (%)', itemRate:'Item drop chance (%)'
+    specialFlat:'Flat Special Item Chance (percentage points)', specialRelative:'Increased Special Item Chance (%)',
+    secondSpecial:'Second Special Item Chance (%)', itemRate:'Item drop chance (%)'
   };
 }
 
@@ -284,7 +284,16 @@ function dropSkillFor(node) {
       HuntingAnimal:'Hunting',RanchingAnimal:'Ranching'})[node.type] || '');
 }
 
-function dropSkillContext(save,profile,skill) {
+function wikiSaveSetBonusRecords(equipped) {
+  const ids = new Set(equipped.map(item=>item.id));
+  return combatEquipmentSets(equipped).flatMap(set=>{
+    const count = new Set(set.data.Items.filter(id=>ids.has(id))).size;
+    return (set.data.Bonuses || []).filter(tier=>tier.ItemCount<=count)
+      .map(tier=>({node:set,bonuses:tier.Modifiers}));
+  });
+}
+
+function dropSkillContext(save,profile,skill,search=true) {
   const slots = new Map(save.toolbelts.get(skill) || []);
   const capFor = (node,name) => node?.data.Capabilities?.[namespaced(name)];
   const worn = [...save.equipment.slots.values()].map(row=>publicNode('Item',row.id)).filter(Boolean);
@@ -295,10 +304,8 @@ function dropSkillContext(save,profile,skill) {
     .map(node=>({node,bonuses:node.data.Bonuses||node.data.Provides?.Bonuses||node.data.Rewards?.Bonuses}));
   passives.push(...worn.filter(node=>!capFor(node,'Equipment')?.ConsumesOn?.length)
     .map(node=>({node,bonuses:capFor(node,'Equipment')?.Bonuses})));
-  for (const set of combatEquipmentSets(worn)) {
-    const count = new Set(worn.filter(item=>set.data.Items.includes(item.id)).map(item=>item.id)).size;
-    for (const tier of set.data.Bonuses || []) if (tier.ItemCount <= count) passives.push({node:set,bonuses:tier.Modifiers});
-  }
+  passives.push(...wikiSaveSetBonusRecords(worn));
+  if (!search) return {slots,passives,capFor,profile};
   const slotNodes = (game.EntityConfig[namespaced(skill)]?.ToolbeltSlots || [])
     .map(row=>publicNode('ToolbeltSlot',row.Id)).filter(node=>node&&profile.eligible(node,skill));
   const stock = new Map(profile.stock);
@@ -317,24 +324,35 @@ function dropSkillBonuses(node,skill,slots,context,temporary=[]) {
     RecipeType:node.data.RecipeType,Constellation:node.id};
   const aliases = {GlobalPercentXpGained:'PercentXPGained',GlobalFlatXpGained:'FlatXPGained',
     GlobalPercentActionInterval:'PercentInterval',GlobalFlatActionInterval:'FlatInterval'};
-  const records = context.passives.concat(temporary,[...slots.values()].flatMap(entry=>{
-    const item = publicNode('Item',entry.id), cap = context.capFor(item,'Toolbelt');
+  const equipped = [...slots.values()].map(entry=>publicNode('Item',entry.id)).filter(Boolean);
+  const records = context.passives.concat(temporary,wikiSaveSetBonusRecords(equipped),equipped.flatMap(item=>{
+    const cap = context.capFor(item,'Toolbelt');
     return cap && !cap.ConsumesOn?.length ? [{node:item,bonuses:cap.Bonuses}] : [];
   }));
-  const mods = [];
-  for (const {bonuses} of records) {
+  const mods = [], omitted = new Set();
+  for (const {node:source,bonuses} of records) {
     const component=Array.isArray(bonuses?.Component)?bonuses.Component:[];
     const global=Array.isArray(bonuses?.Global)?bonuses.Global:[];
     for (const m of [...component,...global]) {
       const scope=m.LocalContext||{};
       const name=m.Stat?.Name||m.StatGroup;
-      if (!name||!Number.isFinite(m.Value)||m.Condition||m.Scaling||m.FromContext) continue;
+      if (!name||!Number.isFinite(m.Value)) continue;
       if (scope.Component?.Entity && bare(scope.Component.Entity)!==skill) continue;
-      if (Object.entries(scope).some(([key,value])=>value&&key!=='Component'&&key!=='Item'&&value!==pos[key])) continue;
-      mods.push({name:aliases[name]||name,item:scope.Item,value:m.Value});
+      const mismatches = Object.entries(scope).filter(([key,value])=>value&&key!=='Component'&&key!=='Item'&&value!==pos[key]);
+      if (mismatches.some(([key])=>Object.hasOwn(pos,key))) continue;
+      const scaled = !m.Scaling ? 1 : bare(m.Scaling.Type)==='Level' && m.Scaling.Data?.Experience?.Entity
+        ? context.profile.levelFor(m.Scaling.Data.Experience.Entity) : null;
+      if (m.Condition||m.FromContext||scaled==null||mismatches.length) {
+        omitted.add(aliases[name]||name);
+        continue;
+      }
+      mods.push({name:aliases[name]||name,item:scope.Item,value:m.Value*scaled,source,mod:m});
     }
   }
-  return (key,item) => mods.reduce((sum,m)=>sum+(m.name===key&&(!m.item||m.item===item)?m.value:0),0);
+  const values = (key,item) => mods.reduce((sum,m)=>sum+(m.name===key&&(!m.item||m.item===item)?m.value:0),0);
+  values.mods = mods;
+  values.omitted = omitted;
+  return values;
 }
 
 function dropSkillModel(method,recipe,skill,level,values,overrides,xpFactor=0) {
@@ -392,6 +410,8 @@ function dropSkillModel(method,recipe,skill,level,values,overrides,xpFactor=0) {
     if (seconds>0) seconds=timeMod(seconds*1000);
   } else if (node.type==='WoodcuttingRecipe' && method?.name==='per hit') {
     seconds=timeMod(d.BaseInterval);
+  } else if (node.type==='FarmingRecipe' && seconds>0) {
+    seconds=timeMod(seconds*1000);
   } else if (seconds>0 && ['WoodcuttingRecipe','ArtisanRecipe','FiremakingRecipe','AstrologyConstellation','HerbloreRecipe'].includes(node.type)) {
     const names=['FlatInterval','PercentInterval','FlatMaxHealth','PercentMaxHealth','DoubleDamageChance','InstantCutChance',
       'WeakSpotChance','SkipStepChance'];
@@ -404,6 +424,11 @@ function dropSkillModel(method,recipe,skill,level,values,overrides,xpFactor=0) {
       const row=recipe||{id:node.id,type:node.type,seconds,xp:1,successChance:1};
       seconds=readerBoostedRate(row,level,skill,modifiers,true)?.seconds;
     }
+  }
+  if (node.type==='WoodcuttingRecipe' && rates.itemRate!=null && /^(?:RandomProductsPerHit|RandomProductsPerCut)$/.test(property)) {
+    const trigger=property.endsWith('Hit')?'Hit':'Cut';
+    rates.itemRate=dropClamp((rates.itemRate+v('FlatOn'+trigger+'ItemChance',method.itemId))*
+      (1+v('PercentOn'+trigger+'ItemChance',method.itemId)));
   }
   if (xpFactor) {
     const gain=mining ? xp : Math.max(0,(xp+v('FlatXPGained'))*(1+v('PercentXPGained')));
@@ -694,11 +719,13 @@ function dropEstimateMarkup(sources, {pet, guide=false} = {}) {
   const petSource=guide ? selector('pet','Pet',dropXPPets().map((node,i)=>moneyOption(node.id,node.name,i===0?node.id:'')).join('')) : '';
   return '<form class="drop-estimate-form">'+itemSource+petSource+
     (pet||guide ? selector('action','Combat target','',true) : '')+
+    '<details data-drop-manual hidden><summary>Manual overrides (optional)</summary>'+
+    '<p class="wiki-note">With a save, the calculator uses the bonuses it can verify automatically. An override replaces that value, rather than adding to it.</p>'+
     '<div class="drop-estimate-fields">'+field('chance','Drop chance (%)',0,100)+
     field('success','Action success (%)',0,100)+field('xp','XP gained per roll',0,1000000000)+
     Object.entries(dropRateLabels()).map(([name,label])=>field(name,label,
       name==='specialFlat'||name==='specialRelative'?-100:0,name==='specialRelative'?100000:100)).join('')+
-    '</div></form>'+wikiSaveControls()+'<p class="drop-estimate-basis"></p><p class="drop-estimate-odds" aria-live="polite"></p>'+
+    '</div><button type="button" data-drop-reset hidden>Reset overrides</button></details></form>'+wikiSaveControls()+'<p class="drop-estimate-basis"></p><p class="drop-estimate-odds" aria-live="polite"></p>'+
     '<div class="drop-estimate-layout"><div class="drop-estimate-result" aria-live="polite"></div>'+
     '<aside class="drop-estimate-setup" aria-label="Best owned setup"></aside></div>';
 }
@@ -770,6 +797,8 @@ function dropEstimateBind(sources, {pet,guide=false} = {}) {
   const form=section.querySelector('form'), result=section.querySelector('.drop-estimate-result');
   const basis=section.querySelector('.drop-estimate-basis'), panel=section.querySelector('.drop-estimate-setup');
   const odds=section.querySelector('.drop-estimate-odds');
+  const manual = form.querySelector('[data-drop-manual]');
+  const reset = form.querySelector('[data-drop-reset]');
   const source=form.elements.namedItem('source'), petSelect=form.elements.namedItem('pet'), action=form.elements.namedItem('action');
   const names=['chance','success','xp',...Object.keys(dropRateLabels())];
   const fields=Object.fromEntries(names.map(name=>[name,form.elements.namedItem(name)]));
@@ -849,6 +878,12 @@ function dropEstimateBind(sources, {pet,guide=false} = {}) {
     for (const name of Object.keys(dropRateLabels())) {
       setDefault(name,100*(baseline?.rates?.[name]??method?.rates?.[name]),name in (method?.rates||{}));
     }
+    const needsManual = !method && !currentPet || currentPet && !profile;
+    const visible = Object.values(fields).some(field=>!field.disabled);
+    if (!manual.hidden && !visible) manual.open=false;
+    manual.hidden=!visible;
+    if (needsManual) manual.open=true;
+    reset.hidden=!edits.size;
   }
 
   function refresh() {
@@ -943,6 +978,14 @@ function dropEstimateBind(sources, {pet,guide=false} = {}) {
       });
     }
     if (currentPet&&profile?.petIds.has(currentPet.id)) detail+=' This pet is already unlocked in your save.';
+    if (profile && (method || currentPet)) detail+=' Using supported bonuses from your save.'+
+      (edits.size?' Manual overrides are active.':'');
+    if (skill==='Fishing'&&method?.rates?.secondSpecial!=null&&baseline?.rates) {
+      const {specialFlat, specialRelative, secondSpecial} = baseline.rates;
+      const pct = value => number(100*(value||0));
+      detail+=' <span class="drop-fishing-rates">Increased Special Item Chance: <strong>'+pct(specialRelative)+
+        '%</strong> · Flat Special Item Chance: '+pct(specialFlat)+' pp · Second Special Item Chance: '+pct(secondSpecial)+'%</span>';
+    }
     basis.innerHTML=detail;
     loadInputs();
     render();
@@ -959,12 +1002,14 @@ function dropEstimateBind(sources, {pet,guide=false} = {}) {
     if (name==='xp'||usingCombat||!method) render();
     else refresh();
   });
+  reset.addEventListener('click',()=>{edits.clear(); manual.open=false; refresh();});
   form.addEventListener('submit',event=>event.preventDefault());
 
   function connectControls(){
     if(controlsBound||!section.isConnected)return;
     controlsBound=true;
     wikiBindSaveControls(section,localSave=>{
+      if (save!==localSave) { edits.clear(); manual.open=false; }
       save=localSave;
       profile=save?wikiSaveProfile(save):null;
       combatContext=combatBuild=null;

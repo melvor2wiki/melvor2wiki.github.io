@@ -100,80 +100,49 @@ function wikiSaveProfile(save) {
   return {levelFor,stock,petIds,nodes,equipped,eligible,mastery,test,statistic};
 }
 
+function wikiSaveSkillContext(save,profile,skill) {
+  wikiSaveSkillContext.cache ||= new WeakMap();
+  if (!wikiSaveSkillContext.cache.has(profile)) wikiSaveSkillContext.cache.set(profile,new Map());
+  const contexts=wikiSaveSkillContext.cache.get(profile);
+  if (!contexts.has(skill)) contexts.set(skill,dropSkillContext(save,profile,skill,false));
+  return contexts.get(skill);
+}
+
+function wikiSaveSkillValues(save,profile,skill,node,slots,temporary=[]) {
+  const context=wikiSaveSkillContext(save,profile,skill);
+  return dropSkillBonuses(node,skill,slots||context.slots,context,temporary);
+}
+
 function wikiSaveMining(save,profile) {
-  const tools = new Set([...(save.toolbelts.get('Mining')||new Map()).values()].map(item=>item.id));
-  const sources = miningBoosterSources().pool.filter(({node,charges})=>!charges&&(
-    node.type==='Item' && tools.has(node.id) ||
-    node.type==='Pet' && profile.petIds.has(node.id) ||
-    node.type==='ShopPurchase' && save.shop.get(node.id)>0 ||
-    node.type==='AstrologyNode' && profile.nodes.has(node.id) ||
-    node.type==='MasteryGuildBonus' && profile.eligible(node,'Mining')));
-  const cycles = new Map();
-  return rock => {
-    if (cycles.has(rock.id)) return cycles.get(rock.id);
-    const values = {};
-    for (const {mods} of sources) for (const {mod,key} of mods) {
-      const scope = mod.LocalContext || {};
-      if (['Recipe','Category','Subcategory'].some(field=>scope[field]&&scope[field]!== (field==='Recipe'?rock.id:rock.data[field]))) continue;
-      const scale = mod.Scaling?.Data?.Experience?.Entity;
-      if (mod.Scaling && !scale) continue;
-      values[key]=(values[key]||0)+mod.Value*(scale?profile.levelFor(scale):1);
+  const cycles=new Map();
+  return rock=>{
+    if (!cycles.has(rock.id)) {
+      const values=wikiSaveSkillValues(save,profile,'Mining',rock);
+      cycles.set(rock.id,miningCycle(rock,Object.fromEntries(miningValueKeys().map(key=>[key,values(key)]))));
     }
-    const cycle = miningCycle(rock,values);
-    cycles.set(rock.id,cycle);
-    return cycle;
+    return cycles.get(rock.id);
   };
 }
 
-function wikiSaveThievingMods(save,profile,node) {
-  const toolbelt = save.toolbelts.get('Thieving') || new Map();
-  const equipped = [...toolbelt.values()].map(item => publicNode('Item',item.id)).filter(Boolean);
-  const sources = [
-    ...equipped.map(item => item.data.Capabilities?.['MelvorBase:Toolbelt']),
-    ...[...profile.petIds].map(id => publicNode('Pet',id)?.data),
-    ...[...profile.nodes].map(id => publicNode('AstrologyNode',id)?.data)
-  ];
-  const supported = new Set(['FlatStealth','PercentStealth','FlatPerception','PercentPerception','FlatInterval','PercentInterval',
+function wikiSaveThievingMods(save,profile,node,slots) {
+  const supported=['FlatStealth','PercentStealth','FlatPerception','PercentPerception','FlatInterval','PercentInterval',
     'FlatStunInterval','PercentStunInterval','FlatStages','SkipStageChance','StunAvoidanceChance','FlatFortune',
     'FlatFortuneUnderSuccess','DoublingChance','PercentCurrencyLootChance','FlatCurrencyReward','PercentCurrencyReward',
-    'DamageAvoidanceChance','PercentCommonLootChance','PercentRareLootChance','PercentXPGained','FlatXPGained']);
-  const mods = {};
-  for (const source of sources) {
-    if (source?.ConsumesOn?.length) continue;
-    for (const mod of source?.Bonuses?.Component || []) {
-      const stat = mod.Stat?.Name, context = mod.LocalContext || {};
-      if (!supported.has(stat) || !Number.isFinite(mod.Value) || mod.Condition || mod.Scaling || mod.FromContext) continue;
-      const scope = {Recipe:node.id,Category:node.data.Category,RecipeType:node.data.RecipeType};
-      if (Object.entries(context).some(([key,value]) => {
-        if (!value) return false;
-        if (key === 'Component') return saveShort(value.Entity || (typeof value==='string' ? value : '')) !== 'Thieving';
-        return scope[key] !== value;
-      })) continue;
-      mods[stat] = (mods[stat]||0)+mod.Value;
-    }
-  }
-  return mods;
+    'DamageAvoidanceChance','PercentCommonLootChance','PercentRareLootChance','PercentXPGained','FlatXPGained'];
+  const v=wikiSaveSkillValues(save,profile,'Thieving',node,slots);
+  return Object.fromEntries(supported.map(key=>[key,v(key)]));
 }
 
 function wikiSaveMoneyBoosters(save,profile) {
-  const pools = new Map();
-  const supported = /^(?:DoublingChance|FlatFishChance|IncreasedFishChance|JunkRerollChance|SecondSpecialItemChance|(?:Flat|Increased)SpecialProductChance|FlatSpecialProductQuantity|(?:Flat|Percent)(?:Min|Max)?Interval|GlobalPercentActionInterval|(?:Flat|Percent)ProductQuantity|PreservationChance|PercentIngredientCost|SkipStepChance|DoubleDamageChance|InstantCutChance|WeakSpotChance|(?:Flat|Percent)MaxHealth)$/;
+  const supported = /^(?:DoublingChance|FlatFishChance|IncreasedFishChance|JunkRerollChance|SecondSpecialItemChance|(?:Flat|Increased)SpecialProductChance|FlatSpecialProductQuantity|(?:Flat|Percent)(?:Min|Max)?Interval|(?:Flat|Percent)ProductQuantity|PreservationChance|PercentIngredientCost|SkipStepChance|DoubleDamageChance|InstantCutChance|WeakSpotChance|(?:Flat|Percent)On(?:Hit|Cut)Item(?:Chance|Quantity)|(?:Flat|Percent)MaxHealth)$/;
   return ({skill,n}) => {
-    if (!pools.has(skill)) {
-      const tools = new Set([...(save.toolbelts.get(skill)||new Map()).values()].map(item=>item.id));
-      pools.set(skill,readerBoosterPool(publicNode('Skill',skill)).filter(({node}) => {
-        if (node.type==='Item') return tools.has(node.id)&&!node.data.Capabilities?.['MelvorBase:Toolbelt']?.ConsumesOn?.length;
-        if (node.type==='AstrologyNode') return profile.nodes.has(node.id);
-        if (node.type==='Pet') return profile.petIds.has(node.id);
-        if (node.type==='ShopPurchase') return save.shop.get(node.id)>0;
-        return node.type==='MasteryGuildBonus' && profile.eligible(node,skill);
-      }));
+    const values=wikiSaveSkillValues(save,profile,skill,n), sources=new Map();
+    for(const entry of values.mods) {
+      if(!entry.source||!supported.test(entry.name))continue;
+      if(!sources.has(entry.source))sources.set(entry.source,[]);
+      sources.get(entry.source).push({Stat:{Name:entry.name},Value:entry.value,LocalContext:{Item:entry.item}});
     }
-    const scope = {Recipe:n.id,Category:n.data.Category,Subcategory:n.data.Subcategory,Location:n.data.Location,RecipeType:n.data.RecipeType};
-    return pools.get(skill).map(({node,mods})=>({node,mods:mods.filter(m=>
-      supported.test(m.Stat?.Name||m.StatGroup) && !m.Condition && !m.Scaling && !m.FromContext &&
-      Object.entries(m.LocalContext||{}).every(([k,v])=>!v||k==='Component'||k==='Item'||scope[k]===v))
-    })).filter(x=>x.mods.length);
+    return [...sources].map(([node,mods])=>({node,mods}));
   };
 }
 

@@ -97,8 +97,9 @@ function trainingDistractionMods(groups,active) {
 }
 
 function trainingThievingMods(profile,node,chestMods={}) {
-  const local=profile.distractionMods?.get(node.data.Category)||{}, values={...chestMods};
-  for(const [stat,amount] of Object.entries(local))values[stat]=(values[stat]||0)+amount;
+  const local=profile.distractionMods?.get(node.data.Category)||{};
+  const values=profile.savedThieving?.(node,Boolean(Object.keys(chestMods).length))||{};
+  for(const [stat,amount] of [...Object.entries(chestMods),...Object.entries(local)])values[stat]=(values[stat]||0)+amount;
   values.FlatStealth=(values.FlatStealth||0)+(profile.stealth||0);
   values.PercentInterval=(values.PercentInterval||0)-(profile.speed||0)/100;
   return values;
@@ -197,6 +198,7 @@ function trainingChoice(action,skill,level,profile,supply,chestVariant) {
     const mods=trainingThievingMods(profile,node,chestVariant?.mods);
     const timing=thievingTiming(node,level,mods);
     active=timing.seconds;
+    xp=Math.max(0,(action.xp+(mods.FlatXPGained||0))*(1+(mods.PercentXPGained||0)));
     if(chestVariant?.lockpick){
       // A pick is charged per attempt, not per successful opening.
       const source=profile.lockpickSupply?.(tool);
@@ -206,11 +208,21 @@ function trainingChoice(action,skill,level,profile,supply,chestVariant) {
       lockpickSource=source.node;
     }
   } else if (skill==='Mining') {
-    const cycle=miningCycle(node,{PercentInterval:-speed});
+    const imported=profile.savedValues?.(node);
+    const mining=imported?Object.fromEntries(miningValueKeys().map(key=>[key,imported(key)])):{};
+    const cycle=miningCycle(node,{...mining,PercentInterval:(mining.PercentInterval||0)-speed});
     active=cycle?.active;
     xp=cycle?.xp;
   } else {
     active=trainingActionTime(skill,node,xp/readerRate(action,level,skill),timeMultiplier);
+    const imported=profile.savedValues?.(node);
+    if (imported && ['FishingRecipe','WoodcuttingRecipe','ArtisanRecipe','FiremakingRecipe','CookingRecipe','HerbloreRecipe','AstrologyConstellation'].includes(node.type)) {
+      const current=dropSkillModel(null,action,skill,level,imported,{},1);
+      if (current.seconds>0&&current.xp>0) {
+        active=current.seconds*timeMultiplier;
+        xp=current.xp;
+      }
+    }
   }
   if (!(active>0)||!Number.isFinite(active)||!(xp>0)) return null;
   const ingredients=node.data.Ingredients||{};
@@ -294,12 +306,14 @@ function trainingDistractionControls() {
 function trainingPlanSection(skill) {
   const supplies=trainingUsesSupplies(skill,readerCandidates(skill));
   return '<form id="training-plan">'+trainingTargetFields()+
-    '<label>XP bonus (%) <input name="xpBonus" type="number" min="-99" max="1000" step="any" value="0" required></label> '+
+    '<details data-training-extra open><summary>Manual adjustments (optional)</summary>'+
+    '<label>Extra XP bonus (%) <input name="xpBonus" type="number" min="-99" max="1000" step="any" value="0" required></label> '+
     '<label>Action time reduction (%) <input name="speed" type="number" min="-100" max="95" step="any" value="0" required></label> '+
     (skill==='Fishing'?'<label>Bait preservation chance (%) <input name="bait" type="number" min="0" max="100" step="any" value="0" required></label> ':'')+
     (skill==='Thieving'?'<label>Extra Stealth <input name="stealth" type="number" min="0" max="100000" value="0" required></label> '+
-      '<label>Hunting level <input name="hunting" type="number" min="1" max="99" value="1" required></label>'+
-      '<label class="training-picks"><input type="checkbox" name="allowLockpicks" checked> Allow Lockpicks when you have no matching key</label>'+
+      '<label>Hunting level <input name="hunting" type="number" min="1" max="99" value="1" required></label>':'')+
+    '</details><p data-training-save-mode></p>'+
+    (skill==='Thieving'?'<label class="training-picks"><input type="checkbox" name="allowLockpicks" checked> Allow Lockpicks when you have no matching key</label>'+
       trainingDistractionControls():'')+
     '</form>'+
     (skill==='Thieving'?'<p>Food is assumed unlimited for every route. Failures and stuns still count. If the route uses Lockpicks, it includes the time and XP to replace them.</p>':
@@ -318,8 +332,27 @@ function trainingStartPlanner(skill) {
   const supplies=trainingUsesSupplies(skill,candidates), chests=skill==='Thieving'?trainingChestRows():[];
   const comparison=main.querySelector('#training-chest-comparison');
   const groups=comparison?trainingDistractionGroups():[];
-  let loadedSave,inventory=trainingChestInventory(null);
-  const pickSources=new Map();
+  let loadedSave, savedProfile, inventory=trainingChestInventory(null);
+  const pickSources=new Map(), importedValues=new Map();
+  const savedValues=node=>{
+    if(!loadedSave||!savedProfile)return null;
+    if(!importedValues.has(node.key))importedValues.set(node.key,wikiSaveSkillValues(loadedSave,savedProfile,skill,node));
+    return importedValues.get(node.key);
+  };
+  const thievingValues=new Map();
+  const replacedChestSlots=()=>{
+    const slots=new Map(loadedSave?.toolbelts.get('Thieving')||[]);
+    const keys=new Set(chests.map(chest=>chest.key.id));
+    for (const [slot,item] of slots) if (keys.has(item.id)) slots.delete(slot);
+    return slots;
+  };
+  const savedThieving=(node,simulateKey)=>{
+    if(!loadedSave||!savedProfile)return null;
+    const key=node.key+'|'+simulateKey;
+    if(!thievingValues.has(key))thievingValues.set(key,wikiSaveThievingMods(
+      loadedSave,savedProfile,node,simulateKey?replacedChestSlots():null));
+    return {...thievingValues.get(key)};
+  };
   const render=()=>{
     const {from,to,currentXP}=trainingTargetValues(form);
     const values=new FormData(form);
@@ -329,7 +362,10 @@ function trainingStartPlanner(skill) {
       chestKeys:new Set(chests.filter(({key})=>inventory.stock.has(key.id)).map(({key})=>key.id)),chests,inventory,
       allowLockpicks:values.has('allowLockpicks'),
       distractionMods:trainingDistractionMods(groups,new Set(values.getAll('locationBonus'))),
-      stealth:Number(values.get('stealth')),hunting:Number(values.get('hunting')),pickSources};
+      stealth:Number(values.get('stealth')),hunting:Number(values.get('hunting')),pickSources,savedValues,savedThieving};
+    form.querySelector('[data-training-save-mode]').textContent=savedProfile?
+      'Using permanent bonuses from your save where modeled. Finite consumables and supply-chain boosts are not automatically included in the full training route.':
+      '';
     pickSources.clear();
     if(comparison){
       const count=values.getAll('locationBonus').length;
@@ -371,28 +407,29 @@ function trainingStartPlanner(skill) {
         ]),true)+
       (plan.reached<profile.to?'<p>The modeled route ends at level '+plan.reached+'.</p>':'');
   };
-  let configureSave;
-  if(skill==='Thieving'){
-    // Load only from the browser’s existing save; never write a save from a guide.
-    form.addEventListener('input',event=>{
-      if(event.target.name==='locationBonus'||event.target.name==='hunting')event.target.dataset.manual='true';
-    });
-    configureSave=save=>{
-      if(save===loadedSave)return false;
-      loadedSave=save;
+  // Read only from the browser’s existing save; never write a save from a guide.
+  form.addEventListener('input',event=>{
+    if(event.target.name==='locationBonus'||event.target.name==='hunting')event.target.dataset.manual='true';
+  });
+  const configureSave=save=>{
+    if(save===loadedSave)return false;
+    loadedSave=save;
+    savedProfile=save?wikiSaveProfile(save):null;
+    form.querySelector('[data-training-extra]').open=!savedProfile;
+    importedValues.clear(); thievingValues.clear();
+    if(skill==='Thieving'){
       inventory=trainingChestInventory(save);
-      const profile=save?wikiSaveProfile(save):null;
       const active=new Set(save?groups.flatMap(({location,distractions})=>distractions
-        .filter(distraction=>trainingDistractionUnlocked(save,profile,distraction))
+        .filter(distraction=>trainingDistractionUnlocked(save,savedProfile,distraction))
         .map(distraction=>location.id+'|'+distraction.id)):[]);
       for(const field of form.querySelectorAll('[name="locationBonus"]')){
         if(!field.dataset.manual)field.checked=active.has(field.value);
       }
       const hunting=form.elements.hunting, level=String(wikiSaveLevel(save?.skills.get('Hunting')||0));
       if(!hunting.dataset.manual)hunting.value=level;
-      return true;
-    };
-  }
+    }
+    return true;
+  };
   trainingTargetEvents(form,skill,render,configureSave);
 }
 
@@ -450,10 +487,12 @@ function trainingTargetEvents(form,skill,renderResults,configureSave) {
   form.addEventListener('input',event=>{
     if(event.target===form.elements.from){
       form.elements.currentXP.value='';
+      delete form.elements.currentXP.dataset.fromSave;
       delete form.elements.currentXP.dataset.exactXP;
       form.elements.currentXP.setCustomValidity('');
     }
     if(event.target===form.elements.currentXP||event.target===form.elements.rate){
+      delete event.target.dataset.fromSave;
       delete event.target.dataset.exactXP;
       const valid=trainingXPInputValue(event.target);
       event.target.setCustomValidity(!event.target.value.trim()||Number.isFinite(valid)?'':'Enter a whole XP amount, for example 100000.');
@@ -465,26 +504,30 @@ function trainingTargetEvents(form,skill,renderResults,configureSave) {
   form.elements.currentXP.addEventListener('blur',()=>trainingFormatXPInput(form.elements.currentXP));
   form.elements.rate?.addEventListener('blur',()=>trainingFormatXPInput(form.elements.rate));
   const restoreXP=save=>{
-    const xp=save?.skills.get(skill);
-    if(!form.isConnected||!Number.isFinite(xp)||form.elements.currentXP.value||form.elements.from.value!=='1')return false;
-    form.elements.currentXP.dataset.exactXP=String(xp);
-    form.elements.currentXP.value=trainingWholeXP(xp);
-    form.elements.from.value=trainingTargetValues(form).from;
+    const field=form.elements.currentXP, from=form.elements.from, xp=save?.skills.get(skill);
+    if(!form.isConnected)return false;
+    const auto=field.dataset.fromSave==='true';
+    if(!Number.isFinite(xp)) {
+      if(!auto)return false;
+      field.value='';
+      delete field.dataset.exactXP;
+      delete field.dataset.fromSave;
+      from.value='1';
+      return true;
+    }
+    if(!auto&&(field.value||from.value!=='1') || auto&&field.dataset.exactXP===String(xp))return false;
+    field.dataset.fromSave='true';
+    field.dataset.exactXP=String(xp);
+    field.value=trainingWholeXP(xp);
+    from.value=trainingTargetValues(form).from;
     return true;
   };
-  if(configureSave){
-    let painting=false;
-    wikiLocalSaveWatch(form,state=>{
-      const save=state.record?.save, xp=restoreXP(save), settings=configureSave(save);
-      if(painting&&(xp||settings)&&form.checkValidity())render();
-    },true);
-    painting=true;
-  }else{
-    wikiSaveCache('read').then(file=>{
-      if(!file||!form.isConnected||form.elements.currentXP.value||form.elements.from.value!=='1')return null;
-      return wikiSaveInflate(file).then(wikiSaveParse);
-    }).then(save=>{if(restoreXP(save))render();}).catch(()=>{});
-  }
+  let painting=false;
+  wikiLocalSaveWatch(form,state=>{
+    const save=state.record?.save, xp=restoreXP(save), settings=configureSave?.(save);
+    if(painting&&(xp||settings)&&form.checkValidity())render();
+  },true);
+  painting=true;
   render();
 }
 

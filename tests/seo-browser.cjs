@@ -74,7 +74,7 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     await raw.goto(base+'skill-hunting/');
     await checkSkillLevelBaseline(raw,'.hunting-overview .wiki-level-requirement');
     assert.equal(await raw.locator('.hunting-tool-stack').first().locator('a').count(),2);
-    assert(parseFloat(await raw.locator('.hunting-tool-stack').first().evaluate(n=>getComputedStyle(n).rowGap))>=4);
+    assert(parseFloat(await raw.locator('.hunting-tool-stack').first().evaluate(n=>getComputedStyle(n).rowGap))>=10);
     await raw.goto(base+'hunting-animal-wild-chicken/');
     await checkSkillLevelBaseline(raw,'.entity-infobox .wiki-level-requirement');
     for (const [slug,icon] of [['bank-chest-key-half-a',true],['ground-dreamleaf',true]]) {
@@ -463,6 +463,52 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     assert.equal(await cold.locator('[name=locationBonus][value$=":GoldRingsonaString"]').isChecked(),true);
     assert.equal(await cold.locator('[name=locationBonus][value$=":RareFind"]').isChecked(),false);
     await cold.locator('#training-plan-result').getByRole('link',{name:'Bank Chest Key'}).waitFor();
+    // Read equipped skill sets from the serialized toolbelt, not the bank or combat gear.
+    const fishingSlots=['FishingHelmet','FishingTorso','FishingLegs'];
+    const fishingPieces=['IntermediateFishingHat','IntermediateFishingBody','IntermediateFishingPants'];
+    const lines=['BasicFishingLine','WrappedFishingLine','LoopedFishingLine','ReinforcedFishingLine','BolsteredFishingLine','FortifiedFishingLine'];
+    const fishingXP=Buffer.alloc(8); fishingXP.writeDoubleLE(3000000);
+    const bytes=({length})=>require('node:zlib').brotliCompressSync(Buffer.concat([
+      saveI32(33),Buffer.alloc(16),saveName('Fishing Test'),saveName('MelvorBase:Standard'),Buffer.alloc(8),
+      Buffer.alloc(4),saveI32(1),Buffer.alloc(17),saveI32(2),
+      saveName('MelvorBase:Fishing'),saveRegion(Buffer.concat([saveI32(2),
+        saveName('Experience'),saveRegion(fishingXP),saveName('Toolbelt'),
+        saveRegion(Buffer.concat([saveI32(length),...fishingSlots.slice(0,length).flatMap((slot,i)=>[
+          saveName('MelvorBase:'+slot),saveRegion(Buffer.concat([saveI32(1),Buffer.from([1]),saveName('MelvorBase:'+fishingPieces[i])]))])]))])),
+      saveName('MelvorBase:Shop'),saveRegion(Buffer.concat([saveI32(1),saveName('Shop'),
+        saveRegion(Buffer.concat([Buffer.alloc(11),saveI32(lines.length),...lines.flatMap(id=>[saveI32(1),saveName('MelvorBase:'+id)])]))])),
+    ]));
+    await cold.goto(base+'item-seaweed-clump/');
+    const calculator=cold.locator('#drop-calculator');
+    const importFishing=async length=>{
+      await calculator.locator('#wiki-save-file').setInputFiles({name:'fishing.sav',mimeType:'application/octet-stream',buffer:bytes({length})});
+      await calculator.locator('select[name=source]').selectOption({label:'Sea Edge · per cast'});
+    };
+    await importFishing(2);
+    await calculator.getByText('40%',{exact:true}).waitFor();
+    assert.equal(await calculator.locator('[name=specialRelative]').isVisible(),false);
+    await calculator.getByText('Manual overrides (optional)',{exact:true}).click();
+    assert.equal(await calculator.getByLabel('Increased Special Item Chance (%)',{exact:true}).inputValue(),'40');
+    await calculator.getByLabel('Increased Special Item Chance (%)',{exact:true}).fill('30');
+    await importFishing(3);
+    await cold.waitForFunction(()=>document.querySelector('.drop-fishing-rates strong')?.textContent==='50%');
+    assert.equal(await calculator.locator('[name=specialRelative]').inputValue(),'50');
+    assert.equal(await calculator.locator('[name=specialRelative]').isVisible(),false);
+    const sharedSets=await cold.evaluate(()=>{
+      const save=wikiLocalSaveState().record.save, profile=wikiSaveProfile(save);
+      const n=publicNode('FishingRecipe','SeaEdge');
+      const money=wikiSaveMoneyBoosters(save,profile)({skill:'Fishing',n}).flatMap(x=>x.mods);
+      const mining=publicNode('MiningRecipe','CopperRocks')||(byType.get('MiningRecipe')||[])[0];
+      const pieces=['Hat','Body','Pants'].map(part=>'MelvorBase:IntermediateMining'+part);
+      const slots=new Map(pieces.map((id,i)=>['slot'+i,{id,quantity:1}]));
+      const miningSet=wikiSaveSkillValues(save,profile,'Mining',mining,slots)('PercentOnHitItemChance');
+      return {special:money.filter(m=>m.Stat.Name==='IncreasedSpecialProductChance').reduce((s,m)=>s+m.Value,0),miningSet};
+    });
+    assert(Math.abs(sharedSets.special-.5)<1e-12 && sharedSets.miningSet===.2,JSON.stringify(sharedSets));
+    await cold.goto(base+'training-fishing/');
+    await cold.getByText(/Using permanent bonuses from your save where modeled/).waitFor();
+    assert.equal(await cold.locator('#training-plan [name=xpBonus]').isVisible(),false);
+
     await cold.goto(base);
     await cold.evaluate(()=>wikiSaveCache('remove'));
     await cold.reload();
