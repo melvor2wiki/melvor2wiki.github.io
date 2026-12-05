@@ -4,6 +4,18 @@ function entityV2Named(type, id, withIcon = true) {
   if (type === 'CombatStat' || n && /Effect$/.test(type)) return combatStatsTopicLink(id, n?.name);
   return n ? link(n, withIcon) : escape(human(id || type));
 }
+function entityV2ToolbeltSlot(id) {
+  const fallback = () => entityV2Named('ToolbeltSlot', id);
+  const slot = publicNode('ToolbeltSlot', id);
+  const type = publicNode('ToolbeltSlotType', slot?.data.FitsType);
+  if (!slot || bare(type?.data.Category || '') !== 'Gloves') return fallback();
+
+  const owners = Object.entries(game.EntityConfig).filter(([, config]) =>
+    config.ToolbeltSlots?.some(row => namespaced(row.Id) === slot.id));
+  const skill = owners.length === 1 ? publicNode('Skill', owners[0][0]) : null;
+  if (!skill || slot.name !== skill.name + ' Gloves' || !publicLinkable(skill)) return fallback();
+  return link(skill, true) + ' Gloves';
+}
 function entityV2Requirements(n) {
   const r = requirements(n);
   return typeof r === 'object' ? r.html : r;
@@ -385,7 +397,7 @@ function publicItem(n) {
   if(sourceNodes.size)info.push(['Source',[...sourceNodes.values()].sort((a,b)=>collator.compare(a.name,b.name)).map(node=>link(node,true)).join('<br>')]);
   const equip = cap['MelvorBase:Equipment'], tool = cap['MelvorBase:Toolbelt'], weapon = cap['MelvorBase:Weapon'];
   if (equip?.Type) info.push(['Equipment Type', entityV2Named('EquipmentType', equip.Type)]);
-  if (tool?.FitsInSlot) info.push(['Toolbelt Slot', entityV2Named('ToolbeltSlot', tool.FitsInSlot)]);
+  if (tool?.FitsInSlot) info.push(['Toolbelt Slot', entityV2ToolbeltSlot(tool.FitsInSlot)]);
   if (weapon?.Type) info.push(['Combat Style', escape(human(weapon.Type))]);
   if (weapon?.DamageType) info.push(['Damage Type', escape(human(weapon.DamageType))]);
   if (entityV2HasRequirements(n)) info.push(['Requirements', entityV2Requirements(n)]);

@@ -43,6 +43,18 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     await raw.goto(base+item);
     const title=await raw.locator('main h1').innerText(); assert(title.trim().length>0);
     if(preview) assert.equal(await raw.locator('meta[name=robots]').getAttribute('content'),'noindex, nofollow');
+    async function checkGloveSlot(tab, skill) {
+      const cell = tab.locator('.entity-infobox dt').filter({hasText:/^Toolbelt Slot$/}).locator('+ dd');
+      const links = cell.locator('a');
+      assert.deepEqual(await links.allTextContents(), [skill]);
+      assert.equal(await links.getAttribute('href'), '/skill-'+skill.toLowerCase()+'/');
+      assert.equal(await links.locator('img.icon').count(), 1);
+      assert.equal(await cell.evaluate(el=>[...el.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join('').trim()), 'Gloves');
+    }
+    await raw.goto(base+'item-snakeskin-farm-gloves/');
+    await checkGloveSlot(raw, 'Farming');
+    await raw.goto(base+'item-stonehopper-gloves/');
+    await checkGloveSlot(raw, 'Hunting');
     const page=await (await browser.newContext()).newPage();
     await page.route('**/*',r=>r.request().url().startsWith(base) ? r.continue() : r.abort());
     const errors=[];
@@ -52,6 +64,26 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
         errors.push('Failed asset '+url.pathname+' '+response.status());
     });
     page.on('pageerror',e=>errors.push(e.message));
+    await page.goto(base+'item-snakeskin-farm-gloves/');
+    await page.waitForFunction(()=>typeof entityV2ToolbeltSlot==='function' && typeof byType !== 'undefined');
+    await checkGloveSlot(page, 'Farming');
+    const gloveAudit = await page.evaluate(() => (byType.get('ToolbeltSlot')||[])
+      .filter(slot=>bare(publicNode('ToolbeltSlotType', slot.data.FitsType)?.data.Category || '')==='Gloves')
+      .map(slot=>{
+        const skill = slot.name.replace(/ Gloves$/, '');
+        const template = document.createElement('template');
+        template.innerHTML = entityV2ToolbeltSlot(slot.id);
+        const link = template.content.querySelector('a');
+        const href = link?.getAttribute('href');
+        return {skill, ok:link?.textContent===skill && !!link.querySelector('img.icon') &&
+          (wikiRouting.links[href] || href)==='/skill-'+skill.toLowerCase()+'/' &&
+          template.content.lastChild?.textContent===' Gloves'};
+      }));
+    assert(gloveAudit.length>=17 && gloveAudit.every(row=>row.ok),JSON.stringify(gloveAudit));
+    const farmingLink = page.locator('.entity-infobox').getByRole('link',{name:'Farming',exact:true});
+    await farmingLink.click();
+    await page.waitForURL(base+'skill-farming/');
+    await page.getByRole('heading',{name:'Farming',exact:true}).first().waitFor();
     // Current Shop config is authoritative, but old detail/save IDs must still resolve.
     await page.goto(base+'completion-guide/');
     const shopAudit=await page.evaluate(async () => {
