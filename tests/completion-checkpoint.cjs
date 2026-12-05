@@ -1,0 +1,67 @@
+'use strict';
+// Run from the repository root with: node path/to/checkpoint-test.cjs [route.zip]
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const {execFileSync}=require('node:child_process');
+const zip=process.argv[2]||'release/completion-default.zip';
+const {build,route}=JSON.parse(execFileSync('unzip',['-p',zip,'completion-default.json'],{maxBuffer:24*1024*1024}));
+const js=fs.readFileSync('public/data.js','utf8');
+const payload=JSON.parse(JSON.parse(js.slice(js.indexOf('=')+1).trim().replace(/;\s*$/,'')));
+assert.equal(build,payload.build);
+const ns=payload.game.Namespace+':';
+const options=route.steps.flatMap(step=>step.extra?.goal?[step]:[]);
+const countPoints=steps=>steps.reduce((n,step)=>n+(step.seconds===null),0);
+const entities=payload.game.Objects;
+const find=(type,id)=>entities[type].find(row=>row.Id===id);
+const id=(s,p)=>s[p]?.$node?.split('/')[1]?.replace(ns,'');
+const guild=(name)=>options.find(row=>id(row,'guildTask')===name&&row.seconds!==null&&row.amount>0);
+const scope=(key,step)=>step.extra?.goal?.Data?.[key];
+assert.equal(countPoints(route.steps),route.unknown);
+assert(!route.steps.some((step,i)=>step.number!==i+1||step.seconds!==null&&(!Number.isFinite(step.seconds)||step.seconds<0)));
+const shops=new Set(payload.game.EntityConfig[ns+'Shop'].Purchases.map(row=>(typeof row==='string'?row:row.Id).replace(ns,'')));
+assert(!route.steps.some(s=>s.node?.$node?.startsWith('ShopPurchase/')&&!shops.has(id(s,'node'))));
+assert.equal(new Set(route.steps.map(row=>id(row,'guildTask')).filter(Boolean)).size,3253);
+const thieving=guild('ThievingTask14');
+assert(thieving);
+assert.equal(find('ThievingRecipe',id(thieving,'node')).Category,scope('Location',thieving));
+assert.equal(find('ThievingRecipe',id(thieving,'node')).RecipeType,scope('TargetType',thieving));
+const potion=guild('HerbloreTask76');
+assert(potion);
+const recipe=find('HerbloreRecipe',id(potion,'node'));
+assert.equal(recipe.Potency,scope('Potency',potion));
+assert.equal(recipe.PotionGroup,scope('PotionGroup',potion));
+const unlock=recipe.Requirements.find(row=>row.Type===ns+'ItemStatistic');
+const prep=route.steps.find(row=>row.number<potion.number&&row.target?.$node==='Item/'+unlock.Data.Item);
+assert(prep&&prep.seconds!==null);
+const artisan=guild('BeastcraftingTask25');
+assert(artisan);
+const outfit=find('ArtisanRecipe',id(artisan,'node'));
+assert.equal(outfit.Subcategory,scope('Subcategory',artisan));
+assert(artisan.amount*outfit.Steps>=scope('MaxProgress',artisan));
+assert((artisan.amount-1)*outfit.Steps<scope('MaxProgress',artisan));
+console.log('PASS completion model',build,route.priority,route.steps.length,route.unknown,'unmodeled');
+const combat=options.filter(row=>row.extra?.combatGear);
+assert(combat.length>=20,'Expected the clean-loadout combat models to survive serialization');
+for(const row of combat){
+ const d=row.extra.goal.Data;
+ const enemy=find('Enemy',id(row,'node'));
+ const area=find('CombatArea',row.extra.area.$node.split('/')[1].replace(ns,''));
+ const stances=enemy.Stances.filter(x=>x.Weight>0).map(x=>find('AttackStance',x.Stance.replace(ns,'')));
+ const used=find('AttackStance',row.extra.combat.stance.$node.split('/')[1].replace(ns,''));
+ const stats=payload.monsters.enemies[enemy.Id];
+ assert.equal(stances.length,1);
+ assert(!enemy.Attacks?.length&&!enemy.Passives?.length&&!area.Passives?.length&&!area.Effect&&!area.Darkness&&!stats.ward);
+ assert(area.Enemies.includes(ns+enemy.Id));
+ assert(row.seconds>0&&/64 continuous/.test(row.note));
+ assert(row.extra.combatGear.some(x=>x.$node===row.extra.combat.weapon.$node));
+ if(d.PlayerCombatStyle)assert.equal(used.CombatStyle,d.PlayerCombatStyle);
+ if(d.PlayerStance)assert.equal(ns+used.Id,d.PlayerStance);
+ for(const req of d.Conditions||[]){
+   const source=req.Data||{};
+   assert(!source.IsOr);
+   if(req.Type===ns+'EnemyCombatLevelCondition')assert(stats.combatLevel>=(source.MinCombatLevel??0)&&stats.combatLevel<=(source.MaxCombatLevel??Infinity));
+   if(req.Type===ns+'CharacterUsingCombatStyle')assert.equal(source.Component.Component.replace(ns,'')==='Enemy'?stances[0].CombatStyle:used.CombatStyle,source.Style);
+   if(req.Type===ns+'CharacterUsingStance')assert.equal(ns+(source.Component.Component.replace(ns,'')==='Enemy'?stances[0].Id:used.Id),source.Stance);
+ }
+}
+console.log('PASS',combat.length,'serialized clean-loadout combat objectives');

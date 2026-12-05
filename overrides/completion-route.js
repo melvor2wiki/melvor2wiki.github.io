@@ -1091,16 +1091,16 @@ function* completionRoutePlan(save,profile,done,priority) {
     }
     return combatBuilds.get(key);
   }
-  function fightWithSetup(enemy,area,player,trials,trip=0){
+  function fightWithSetup(enemy,area,player,trials,trip=0,completionGoal=null){
     if(!combatFights.has(player))combatFights.set(player,new Map());
-    const fights=combatFights.get(player), key=JSON.stringify([enemy.id,area?.type,area?.id,trials,trip]);
+    const fights=combatFights.get(player), key=JSON.stringify([enemy.id,area?.type,area?.id,trials,trip,completionGoal]);
     if(!fights.has(key)){
       if(fights.size>=128)fights.delete(fights.keys().next().value);
-      fights.set(key,combatPlannerFight(enemy,area,player,trials,48172,trip));
+      fights.set(key,combatPlannerFight(enemy,area,player,trials,48172,trip,{completionGoal}));
     }
     return fights.get(key);
   }
-  function setupFor(enemy,area,style,requiredStance,extraWeapon=null,previewOnly=false,supplyCount=0,normalOnly=false) {
+  function setupFor(enemy,area,style,requiredStance,extraWeapon=null,previewOnly=false,supplyCount=0,normalOnly=false,gearSearch=false) {
     const stored=[...new Set([...stock.keys(),...equipped])].filter(id=>qty(stock,id)>0||equipped.has(id))
       .map(id=>publicNode('Item',id)).filter(Boolean);
     if(extraWeapon)stored.push(extraWeapon);
@@ -1112,13 +1112,16 @@ function* completionRoutePlan(save,profile,done,priority) {
         [...(cap.Bonuses?.Global||[]),...(cap.Bonuses?.Component||[])].every(mod=>!mod.Condition&&!mod.Scaling&&!mod.FromContext);
     });
     const equipment=Map.groupBy(usable,node=>combatEquipCap(node).Type);
-    const food=stored.filter(n=>{
+    const foods=stored.filter(n=>{
       const cap=n.data.Capabilities?.['MelvorBase:Food'];
       if(!(cap?.BaseHealing>0)||qty(stock,n.id)<=0)return false;
       const mods=cap.Bonuses?.Modifiers;
-      return !normalOnly||![mods?.Global,mods?.Component,mods?.CombatEffect].some(rows=>rows?.length);
+      return gearSearch||!normalOnly||![mods?.Global,mods?.Component,mods?.CombatEffect].some(rows=>rows?.length);
     })
-      .sort((a,b)=>b.data.Capabilities['MelvorBase:Food'].BaseHealing-a.data.Capabilities['MelvorBase:Food'].BaseHealing)[0];
+      .sort((a,b)=>b.data.Capabilities['MelvorBase:Food'].BaseHealing-a.data.Capabilities['MelvorBase:Food'].BaseHealing);
+    // Compare currently available high-healing and inexpensive food. Exact legality
+    // and supported modifiers are checked by the combat model, not assumed here.
+    const foodChoices=gearSearch?[...new Set([foods[0],foods.find(n=>!n.data.Capabilities['MelvorBase:Food'].Bonuses),null])]:[foods[0]];
     const weapons=(equipment.get(namespaced('Weapon'))||[]).filter(n=>n.data.Capabilities?.['MelvorBase:Weapon']);
     const stats=node=>{
       const row=combatEquipCap(node).Stats;
@@ -1147,6 +1150,9 @@ function* completionRoutePlan(save,profile,done,priority) {
         if (!ammo) continue;
         slots.set(namespaced('Ammo'),ammo);
       }
+      const ammoVariants=gearSearch&&cap.RequiredAmmoType?[...new Set([slots.get(namespaced('Ammo')),
+        ...(equipment.get(namespaced('Ammo'))||[]).filter(n=>[].concat(cap.RequiredAmmoType).includes(combatEquipCap(n).AmmoType))
+        .sort((a,b)=>stats(b)-stats(a)).slice(0,2)])]:[slots.get(namespaced('Ammo'))];
       for(const stanceId of stanceIds){
         const stance=publicNode('AttackStance',stanceId), styleId=bare(stance?.data.CombatStyle);
         if(!stance||style&&styleId!==bare(style)||requiredStance&&stance.id!==requiredStance)continue;
@@ -1154,21 +1160,23 @@ function* completionRoutePlan(save,profile,done,priority) {
         if(styleId==='Magic'){
           spells=(byType.get('MagicSpell')||[]).filter(node=>completionRouteGates(node).every(g=>g.some(r=>test(r,node)))&&
             (node.data.RuneCosts||[]).every(r=>qty(stock,r.Item)>=r.Quantity)&&(!normalOnly||!node.data.AttackOverride));
-          if(priority==='rare-first'||armourBenchmark(enemy)){
+          if(gearSearch||priority==='rare-first'||armourBenchmark(enemy)){
             const maxHit=node=>node.data.Stats?.Stats?.find(row=>bare(row.Stat)==='SpellMaxHit')?.Value||0;
             spells.sort((a,b)=>maxHit(b)-maxHit(a));
           }
-          spells=spells.slice(0,priority==='rare-first'||armourBenchmark(enemy)?3:1);
+          spells=spells.slice(0,gearSearch?2:priority==='rare-first'||armourBenchmark(enemy)?3:1);
         }
-        for(const spell of spells){
-          const player=buildCombatSetup(combatLevels,slots,weapon,stance,spell,food,tier,armourBenchmark(enemy));
+        for(const spell of spells)for(const food of foodChoices)for(const ammo of ammoVariants){
+          const exactSlots=ammo&&ammo!==slots.get(namespaced('Ammo'))?new Map(slots).set(namespaced('Ammo'),ammo):slots;
+          const player=buildCombatSetup(combatLevels,exactSlots,weapon,stance,spell,food,tier,armourBenchmark(enemy));
           if(!player.invalid.length&&(!normalOnly||!player.unsupported.size))candidates.push(player);
         }
       }
     }
     const score=p=>(p.max+p.min)*Math.sqrt(p.accuracy)*Math.sqrt(p.power)/p.interval;
     candidates.sort((a,b)=>score(b)-score(a));
-    const tested=priority==='rare-first'||armourBenchmark(enemy)?
+    const tested=gearSearch?[...Map.groupBy(candidates,p=>[p.style,p.input.food?.id||'',p.input.slots.get(namespaced('Ammo'))?.id||''].join('/')).values()]
+      .flatMap(rows=>rows.slice(0,2)):priority==='rare-first'||armourBenchmark(enemy)?
       [...Map.groupBy(candidates,p=>p.style).values()].flatMap(rows=>rows.slice(0,8)):candidates.slice(0,8);
     const previews=tested.flatMap(player=>{
       const preview=fightWithSetup(enemy,area,player,0);
@@ -1176,6 +1184,7 @@ function* completionRoutePlan(save,profile,done,priority) {
       const supplies=supplyCount?huntSupplies({player,result:preview},supplyCount):null;
       return !supplyCount||supplies?[{player,preview,seconds:preview.time+(supplies?.seconds||0)/Math.max(1,supplyCount)}]:[];
     }).sort((a,b)=>a.seconds-b.seconds);
+    if(gearSearch)return previews.filter(row=>!row.preview.advanced.length&&row.preview.time<240).map(({player,preview})=>({player,result:preview}));
     if(previewOnly)return previews[0]?{player:previews[0].player,result:previews[0].preview}:null;
     const shortlist=previews.filter(r=>!r.preview.advanced.length&&r.preview.time<240);
     const results=shortlist.slice(0,4).map(({player})=>{
@@ -1494,19 +1503,21 @@ function* completionRoutePlan(save,profile,done,priority) {
           !n.data.Darkness&&completionRouteGates(n).every(g=>g.some(r=>test(r,n))));
         return area?[{enemy,area,stats}]:[];
       }).sort((a,b)=>t==='CombatKillEnemy'?a.stats.hitpoints-b.stats.hitpoints:b.stats.hitpoints-a.stats.hitpoints).slice(0,12);
-      const options=enemies.flatMap(({enemy,area})=>[true,'minimal'].flatMap(mode=>{
-        const plan=setupFor(enemy,area,style,stance,null,false,0,mode);
-        if(!plan?.result.trials||plan.result.deaths>0)return [];
+      const options=enemies.flatMap(({enemy,area})=>[true,'minimal'].flatMap(mode=>
+        setupFor(enemy,area,style,stance,null,false,0,mode,true).flatMap(plan=>{
+
         const result=fightWithSetup(enemy,area,plan.player,64,600);
         if(!result?.trials||result.deaths>0||(!plan.player.input.food&&result.maxTaken>0))return [];
         const perTrip=t==='CombatKillEnemy'?result.kills:t==='CombatDamageEnemy'?result.xpDamage:
           result.enemySwings*(1-result.incoming);
         if(!(perTrip>0))return [];
         const trips=Math.ceil(count/perTrip);
-        const tested={...plan,result}, requirements=huntSupplies(tested,trips);
+        const stopped=count<=perTrip*.85?fightWithSetup(enemy,area,plan.player,64,600,{type:t,count}):null;
+        const finished=stopped?.completions===64&&stopped.deaths===0;
+        const batches=finished?1:trips, tested={...plan,result:finished?stopped:result}, requirements=huntSupplies(tested,batches);
         if(!requirements||!Number.isFinite(requirements.seconds))return [];
-        return [{enemy,area,plan:tested,trips,requirements,duration:trips*result.time+requirements.seconds}];
-      })).sort((a,b)=>a.duration-b.duration);
+        return [{enemy,area,plan:tested,trips:batches,requirements,finished,duration:batches*tested.result.time+requirements.seconds}];
+      }))).sort((a,b)=>a.duration-b.duration);
       const best=options[0];
       if(best){
         for(const row of best.requirements.items)obtain(publicNode('Item',row.Item),row.Quantity);
@@ -1516,7 +1527,9 @@ function* completionRoutePlan(save,profile,done,priority) {
             extra:{goal,count,area:best.area,style,stance:publicNode('AttackStance',stance),combat:best.plan.player.input,
               combatGear:[...best.plan.player.input.slots.values()]},
 
-            note:'Estimated from 64 continuous 10-minute trials with the listed setup. Replacement supplies are planned above. Check actual food use and the task counter; no idle guarantee.'});
+            note:(best.finished?'All 64 continuous trials reached the objective within 10 minutes; uses their mean completion time. ':
+              'Estimated from 64 continuous 10-minute trials with the listed setup. ')+
+              'Replacement supplies are planned above. Check actual food use and the task counter; no idle guarantee.'});
           return true;
         }
       }
