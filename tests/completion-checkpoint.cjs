@@ -85,3 +85,14 @@ if(route.priority.includes('early-satchel')){
  assert(acquired&&equipped&&first&&acquired.number<equipped.number&&equipped.number<first.number);
  console.log('PASS acquired and equipped the satchel ahead of Thieving objectives');
 }
+if(route.priority.includes('early-beast-key')){
+ const findItem=(item,method)=>route.steps.find(row=>row.target?.$node==='Item/'+ns+item&&(!method||row.node?.$node===method));
+ const key=findItem('BankChestKey','ItemUpgrade/'+ns+'BankChestKey');
+ const equipped=route.steps.find(row=>row.action==='Equip in toolbelt'&&row.node?.$node==='Item/'+ns+'BankChestKey');
+ const necklace=findItem('JewelledNecklace','ThievingRecipe/'+ns+'LockedBankChest');
+ assert(key&&equipped&&necklace&&key.number<equipped.number&&equipped.number<necklace.number);
+ for(const half of ['BankChestKeyHalfA','BankChestKeyHalfB'])assert(findItem(half)?.number<key.number);
+ assert(!route.steps.some(r=>r.node?.$node==='ThievingRecipe/'+ns+'LockedBankChest'&&r.action==='Prepare chest supplies'&&r.number>equipped.number&&r.number<necklace.number));
+ assert(options.filter(row=>row.extra?.combatGear).length>=74);
+ console.log('PASS acquired and equipped Bank Chest key before necklaces');
+}

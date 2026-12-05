@@ -890,10 +890,12 @@ function* completionRoutePlan(save,profile,done,priority) {
     const previousState=state;
     if(node.type!=='Enemy'&&node.type!=='Dungeon')gates(node);
     if(node.type==='ThievingRecipe'&&option.seconds>=60){
-      if(earlyBeastKey&&activeGuild&&bare(node.id)==='LockedBeastChest'&&bare(item.id)==='BeastcraftersKnife'){
-        // The key is itself required later for ThievingTask151. Acquire it before
-        // repeated knife runs, rather than counting a key as owned from the start.
-        const keyItem=publicNode('Item',namespaced('BeastChestKey'));
+      const chestKey=bare(node.id)==='LockedBeastChest'&&bare(item.id)==='BeastcraftersKnife'?'BeastChestKey':
+        bare(node.id)==='LockedBankChest'&&bare(item.id)==='JewelledNecklace'?'BankChestKey':null;
+      if(earlyBeastKey&&activeGuild&&chestKey){
+        // Both keys are acquired later anyway. Bring their acquisition forward
+        // ahead of the repeat runs they can actually speed up.
+        const keyItem=publicNode('Item',namespaced(chestKey));
         if(keyItem&&!equipped.has(keyItem.id)&&obtain(keyItem,1))equipThievingTool(keyItem,true);
       }
       equipAvailableThievingGear(node);
@@ -1154,11 +1156,23 @@ function* completionRoutePlan(save,profile,done,priority) {
       return (row?.ProtectionRatings||[]).reduce((n,v)=>n+v.Value,0)+
         (row?.Stats||[]).filter(x=>bare(x.Stat)==='Armour').reduce((n,v)=>n+v.Value*2,0);
     };
+    const offensive=n=>{
+      const c=combatEquipCap(n);
+      const direct=(c.Stats?.Stats||[]).reduce((sum,r)=>sum+(/Strength|MagicDamage|Accuracy|MaxHit|MinHit/.test(bare(r.Stat))?Math.max(0,r.Value):0),0);
+      const power=(c.Stats?.PowerRatings||[]).reduce((sum,r)=>sum+Math.max(0,r.Value),0);
+      const bonus=[...(c.Bonuses?.Global||[]),...(c.Bonuses?.Component||[])].reduce((sum,r)=>{
+        const id=r.Stat?.Name||'';
+        return sum+(/MaxHit|MinHit|AccuracyRating|PowerRating|DamageDealt/.test(id)?Math.max(0,r.Value)*(id.startsWith('Percent')?100:1):
+          /AttackInterval/.test(id)?Math.max(0,-r.Value)*(id.startsWith('Percent')?150:0.1):0);
+      },0);
+      return direct+power+bonus;
+    };
+    const gearScore=normalOnly==='offensive'?n=>stats(n)*0.15+offensive(n):stats;
     const gear=new Map();
     for(const slot of (normalOnly==='minimal'?[]:byType.get('EquipmentSlot')||[])){
       if(['Weapon','Ammo'].includes(bare(slot.id))||!completionRouteGates(slot).every(g=>g.some(req=>test(req,slot))))continue;
       const options=(equipment.get(slot.data.FitsType)||[]).filter(n=>![...gear.values()].includes(n));
-      const best=options.sort((a,b)=>stats(b)-stats(a))[0];
+      const best=options.sort((a,b)=>gearScore(b)-gearScore(a))[0];
       if(best)gear.set(slot.id,best);
     }
     const combatLevels=Object.fromEntries(['Attack','Strength','Defence','Hitpoints','Ranged','Magic','Prayer','Slayer'].map(id=>[id,level(id)]));
@@ -1528,8 +1542,10 @@ function* completionRoutePlan(save,profile,done,priority) {
         const area=(places.get(enemy.id)||[]).find(n=>n.type==='CombatArea'&&!n.data.Passives?.length&&!n.data.Effect&&
           !n.data.Darkness&&completionRouteGates(n).every(g=>g.some(r=>test(r,n))));
         return area?[{enemy,area,stats}]:[];
-      }).sort((a,b)=>t==='CombatKillEnemy'?a.stats.hitpoints-b.stats.hitpoints:b.stats.hitpoints-a.stats.hitpoints).slice(0,12);
-      const options=enemies.flatMap(({enemy,area})=>[true,'minimal'].flatMap(mode=>
+      }).sort((a,b)=>t==='CombatKillEnemy'?a.stats.hitpoints-b.stats.hitpoints:
+        t==='CombatEvadeAttacks'?a.stats.attackSeconds-b.stats.attackSeconds||b.stats.hitpoints-a.stats.hitpoints:
+        b.stats.hitpoints-a.stats.hitpoints).slice(0,24);
+      const options=enemies.flatMap(({enemy,area})=>[true,'minimal','offensive'].flatMap(mode=>
         setupFor(enemy,area,style,stance,null,false,0,mode,true).flatMap(plan=>{
 
         const result=fightWithSetup(enemy,area,plan.player,64,600);
@@ -1541,7 +1557,7 @@ function* completionRoutePlan(save,profile,done,priority) {
         const projected=count*result.time/perTrip;
         // For short and medium goals, sample the actual stopping event. Admit
         // only candidates that all reach it alive within the bounded window.
-        const horizon=projected<=2700?Math.max(600,Math.ceil(projected*1.33/60)*60):0;
+        const horizon=projected<=5400?Math.max(600,Math.ceil(projected*1.33/60)*60):0;
         const stopped=horizon?fightWithSetup(enemy,area,plan.player,64,horizon,{type:t,count}):null;
         const finished=stopped?.completions===64&&stopped.deaths===0;
         if(!finished&&(result.deaths>0||(!plan.player.input.food&&result.maxTaken>0)))return [];
