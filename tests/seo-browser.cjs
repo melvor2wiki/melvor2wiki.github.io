@@ -514,9 +514,21 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
         saveRegion(Buffer.concat([saveI32(1),saveName('MelvorBase:MQ9'),
           saveRegion(Buffer.concat([saveI32(1),saveI32(0)]))]))])),
     ]));
+    // Farming state tags are int32: 0 locked, 1–4 already purchased.
+    const farmRow=(id,state)=>Buffer.concat([saveName('MelvorBase:'+id),
+      saveRegion(Buffer.concat([Buffer.alloc(8),saveI32(state)]))]);
+    const farmingBytes=Buffer.concat([Buffer.alloc(9),saveI32(3),
+      farmRow('Allotment1',1),farmRow('Allotment2',2),farmRow('Allotment3',0)]);
+    const farmSave=Buffer.concat([saveI32(33),Buffer.alloc(16),saveName('Farm Test'),
+      saveName('MelvorBase:Standard'),Buffer.alloc(8),Buffer.alloc(4),saveI32(1),Buffer.alloc(17),saveI32(1),
+      saveName('MelvorBase:Farming'),saveRegion(Buffer.concat([saveI32(2),saveName('Experience'),
+        saveRegion(thievingXP),saveName('Passive'),saveRegion(farmingBytes)]))]);
     const completionTab=await browser.newPage();
     await completionTab.goto(base);
     await completionTab.evaluate(()=>wikiLocalSaveState().ready);
+    const owned=await completionTab.evaluate(bytes=>Array.from(wikiSaveParse(new Uint8Array(bytes)).farmingPlots),Array.from(farmSave));
+    assert.deepEqual(owned,['MelvorBase:Allotment1','MelvorBase:Allotment2']);
+
     await completionTab.evaluate(bytes=>wikiSaveCache('write',new File([new Uint8Array(bytes)],'completion.sav')),Array.from(completionSave));
     await completionTab.goto(base+'completion-guide/');
     await completionTab.locator('.completion-active-quests').getByRole('link',{name:'Sand in the Wind'}).waitFor();

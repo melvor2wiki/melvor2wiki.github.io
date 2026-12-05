@@ -480,7 +480,7 @@ function* completionRoutePlan(save,profile,done,priority) {
     herd.set(animal.id,count);
     return true;
   }
-  const plotOwned=new Set();
+  const plotOwned=new Set(save?.farmingPlots||[]);
   function farmingBatch(node,count){
     const plots=(byType.get('FarmingPlot')||[]).filter(plot=>plot.data.Category===node.data.Category&&
       completionRouteGates(plot).every(g=>g.some(r=>test(r,plot)))).slice(0,Math.ceil(count));

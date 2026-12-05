@@ -205,6 +205,24 @@ function wikiSaveCombatPrayers(row) {
   }).filter(Boolean);
 }
 
+function wikiSaveFarmingPlots(reader) {
+  // Farming.Passive: selected category, 64-bit timer queue tick, then
+  // namespaced plot IDs with length-prefixed ActiveFarmingPlot records.
+  reader.optional();
+  reader.i64();
+  const paid=new Set();
+  for(const [id,plot] of reader.entries(r=>[r.str(),r.region()])){
+    for(let i=0;i<5;i++)plot.bool();
+    plot.optional(); // selected recipe
+    plot.optional(); // selected compost
+    plot.optional(); // current compost item
+    const state=plot.i32(); // Locked: 0. Empty/Growing/Grown/Regrowing: 1–4.
+    if(state>=1&&state<=4)paid.add(id);
+  }
+  if(reader.left)throw Error('Unexpected Farming plot data');
+  return paid;
+}
+
 function wikiSaveParse(bytes) {
   const r = new WikiSaveReader(bytes), version = r.i32();
   // v33 appends an Astrology minimap preference after the progression fields.
@@ -254,6 +272,7 @@ function wikiSaveParse(bytes) {
   save.thieving = component('Thieving','LootHistory',row => wikiSaveLootHistory(row,true),new Map());
   save.quests = component('Quests','Quests',wikiSaveQuest,new Map());
   save.astrology = component('Astrology','Action',wikiSaveAstrology,new Map());
+  save.farmingPlots = version===33?component('Farming','Passive',wikiSaveFarmingPlots,new Set()):new Set();
   save.slayer = component('Slayer','Tasks',row => row.entries(r => {
     const id = r.str(), m = r.region(), target = m.optional();
     return [id,{target,length:m.i32(),progress:m.i32(),extended:m.bool(),auto:m.bool(),
