@@ -77,3 +77,11 @@ if(route.priority.includes('early-beast-key')){
  assert(supplies.every(row=>row.number<equipped.number||row.node?.$node!=='ThievingRecipe/'+ns+'LockedBeastChest'));
  console.log('PASS acquired and equipped Beast Chest key before knives, with lockpick supplies');
 }
+if(route.priority.includes('early-satchel')){
+ const item='Item/'+ns+'GraverobbersSatchel';
+ const acquired=route.steps.find(row=>row.target?.$node===item&&row.seconds>0);
+ const equipped=route.steps.find(row=>row.action==='Equip in toolbelt'&&row.node?.$node===item);
+ const first=route.steps.find(row=>row.phase==='Mastery Guild'&&id(row,'guildTask')?.startsWith('Thieving'));
+ assert(acquired&&equipped&&first&&acquired.number<equipped.number&&equipped.number<first.number);
+ console.log('PASS acquired and equipped the satchel ahead of Thieving objectives');
+}

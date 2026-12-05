@@ -1775,13 +1775,14 @@ function* completionRoutePlan(save,profile,done,priority) {
   // Large training steps do more computation than individual collection entries.
   const earlyGuild=priority==='balanced'||overlapGuild;
   const earlyLevel=overlapGuild?85:65;
+  const deferSkill=features.find(x=>x.startsWith('defer='))?.slice(6).split(':')||[];
   const phases=[
     ['Act 1',storyQuests.get('Act1')?.length||0,7],
     ['Act 2',storyQuests.get('Act2')?.length||0,4],
     ['Side quests',sideQuests.length,4],
-    ...(earlyGuild?[['Level '+earlyLevel,order.length,12]]:[['Level 99',order.length,23]]),
+    ...(earlyGuild?[['Level '+earlyLevel,order.length,12]]:[[deferSkill.length?'Pre-Guild training':'Level 99',order.length,23]]),
     ['Mastery Guild',byGroup.get('guild').length,43],
-    ...(earlyGuild?[['Level 99',order.length,11]]:[]),
+    ...(earlyGuild?[['Level 99',order.length,11]]:deferSkill.length?[['Level 99',1,2]]:[]),
     ['Item collection',byGroup.get('items').length,13],
     ['Monster collection',byGroup.get('monsters').length,5],
     ['Pet cleanup',byGroup.get('pets').length,1]
@@ -1812,8 +1813,8 @@ function* completionRoutePlan(save,profile,done,priority) {
     yield progress();
   }
   function* finishSkills(target){
-    phase='Level '+target;
-    for(const id of order){train(id,target);completed++;yield progress();}
+    phase=deferSkill.length&&!earlyGuild?'Pre-Guild training':'Level '+target;
+    for(const id of order){train(id,id===deferSkill[0]?Number(deferSkill[1]):target);completed++;yield progress();}
   }
   function rareGuildTasks(rows){
     const scarce=new Set([...sources].filter(([,entry])=>entry.rolls.length&&entry.rolls.every(method=>
@@ -1846,12 +1847,29 @@ function* completionRoutePlan(save,profile,done,priority) {
     yield progress();
   }
   const guildRows=byGroup.get('guild');
+  if(features.includes('early-satchel')){
+    const item=publicNode('Item','GraverobbersSatchel');
+    const cap=item?.data.Capabilities?.[namespaced('Toolbelt')];
+    const thievingRows=guildBySkill.get('Thieving')||[];
+    // Only advance the acquisition while much of Thieving still remains.
+    // Avoid farming a bag for saves with an occupied compatible slot.
+    const available=(game.EntityConfig[namespaced('Thieving')]?.ToolbeltSlots||[])
+      .map(row=>publicNode('ToolbeltSlot',row.Id))
+      .some(slot=>slot&&slot.data.FitsType===cap?.FitsInSlot&&
+        !toolSlots.has('Thieving/'+slot.id)&&completionRouteGates(slot).every(g=>g.some(req=>test(req,slot))));
+    if(item&&available&&!equipped.has(item.id)&&
+       thievingRows.length>0&&thievingRows.filter(row=>!memo('guild',row)).length>=thievingRows.length*.5){
+      if(obtain(item,1))equipThievingTool(item);
+    }
+    yield progress();
+  }
   for(const [i,row] of (priority==='rare-first'?rareGuildTasks(guildRows):guildRows).entries()){
     guild(row);
     completed++;
     if(i%36===0||i===guildRows.length-1)yield progress();
   }
   if(earlyGuild)yield* finishSkills(99);
+  else if(deferSkill.length){phase='Level 99';train(deferSkill[0],99);completed++;yield progress();}
   phase='Item collection';
   for(const [i,row] of byGroup.get('items').entries()) {
     if(!memo('items',row)&&!found.has(row.node.id)){
