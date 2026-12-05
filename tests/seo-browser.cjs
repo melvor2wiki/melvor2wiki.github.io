@@ -94,50 +94,44 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     const huntLevels=await page.locator('#leveling table tbody tr td:first-child').allTextContents();
     assert.ok(huntLevels.length&&/^66(?:–|$)/.test(huntLevels[0]));
     assert.ok(huntLevels.flatMap(label=>label.split('–').map(Number)).every(level=>level>=66&&level<=80));
-    // Key choices alter the real plan, rather than only adding an explanatory note.
+    // Show one tool/rate per chest and keep optional location controls collapsed.
     await raw.goto(base+'training-thieving/');
     const rawChests=raw.locator('#training-chest-comparison tbody tr');
     assert.equal(await rawChests.count(),4);
-    assert.deepEqual((await rawChests.locator('td:first-child').allTextContents()).map(text=>text.trim()),
-      ['Locked Thug Chest','Locked Ranchers Chest','Locked Bank Chest','Locked Beast Chest']);
-    assert.equal(await rawChests.filter({hasText:'+500 Stealth'}).count(),4);
-    assert.equal(await rawChests.filter({hasText:'+50 Fortune'}).count(),4);
+    assert.deepEqual((await rawChests.locator('td:first-child').allTextContents()).map(text=>text.trim()).sort(),
+      ['Locked Bank Chest','Locked Beast Chest','Locked Ranchers Chest','Locked Thug Chest']);
     assert.equal(await rawChests.getByText('Key halves',{exact:true}).count(),4);
+    assert.equal(await raw.getByText('Compare training routes',{exact:true}).count(),0);
+    assert.equal(await raw.getByText('Chest keys available',{exact:true}).count(),0);
     await page.goto(base+'training-thieving/');
     const thieving=page.locator('#training-plan');
     const chestRoute=page.locator('#training-plan-result');
     const chestFrom=thieving.locator('[name=from]');
     await chestFrom.fill('64');
     await page.getByRole('heading',{name:'Training (64–99)',exact:true}).waitFor();
-    const ranchKey=thieving.getByRole('checkbox',{name:'Ranchers Chest Key'});
-    const bankKey=thieving.getByRole('checkbox',{name:'Bank Chest Key'});
-    const beastKey=thieving.getByRole('checkbox',{name:'Beast Chest Key'});
-    assert.equal(await ranchKey.isChecked(),false);
-    assert.equal(await chestRoute.getByRole('link',{name:'Ranchers Chest Key'}).count(),0);
+    assert.equal(await thieving.getByRole('radio').count(),0);
     const chestComparison=page.locator('#training-chest-comparison tbody');
     const bank=chestComparison.getByRole('row').filter({hasText:'Locked Bank Chest'});
-    assert.match(await bank.locator('td').nth(3).textContent(),/49[.,]29% success/);
-    assert.match(await bank.locator('td').nth(4).textContent(),/12[.,]18% success/);
-    assert.match(await bank.locator('td').nth(4).textContent(),/picks\/h/);
-    await ranchKey.check();
-    await chestRoute.getByRole('link',{name:'Ranchers Chest Key'}).waitFor();
-    await bankKey.check();
-    await ranchKey.uncheck();
-    await chestRoute.getByRole('link',{name:'Bank Chest Key'}).waitFor();
-    const estimate=mode=>thieving.locator('[data-training-estimate="'+mode+'"]').textContent();
-    assert.equal(await thieving.getByRole('radio').count(),4);
-    assert.notEqual(await estimate('keys-picks'),await estimate('picks-only'));
-    await thieving.getByRole('radio',{name:/No keys or Lockpicks/}).check();
+    const thug=chestComparison.getByRole('row').filter({hasText:'Locked Thug Chest'});
+    assert.match(await bank.locator('td').nth(3).textContent(),/12[.,]18% success/);
+    assert.match(await bank.locator('td').nth(3).textContent(),/picks\/h/);
+    const beforeThug=await thug.locator('td').nth(3).textContent();
+    const beforeBank=await bank.locator('td').nth(3).textContent();
+    await thieving.locator('.training-distractions summary').click();
+    await thieving.getByRole('checkbox',{name:/Gold Rings on a String/}).check();
+    await page.waitForFunction(old=>[...document.querySelectorAll('#training-chest-comparison tbody tr')]
+      .find(row=>row.cells[0].textContent.includes('Locked Thug Chest')).cells[3].textContent!==old,beforeThug);
+    assert.equal(await bank.locator('td').nth(3).textContent(),beforeBank,'A Lowtown bonus must not change the Bank Chest');
+    const picks=thieving.getByRole('checkbox',{name:/Allow Lockpicks/});
+    await picks.uncheck();
     await chestRoute.getByRole('link',{name:'Stone Mason'}).waitFor();
     assert.equal(await chestRoute.getByRole('link',{name:/Chest Key|Lockpick/}).count(),0);
     assert.equal(await chestRoute.getByRole('link',{name:/Shark/}).count(),0,'Unlimited food adds no gathering steps');
-    await thieving.getByRole('radio',{name:/Your keys, no Lockpicks/}).check();
-    await chestRoute.getByRole('link',{name:'Bank Chest Key'}).waitFor();
-    assert.equal(await chestRoute.getByRole('link',{name:'Lockpick'}).count(),0);
-    await thieving.getByRole('radio',{name:/Your keys \+ Lockpicks/}).check();
+    await page.waitForFunction(()=>[...document.querySelectorAll('#training-chest-comparison tbody tr')]
+      .find(row=>row.cells[0].textContent.includes('Locked Bank Chest'))?.cells[3]?.textContent==null || document.querySelectorAll('#training-chest-comparison tbody tr')[0]?.cells[3]?.textContent==='—');
+    await picks.check();
     const beast=chestComparison.getByRole('row').filter({hasText:'Locked Beast Chest'});
-    await beastKey.check();
-    assert.match(await beast.locator('td').nth(3).textContent(),/Locked/);
+    await beast.getByText('Locked',{exact:true}).waitFor();
     await thieving.locator('[name=hunting]').fill('80');
     await beast.getByText(/success/).first().waitFor();
     assert.match(await beast.locator('td').nth(1).textContent(),/Hunting 80/);
@@ -292,25 +286,37 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     const huntingXP=Buffer.alloc(8); huntingXP.writeDoubleLE(1986068);
     const slot=Buffer.concat([saveI32(1),saveName('MelvorBase:ThievingTool'),
       saveRegion(Buffer.concat([saveI32(1),Buffer.from([1]),saveName('MelvorBase:BankChestKey')]))]);
-    const bankItems=Buffer.concat([saveI32(0),saveI32(1),Buffer.alloc(14),saveI32(2),
+    const bankItems=Buffer.concat([saveI32(0),saveI32(1),Buffer.alloc(14),saveI32(3),
       saveI32(1),Buffer.alloc(2),saveName('MelvorBase:RanchersChestKey'),
       saveI32(1),Buffer.from([1,0]),saveName('MelvorBase:ThugChestKey'),
+      saveI32(1),Buffer.alloc(2),saveName('MelvorBase:ThugChestKeyHalfA'),
       saveName('Bank'),saveI32(0),Buffer.alloc(1)]);
     const thievingSave=require('node:zlib').brotliCompressSync(Buffer.concat([
       saveI32(33),Buffer.alloc(16),saveName('Thieving Test'),saveName('MelvorBase:Standard'),Buffer.alloc(8),
-      Buffer.alloc(4),saveI32(1),Buffer.alloc(17),saveI32(3),
+      Buffer.alloc(4),saveI32(1),Buffer.alloc(17),saveI32(4),
       saveName('MelvorBase:Thieving'),saveRegion(Buffer.concat([saveI32(2),saveName('Experience'),saveRegion(thievingXP),
         saveName('Toolbelt'),saveRegion(slot)])),
       saveName('MelvorBase:Hunting'),saveRegion(Buffer.concat([saveI32(1),saveName('Experience'),saveRegion(huntingXP)])),
       saveName('MelvorBase:Bank'),saveRegion(Buffer.concat([saveI32(1),saveName('Inventory'),saveRegion(bankItems)])),
+      saveName('MelvorBase:Shop'),saveRegion(Buffer.concat([saveI32(1),saveName('Shop'),
+        saveRegion(Buffer.concat([Buffer.alloc(11),saveI32(1),saveI32(1),saveName('MelvorBase:GoldRingsonStrings')]))])),
     ]));
     await cold.evaluate(bytes=>wikiSaveCache('write',new File([new Uint8Array(bytes)],'thieving.sav')),Array.from(thievingSave));
     await cold.goto(base+'training-thieving/');
     await cold.getByRole('heading',{name:'Training (64–99)',exact:true}).waitFor();
-    await cold.locator('#training-plan input[name=chestKey]:checked').nth(1).waitFor();
-    assert.deepEqual(await cold.locator('#training-plan input[name=chestKey]:checked').evaluateAll(fields=>fields.map(field=>field.value)),
-      ['MelvorBase:RanchersChestKey','MelvorBase:BankChestKey']);
+    const importedChests=cold.locator('#training-chest-comparison tbody');
+    const importedBank=importedChests.getByRole('row').filter({hasText:'Locked Bank Chest'});
+    const importedRanchers=importedChests.getByRole('row').filter({hasText:'Locked Ranchers Chest'});
+    const importedThug=importedChests.getByRole('row').filter({hasText:'Locked Thug Chest'});
+    await importedBank.getByText('Keep', {exact:false}).first().waitFor();
+    assert.match(await importedBank.locator('td').nth(2).textContent(),/Keep Bank Chest Key equipped|Keep Bank Chest Key/);
+    assert.match(await importedRanchers.locator('td').nth(2).textContent(),/Equip Ranchers Chest Key/);
+    assert.match(await importedBank.locator('td').nth(3).textContent(),/49[.,]29% success/);
+    assert.doesNotMatch(await importedBank.locator('td').nth(3).textContent(),/picks\/h|12[.,]18%/);
+    assert.match(await importedThug.locator('td').nth(2).textContent(),/One half owned:.*Half/);
     assert.equal(await cold.locator('#training-plan [name=hunting]').inputValue(),'80');
+    assert.equal(await cold.locator('[name=locationBonus][value$=":GoldRingsonaString"]').isChecked(),true);
+    assert.equal(await cold.locator('[name=locationBonus][value$=":RareFind"]').isChecked(),false);
     await cold.locator('#training-plan-result').getByRole('link',{name:'Bank Chest Key'}).waitFor();
     await cold.goto(base);
     await cold.evaluate(()=>wikiSaveCache('remove'));

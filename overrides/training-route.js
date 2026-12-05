@@ -49,13 +49,59 @@ function trainingChestRows() {
       mods[stat]=(mods[stat]||0)+mod.Value;
     }
     const level=guideV2Level(node,'Thieving');
-    return [{node,level,key,lockpick,mods}];
+    const upgrade=(byType.get('ItemUpgrade')||[]).find(candidate=>candidate.data.UpgradedItem===key.id);
+    const parts=(upgrade?.data.Costs?.Items||[]).map(part=>({...part,source:(byType.get('ThievingRecipe')||[]).find(target=>
+      ['CommonDropTable','RareDropTable','CompletionDropTable'].some(field=>target.data[field]?.some(drop=>drop.Item===part.Item)))}));
+    return [{node,level,key,lockpick,mods,parts}];
   }).sort((a,b)=>a.level-b.level);
 }
 
-function trainingThievingMods(profile,chestMods={}) {
-  return {...chestMods,FlatStealth:(chestMods.FlatStealth||0)+(profile.stealth||0),
-    PercentInterval:(chestMods.PercentInterval||0)-(profile.speed||0)/100};
+function trainingDistractionGroups() {
+  return (byType.get('ThievingLocation')||[]).flatMap(location=>{
+    const distractions=(location.data.AvailableDistractions||[]).map(id=>publicNode('ThievingDistraction',id)).filter(Boolean);
+    return distractions.length?[{location,distractions}]:[];
+  });
+}
+
+function trainingDistractionUnlocked(save,profile,distraction) {
+  const groups=[];
+  for(const gate of distraction.data.Requirements||[]){
+    const data=gate.Data||{};
+    const match=bare(gate.Type)==='AgilityTechniqueLevel'
+      ? wikiSaveLevel(save.techniques?.get(data.Technique)||0)>=data.Level
+      : Boolean(profile.test(gate,distraction));
+    if(data.IsOr&&groups.length)groups[groups.length-1] ||= match;
+    else groups.push(match);
+  }
+  return groups.length>0&&groups.every(Boolean);
+}
+
+function trainingDistractionMods(groups,active) {
+  return new Map(groups.map(({location,distractions})=>{
+    const values={};
+    for(const distraction of distractions){
+      if(!active.has(location.id+'|'+distraction.id))continue;
+      for(const mod of distraction.data.Bonuses||[]){
+        const stat=mod.Stat?.Name, context=mod.LocalContext||{};
+        // The game binds the Placeholder category to the location that supplies the distraction.
+        if(!['PercentPerception','FlatPerception','PercentInterval','FlatInterval','PercentStunInterval',
+          'FlatStunInterval','StunAvoidanceChance','FlatStealth','PercentStealth'].includes(stat)||
+          !Number.isFinite(mod.Value)||mod.Condition||mod.Scaling||mod.FromContext||context.Recipe||context.RecipeType||
+          context.Category&&context.Category!=='Placeholder:Placeholder'&&context.Category!==location.id||
+          context.Component?.Entity&&bare(context.Component.Entity)!=='Thieving')continue;
+        values[stat]=(values[stat]||0)+mod.Value;
+      }
+    }
+    return [location.id,values];
+  }));
+}
+
+function trainingThievingMods(profile,node,chestMods={}) {
+  const local=profile.distractionMods?.get(node.data.Category)||{}, values={...chestMods};
+  for(const [stat,amount] of Object.entries(local))values[stat]=(values[stat]||0)+amount;
+  values.FlatStealth=(values.FlatStealth||0)+(profile.stealth||0);
+  values.PercentInterval=(values.PercentInterval||0)-(profile.speed||0)/100;
+  return values;
 }
 
 function trainingChestLevel(profile,level,id) {
@@ -66,7 +112,7 @@ function trainingLockpickSupply(item,level,profile) {
   let best=null;
   for(const node of byType.get('ThievingRecipe')||[]){
     if(!trainingEligible(node,id=>trainingChestLevel(profile,level,id),false,''))continue;
-    const d=node.data,mods=trainingThievingMods(profile);
+    const d=node.data,mods=trainingThievingMods(profile,node);
     const weighted=(rows=[])=>{
       const pool=rows||[],total=pool.reduce((sum,row)=>sum+(row.Weight||0),0);
       return total>0?pool.filter(row=>row.Item===item.id).reduce((sum,row)=>sum+moneyAverage(row)*row.Weight/total,0):0;
@@ -88,38 +134,40 @@ function trainingChestComparison(chests, profile) {
     &&trainingEligible(tool,id=>trainingChestLevel(profile,level,id),false,'');
   const percent=value=>guideV2Num(value*100,'%');
   const rows=chests.map(chest=>{
-    const {node,level,key,lockpick,mods}=chest;
+    const {node,level,key,lockpick,mods,parts}=chest;
     const current=Math.max(profile.from,level);
     const hunting=Math.max(0,...moneyGates(node).filter(g=>bare(g.Type)==='Level'&&bare(g.Data?.Component?.Entity||'')==='Hunting').map(g=>g.Data.Level));
-    const show=(tool,toolMods)=>{
-      if(!hasTool(chest,tool,current))return 'Locked';
-      const timing=thievingTiming(node,current,trainingThievingMods(profile,toolMods));
-      const xp=node.data.BaseExperience*(1+profile.xpBonus/100)/timing.seconds;
-      return percent(timing.chance)+' success · '+guideV2Num(xp,' XP/s')+
-        (tool===lockpick?'<br>~'+guideV2Num(timing.attempts*3600/timing.seconds,' picks/h'):'');
-    };
-    const usable=hasTool(chest,key,profile.from);
-    const bonus=[['FlatStealth','Stealth'],['FlatFortune','Fortune']]
-      .filter(([stat])=>mods[stat]).map(([stat,label])=>(mods[stat]>0?'+':'')+guideV2Num(mods[stat],' '+label)).join('<br>');
-    const upgrade=(byType.get('ItemUpgrade')||[]).find(candidate=>candidate.data.UpgradedItem===key.id);
-    const parts=(upgrade?.data.Costs?.Items||[]).map(part=>{
-      const source=(byType.get('ThievingRecipe')||[]).find(target=>['CommonDropTable','RareDropTable','CompletionDropTable']
-        .some(field=>target.data[field]?.some(drop=>drop.Item===part.Item)));
-      return guideV2Ref('Item',part.Item)+(source?' from '+link(source,true):'');
-    });
-    return [link(node,true),level+(hunting?'<br>Hunting '+hunting:''),link(key,true)+'<br>'+bonus+
-      (parts.length?'<details><summary>Key halves</summary>'+parts.join('<br>')+'</details>':''),
-      show(key,mods),show(lockpick,{}),
-      usable?(profile.chestKeys.has(key.id)?'Key selected':'Lockpick only until key selected'):'Not unlocked at your level'];
-  });
-  return table(['Chest','Unlock','Reusable key & bonuses','With key','With Lockpick','Key availability'],rows,true);
+    const ownsKey=profile.chestKeys.has(key.id);
+    const tool=ownsKey?key:profile.allowLockpicks?lockpick:null;
+    const unlocked=tool&&hasTool(chest,tool,current);
+    const timing=unlocked?thievingTiming(node,current,trainingThievingMods(profile,node,ownsKey?mods:{})):null;
+    const rate=timing?node.data.BaseExperience*(1+profile.xpBonus/100)/timing.seconds:null;
+    const ownedParts=parts.filter(part=>(profile.inventory.stock.get(part.Item)||0)>=part.Quantity);
+    const keyStatus=ownsKey
+      ? (profile.inventory.equipped.has(key.id)?'Keep ':'Equip ')+link(key,true)+(profile.inventory.equipped.has(key.id)?' equipped':'')+
+        ' <span class="training-chest-note">('+[['FlatStealth','Stealth'],['FlatFortune','Fortune']]
+          .filter(([stat])=>mods[stat]).map(([stat,label])=>(mods[stat]>0?'+':'')+guideV2Num(mods[stat],' '+label)).join(', ')+')</span>'
+      : (tool?'Equip '+link(lockpick,true)+'<br>':'')+
+        (ownedParts.length===parts.length&&parts.length?'Both halves owned: combine them into '+link(key,true):
+          ownedParts.length===1?'One half owned: '+guideV2Ref('Item',ownedParts[0].Item):
+            profile.inventory.loaded?'No key or halves owned':'No key assumed')+
+        (parts.length?'<details><summary>Key halves</summary>'+parts.map(part=>
+          (ownedParts.includes(part)?'Owned: ':'Find: ')+guideV2Ref('Item',part.Item)+
+          (part.source?' from '+link(part.source,true):'')).join('<br>')+'</details>':'');
+    const rateText=timing?guideV2Num(rate,' XP/s')+'<br>'+percent(timing.chance)+' success'+
+      (current>profile.from?' at level '+current:'')+
+      (tool===lockpick?'<br>~'+guideV2Num(timing.attempts*3600/timing.seconds,' picks/h'):''):tool?'Locked':'—';
+    return {rate,level,row:[link(node,true),level+(hunting?'<br>Hunting '+hunting:''),keyStatus,rateText]};
+  }).sort((a,b)=>(b.rate??-1)-(a.rate??-1)||a.level-b.level);
+  return table(['Chest','Unlock','What to equip','Rate'],rows.map(x=>x.row),true);
 }
 
-function trainingChestOwned(save,chests) {
-  const owned=new Set();
-  for(const tab of save.bank||[])for(const item of tab.items)if(item.quantity>0&&!item.placeholder)owned.add(item.id);
-  for(const item of save.toolbelts?.get('Thieving')?.values()||[])if(item.quantity>0)owned.add(item.id);
-  return new Set(chests.map(chest=>chest.key.id).filter(id=>owned.has(id)));
+function trainingChestInventory(save) {
+  const stock=new Map(), equipped=new Set();
+  const add=item=>stock.set(item.id,(stock.get(item.id)||0)+item.quantity);
+  for(const tab of save?.bank||[])for(const item of tab.items)if(item.quantity>0&&!item.placeholder)add(item);
+  for(const item of save?.toolbelts?.get('Thieving')?.values()||[])if(item.quantity>0){add(item);equipped.add(item.id);}
+  return {stock,equipped,loaded:Boolean(save)};
 }
 
 function trainingUsesSupplies(skill,candidates) {
@@ -146,7 +194,7 @@ function trainingChoice(action,skill,level,profile,supply,chestVariant) {
   let xp=action.xp*(skill==='Cooking'?moneySuccess({skill,n:node},level):action.successChance??1);
   let active, lockpickPrep=0, lockpickXP=0, lockpickSource;
   if (skill==='Thieving') {
-    const mods=trainingThievingMods(profile,chestVariant?.mods);
+    const mods=trainingThievingMods(profile,node,chestVariant?.mods);
     const timing=thievingTiming(node,level,mods);
     active=timing.seconds;
     if(chestVariant?.lockpick){
@@ -205,10 +253,8 @@ function trainingPlan(skill,profile) {
       for (const action of candidates) {
         if(action.level>level)continue;
         const chest=chests.get(action.id);
-        const variants=chest?[
-          ...(profile.chestKeys.has(chest.key.id)?[{tool:chest.key,mods:chest.mods}]:[]),
-          ...(profile.allowLockpicks?[{tool:chest.lockpick,lockpick:true}]:[])
-        ]:[undefined];
+        const variants=chest?(profile.chestKeys.has(chest.key.id)?[{tool:chest.key,mods:chest.mods}]:
+          profile.allowLockpicks?[{tool:chest.lockpick,lockpick:true}]:[]):[undefined];
         for(const variant of variants){
           const choice=trainingChoice(action,skill,level,settings,supply,variant);
           if(choice&&(!best||choice.rate>best.rate))best=choice;
@@ -236,36 +282,31 @@ function trainingPlan(skill,profile) {
   return {ranges,seconds,reached};
 }
 
-function trainingChestScenarios() {
-  return [
-    {id:'keys-picks',label:'Your keys + Lockpicks',useKeys:true,allowLockpicks:true},
-    {id:'keys-only',label:'Your keys, no Lockpicks',useKeys:true,allowLockpicks:false},
-    {id:'picks-only',label:'Lockpicks, no keys',useKeys:false,allowLockpicks:true},
-    {id:'no-tools',label:'No keys or Lockpicks',useKeys:false,allowLockpicks:false}
-  ];
+function trainingDistractionControls() {
+  return '<details class="training-distractions"><summary>Location bonuses <span data-training-location-count></span></summary>'+
+    '<p>Unlocked distractions are selected from your save. You can also adjust them here. Each bonus applies only to its own location.</p>'+
+    trainingDistractionGroups().map(({location,distractions})=>'<div class="training-location-group"><strong>'+escape(location.name)+'</strong> '+
+      distractions.map(distraction=>'<label><input type="checkbox" name="locationBonus" value="'+
+        escape(location.id+'|'+distraction.id)+'"> '+escape(distraction.name)+' ('+
+        (distraction.data.Bonuses||[]).map(mod=>wikiBonusText(mod,distraction)).join(', ')+')</label>').join(' ')+'</div>').join('')+'</details>';
 }
 
 function trainingPlanSection(skill) {
   const supplies=trainingUsesSupplies(skill,readerCandidates(skill));
-  const chests=skill==='Thieving'?trainingChestRows():[];
   return '<form id="training-plan">'+trainingTargetFields()+
     '<label>XP bonus (%) <input name="xpBonus" type="number" min="-99" max="1000" step="any" value="0" required></label> '+
     '<label>Action time reduction (%) <input name="speed" type="number" min="-100" max="95" step="any" value="0" required></label> '+
     (skill==='Fishing'?'<label>Bait preservation chance (%) <input name="bait" type="number" min="0" max="100" step="any" value="0" required></label> ':'')+
     (skill==='Thieving'?'<label>Extra Stealth <input name="stealth" type="number" min="0" max="100000" value="0" required></label> '+
       '<label>Hunting level <input name="hunting" type="number" min="1" max="99" value="1" required></label>'+
-      '<fieldset class="training-chest-keys"><legend>Chest keys available</legend>'+chests.map(({key})=>
-        '<label><input type="checkbox" name="chestKey" value="'+escape(key.id)+'"> '+escape(key.name)+'</label>').join(' ')+
-      '<p>Keys in your imported save are selected automatically. Extra Stealth is for other bonuses only.</p></fieldset>'+
-      '<fieldset class="training-chest-keys"><legend>Compare training routes</legend>'+trainingChestScenarios().map((scenario,i)=>
-        '<label><input type="radio" name="chestRoute" value="'+scenario.id+'"'+(i===0?' checked':'')+'> '+scenario.label+
-        ' <strong data-training-estimate="'+scenario.id+'"></strong></label>').join(' ')+'</fieldset>':'')+
+      '<label class="training-picks"><input type="checkbox" name="allowLockpicks" checked> Allow Lockpicks when you have no matching key</label>'+
+      trainingDistractionControls():'')+
     '</form>'+
-    (skill==='Thieving'?'<p>Food is assumed unlimited for every route. Failures and stuns still count. When Lockpicks are allowed, the route includes the time and XP from replacing consumed picks.</p>':
+    (skill==='Thieving'?'<p>Food is assumed unlimited for every route. Failures and stuns still count. If the route uses Lockpicks, it includes the time and XP to replace them.</p>':
       supplies?'<p>Times include the listed supply chains at base rates for other skills. Check source unlocks before starting a range.</p>':'')+
     (skill==='Fishing'?'<p>Bait used is the expected quantity if you keep bait equipped for every action. Use the XP and action time fields for any separate bait bonuses.</p>':'')+
     '<div id="training-plan-result" aria-live="polite"></div>'+
-    (skill==='Thieving'?'<h3>Locked chests</h3><p>Rates use your current level, or each chest’s unlock level if higher. They include failed attempts and stuns, but not supply gathering. The route above also includes Lockpick replacement time when needed. A matching key replaces the Lockpick and is never consumed. Fortune increases item quantities, not XP or success chance.</p>'+
+    (skill==='Thieving'?'<h3>Locked chests</h3><p>Keys and halves are read from your save. Each chest shows just one rate for the listed tool. Rates include failed attempts and stuns, but not time spent farming Lockpicks.</p>'+
       '<div id="training-chest-comparison"></div><p>The '+guideV2Ref('ThievingRecipe','AbyssalVaultDoor')+' uses the '+guideV2Ref('Item','AbyssalVaultKey')+
       ' during its quest. It has no matching Stealth bonus and is not included in the repeatable route.</p>':'');
 }
@@ -276,30 +317,26 @@ function trainingStartPlanner(skill) {
   const result=main.querySelector('#training-plan-result'), candidates=readerCandidates(skill);
   const supplies=trainingUsesSupplies(skill,candidates), chests=skill==='Thieving'?trainingChestRows():[];
   const comparison=main.querySelector('#training-chest-comparison');
+  const groups=comparison?trainingDistractionGroups():[];
+  let loadedSave,inventory=trainingChestInventory(null);
+  const pickSources=new Map();
   const render=()=>{
     const {from,to,currentXP}=trainingTargetValues(form);
     const values=new FormData(form);
     const profile={from,to,currentXP,support:99,mode:supplies?'supply':'bank',
       bait:Number(values.get('bait')),
       xpBonus:Number(values.get('xpBonus')),speed:Number(values.get('speed')),
-      chestKeys:new Set(values.getAll('chestKey')),chests,
-      stealth:Number(values.get('stealth')),hunting:Number(values.get('hunting'))};
-    let plan;
+      chestKeys:new Set(chests.filter(({key})=>inventory.stock.has(key.id)).map(({key})=>key.id)),chests,inventory,
+      allowLockpicks:values.has('allowLockpicks'),
+      distractionMods:trainingDistractionMods(groups,new Set(values.getAll('locationBonus'))),
+      stealth:Number(values.get('stealth')),hunting:Number(values.get('hunting')),pickSources};
+    pickSources.clear();
     if(comparison){
-      const picks=new Map(), plans=new Map(), emptyKeys=new Set();
-      for(const scenario of trainingChestScenarios()){
-        const chestKeys=scenario.useKeys?profile.chestKeys:emptyKeys;
-        const key=Boolean(chestKeys.size)+':'+scenario.allowLockpicks;
-        if(!plans.has(key))plans.set(key,trainingPlan(skill,{...profile,chestKeys,
-          allowLockpicks:scenario.allowLockpicks,pickSources:picks}));
-        const candidate=plans.get(key);
-        const estimate=candidate.reached>=to?trainingTime(candidate.seconds):'Partial route';
-        form.querySelector('[data-training-estimate="'+scenario.id+'"]').textContent='· '+estimate;
-        if(scenario.id===values.get('chestRoute'))plan=candidate;
-      }
+      const count=values.getAll('locationBonus').length;
+      form.querySelector('[data-training-location-count]').textContent=count?'('+count+' applied)':'';
       comparison.innerHTML=trainingChestComparison(chests,profile);
     }
-    plan ||= trainingPlan(skill,profile);
+    const plan=trainingPlan(skill,profile);
     const {ranges}=plan;
     const remaining=Math.max(0,trainingXP(to)-currentXP);
     const heading='<p><strong>'+trainingWholeXP(Math.ceil(remaining))+' XP left to level '+to+'</strong>'+
@@ -338,20 +375,22 @@ function trainingStartPlanner(skill) {
   if(skill==='Thieving'){
     // Load only from the browser’s existing save; never write a save from a guide.
     form.addEventListener('input',event=>{
-      if(event.target.name==='chestKey'||event.target.name==='hunting')event.target.dataset.manual='true';
+      if(event.target.name==='locationBonus'||event.target.name==='hunting')event.target.dataset.manual='true';
     });
     configureSave=save=>{
-      const owned=save?trainingChestOwned(save,chests):new Set();
-      let changed=false;
-      for(const field of form.querySelectorAll('[name="chestKey"]')){
-        if(!field.dataset.manual&&field.checked!==owned.has(field.value)){
-          field.checked=owned.has(field.value);
-          changed=true;
-        }
+      if(save===loadedSave)return false;
+      loadedSave=save;
+      inventory=trainingChestInventory(save);
+      const profile=save?wikiSaveProfile(save):null;
+      const active=new Set(save?groups.flatMap(({location,distractions})=>distractions
+        .filter(distraction=>trainingDistractionUnlocked(save,profile,distraction))
+        .map(distraction=>location.id+'|'+distraction.id)):[]);
+      for(const field of form.querySelectorAll('[name="locationBonus"]')){
+        if(!field.dataset.manual)field.checked=active.has(field.value);
       }
       const hunting=form.elements.hunting, level=String(wikiSaveLevel(save?.skills.get('Hunting')||0));
-      if(!hunting.dataset.manual&&hunting.value!==level){hunting.value=level;changed=true;}
-      return changed;
+      if(!hunting.dataset.manual)hunting.value=level;
+      return true;
     };
   }
   trainingTargetEvents(form,skill,render,configureSave);

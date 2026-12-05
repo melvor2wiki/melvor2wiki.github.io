@@ -3,6 +3,8 @@
 .mining-source-choices { display:flex; flex-wrap:wrap; gap:.35rem .8rem; }
 .mining-source-choices label { display:inline-flex; align-items:center; gap:.25rem; }
 
-#training-plan .training-chest-keys{margin:12px 0;padding:8px 12px;min-width:0}
-.training-chest-keys label{display:inline-flex;align-items:center;gap:4px;margin:2px 12px 2px 0}
-.training-chest-keys p{margin:6px 0 0;font-size:.92em}
+#training-plan .training-picks{display:block;margin:.6rem 0}
+.training-distractions summary{color:var(--link);cursor:pointer}
+.training-location-group{margin:.5rem 0}
+.training-location-group label{display:inline-block;margin:.15rem .65rem .15rem 0}
+.training-chest-note{font-size:.9em}
