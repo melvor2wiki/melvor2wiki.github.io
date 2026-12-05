@@ -233,7 +233,7 @@ start = app.index('function publicDetail(')
 end = app.index('function publicGuides(', start)
 detail = app[start:end]
 detail = detail.replace('n=publicCanonical(n);', 'n=publicCanonical(n);\n  if(astrologyDetail(n)||catalogDetail(n))return true;',1)
-detail = detail.replace('let out=publicHead(n);', 'let out="";')
+detail = detail.replace('let out=publicHead(n);', "let out=n.type==='HuntingAnimal'?huntingAnimalSetup(n):'';")
 detail = re.sub(r"  const req=requirements\(n\);[^\n]*\n\s*if\(d\.BaseExperience[^\n]*\n", '', detail, count=1)
 detail = detail.replace("if(properties.length && n.type!=='MasteryGuildRank')",
     "if(properties.length && !['MasteryGuildRank','ThievingRecipe'].includes(n.type))")
@@ -246,6 +246,15 @@ detail = detail.replace('main.innerHTML=out;return true;', '''const facts = enti
   } else main.innerHTML=publicHead(n)+out;
   return true;''')
 app = app[:start] + detail + app[end:]
+start = app.index('  if (type === "HuntingAnimal") return table(')
+end = app.index('  if (type === "AgilityCourse")', start)
+hunting_table = app[start:end]
+assert hunting_table.endswith('  ]), true);\n')
+hunting_table = hunting_table.replace('return table(', """return '<div class="hunting-overview">' + table(""", 1)
+app = app[:start] + hunting_table.replace('  ]), true);', """  ]), true).replace(
+    '<div class="table-frame">', '<div class="table-frame" role="region" aria-label="Animals and Traps table" tabindex="0">'
+  ) + '</div>';""") + app[end:]
+
 # Keep shared primitives available to the focused reader-facing overrides.
 for original, saved in [('link','formatV2OriginalLink'),('icon','formatV2OriginalIcon'),('table','formatV2OriginalTable'),('itemEntry','formatV2OriginalItemEntry'),
                         ('wikiTaskCondition','formatV2OriginalTaskCondition'),
@@ -258,7 +267,7 @@ for original, saved in [('link','formatV2OriginalLink'),('icon','formatV2Origina
     marker='function '+original+'('
     assert app.count(marker)==1, 'Unexpected primitive declaration: '+original
     app=app.replace(marker,'function '+saved+'(',1)
-for module in ['wiki-format','training-guides','entity-pages','skill-cleanup','training-reader','layout-polish']:
+for module in ['wiki-format','training-guides','entity-pages','hunting-reference','skill-cleanup','training-reader','layout-polish']:
     app+='\n'+(root/'overrides'/f'{module}.js').read_text(encoding='utf-8-sig')
 app+='\n'+(root/'overrides/catalog-coverage.js').read_text(encoding='utf-8')
 app+='\n'+(root/'overrides/astrology.js').read_text(encoding='utf-8')

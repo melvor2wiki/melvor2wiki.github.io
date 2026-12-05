@@ -55,6 +55,38 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     await checkGloveSlot(raw, 'Farming');
     await raw.goto(base+'item-stonehopper-gloves/');
     await checkGloveSlot(raw, 'Hunting');
+    // The setup is usable before hydration, including quest/nonstandard traps.
+    await raw.goto(base+'hunting-animal-wild-chicken/');
+    const chicken = raw.locator('#hunting-setup');
+    for (const label of ['Tracking Stick','Seed Bait','Basic Snare','Reinforced Snare','Fortified Snare','Dragonrune Snare'])
+      assert(await chicken.getByRole('link',{name:label,exact:true}).count()>0,label);
+    assert.match(await chicken.innerText(),/Crafting\s+Level 3\b/);
+    assert.match(await chicken.innerText(),/Hunting\s+Level 40\b/);
+    assert.match(await chicken.innerText(),/Strength\s+Level 30\b/);
+    assert.match(await chicken.innerText(),/-10% Trapping Interval/);
+    await raw.goto(base+'hunting-animal-stonehopper-whelp/');
+    assert.deepEqual(await raw.locator('#hunting-setup .hunting-trap-list tbody tr td:first-child a').allTextContents(),['Weighted Rock Net']);
+    assert.match(await raw.locator('#hunting-setup').innerText(),/No preferred bait/);
+    await raw.goto(base+'hunting-animal-green-butterfly/');
+    assert.match(await raw.locator('#hunting-setup').innerText(),/None required/);
+    await raw.goto(base+'hunting-animal-species-golden-chicken/');
+    assert.equal(await raw.locator('#hunting-targets').getByRole('link',{name:'Wild Chicken',exact:true}).count(),1);
+    await raw.goto(base+'hunting-trap-type-snare/');
+    assert.equal(await raw.locator('#hunting-traps').getByRole('link',{name:'Dragonrune Snare',exact:true}).first().getAttribute('href'),'/item-dragonrune-snare/');
+    for (const width of [1440,1241,1024,390]) {
+      await raw.setViewportSize({width,height:900});
+      await raw.goto(base+'skill-hunting/');
+      const frame=raw.getByRole('region',{name:'Animals and Traps table'});
+      const layout=await frame.evaluate(el=>{
+        const product=el.querySelector('tbody tr:nth-child(3) td:last-child');
+        const longest=product.querySelector('.item-line:last-of-type') || product.lastElementChild;
+        return {area:el.clientWidth,table:el.scrollWidth,page:document.documentElement.scrollWidth,
+          clipped:!!longest && longest.getBoundingClientRect().right > product.getBoundingClientRect().right+1};
+      });
+      assert(layout.page<=width && !layout.clipped, JSON.stringify({width,...layout}));
+      if (width>=1024) assert(layout.table-layout.area<=1,JSON.stringify({width,...layout}));
+      else assert(layout.table>layout.area,'Mobile scroll stays in the table region');
+    }
     const page=await (await browser.newContext()).newPage();
     await page.route('**/*',r=>r.request().url().startsWith(base) ? r.continue() : r.abort());
     const errors=[];

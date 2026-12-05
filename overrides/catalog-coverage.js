@@ -214,6 +214,13 @@ function catalogRecord(node, full = false) {
   if (node.type === 'FarmingPlot') facts.push(['Plot type',escape(farmingPlotLabel(node))]);
   if (entityV2HasRequirements(node)) facts.push(['Requirements',entityV2Requirements(node)]);
   const sections = [];
+  if (node.type === 'HuntingTrapType') sections.push({
+    id:'hunting-traps',title:'Compatible Traps',body:huntingTrapTable(node.id)
+  });
+  if (['HuntingTrapType','HuntingTool','HuntingAnimalSpecies'].includes(node.type)) {
+    const related = huntingRelatedSection(node);
+    if (related) sections.push(related);
+  }
   const costs = node.data.Costs || node.data.EntryCost;
   if (costs?.Items?.length || costs?.Currencies?.length) sections.push({id:'reference-costs',title:'Costs',body:wikiCosts(costs,node)});
   const effects = catalogEffects(node);

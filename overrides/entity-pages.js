@@ -398,6 +398,8 @@ function publicItem(n) {
   const equip = cap['MelvorBase:Equipment'], tool = cap['MelvorBase:Toolbelt'], weapon = cap['MelvorBase:Weapon'];
   if (equip?.Type) info.push(['Equipment Type', entityV2Named('EquipmentType', equip.Type)]);
   if (tool?.FitsInSlot) info.push(['Toolbelt Slot', entityV2ToolbeltSlot(tool.FitsInSlot)]);
+  const trapType = cap['MelvorBase:HuntingTrap']?.TrapType;
+  if (trapType) info.push(['Trap type', entityV2Named('HuntingTrapType', trapType)]);
   if (weapon?.Type) info.push(['Combat Style', escape(human(weapon.Type))]);
   if (weapon?.DamageType) info.push(['Damage Type', escape(human(weapon.DamageType))]);
   if (entityV2HasRequirements(n)) info.push(['Requirements', entityV2Requirements(n)]);

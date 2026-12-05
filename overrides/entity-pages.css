@@ -36,3 +36,27 @@
 .entity-combat-reference { display:inline-flex; align-items:center; gap:.3rem; max-width:100%; vertical-align:middle; }
 .entity-combat-reference > .icon { width:24px; height:24px; object-fit:contain; flex:none; margin:0; }
 .entity-combat-reference > span:not(.icon) { min-width:0; overflow-wrap:anywhere; }
+
+/* Only Hunting's broad overview: keep its font and give product names room. */
+.hunting-overview .table-frame { width:100%; min-width:0; max-width:100%; overflow-x:auto; }
+.hunting-overview .table-frame table { width:100%; min-width:680px; }
+.hunting-overview :is(th,td) { padding-inline:6px; white-space:normal; }
+.hunting-overview th:has(button[data-sort-field="1"]) { width:17%; }
+.hunting-overview th:has(button[data-sort-field="2"]) { width:12%; }
+.hunting-overview th:has(button[data-sort-field="3"]) { width:14%; }
+.hunting-overview th:has(button[data-sort-field="9"]) { width:26%; }
+.hunting-overview button.sort-head { white-space:normal; }
+.hunting-overview td :is(a,.row-link) { white-space:normal; }
+.hunting-overview td:last-child { text-align:left; }
+.hunting-overview td:last-child .item-line { max-width:100%; flex-wrap:wrap; white-space:normal; }
+.hunting-overview td:last-child .item-line > a { display:inline; }
+.hunting-overview td:last-child .item-line > a > .icon { display:inline-block; margin-inline-end:4px; }
+.hunting-trap-list :is(td a,.bonus-line), #hunting-setup .row-link { white-space:normal; }
+.hunting-trap-list td:last-child, .hunting-trap-list .requirement { text-align:left; }
+.hunting-trap-list .hunting-source + .hunting-source { margin-block-start:.4rem; }
+.hunting-overview .requirement { display:block; }
+.hunting-overview .requirement > a { display:inline; }
+.hunting-overview .requirement > a > .icon { display:inline-block; margin-inline-end:4px; }
+.hunting-overview .sort-head { padding-inline-end:12px; }
+.hunting-overview .sort-indicator { right:0; }
+.hunting-overview .table-frame:focus-visible { outline:2px solid var(--link); outline-offset:-2px; }
