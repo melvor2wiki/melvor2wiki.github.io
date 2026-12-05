@@ -1,5 +1,11 @@
 /* Skill layout and concise, useful cross-references. */
 function wikiBonusText(bonus,source) {
+  const context=bonus.LocalContext;
+  // The game's placeholder IDs mean no context filter, not a named in-game location.
+  if(context&&Object.values(context).some(value=>typeof value==='string'&&value.startsWith('Placeholder:'))){
+    bonus={...bonus,LocalContext:Object.fromEntries(Object.entries(context)
+      .filter(([,value])=>typeof value!=='string'||!value.startsWith('Placeholder:')))};
+  }
   const html=cleanOriginalBonusText(bonus,source),name=bonus.Stat?.Name||'';
   const formatted = /Interval|Perception|Cost|DamageTaken/.test(name)
     ? html.replace(/bonus-line (?:buff|debuff)/,'bonus-line '+(bonus.Value<=0?'buff':'debuff')) : html;

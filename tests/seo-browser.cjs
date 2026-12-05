@@ -74,7 +74,12 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     await raw.goto(base+'skill-hunting/');
     await checkSkillLevelBaseline(raw,'.hunting-overview .wiki-level-requirement');
     assert.equal(await raw.locator('.hunting-tool-stack').first().locator('a').count(),2);
-    assert(parseFloat(await raw.locator('.hunting-tool-stack').first().evaluate(n=>getComputedStyle(n).rowGap))>=10);
+    const huntingSpacing=await raw.locator('.hunting-tool-stack').first().evaluate(n=>{
+      const [first,second]=n.querySelectorAll('a');
+      return {gap:second.getBoundingClientRect().top-first.getBoundingClientRect().bottom,
+        inset:parseFloat(getComputedStyle(n.closest('td')).paddingBlockStart)};
+    });
+    assert(huntingSpacing.gap>=16 && huntingSpacing.inset>=12,JSON.stringify(huntingSpacing));
     await raw.goto(base+'hunting-animal-wild-chicken/');
     await checkSkillLevelBaseline(raw,'.entity-infobox .wiki-level-requirement');
     for (const [slug,icon] of [['bank-chest-key-half-a',true],['ground-dreamleaf',true]]) {
@@ -151,6 +156,20 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     await page.getByRole('heading',{name:'Farming',exact:true}).first().waitFor();
     // Current Shop config is authoritative, but old detail/save IDs must still resolve.
     await page.goto(base+'completion-guide/');
+    const quick=page.locator('#completion-simple'), full=page.locator('#completion-walkthrough');
+    assert.equal(await quick.isVisible(),false);
+    assert.equal(await full.isVisible(),false);
+    assert.equal(await quick.locator('tbody').count(),0);
+    await page.getByRole('button',{name:'Quick Walkthrough',exact:true}).click();
+    await quick.locator('tbody').waitFor();
+    await quick.locator('tbody').evaluate(el=>el.dataset.cacheCheck='quick');
+    await page.getByRole('button',{name:'Full Walkthrough',exact:true}).click();
+    await full.locator('#completion-route-table tbody').waitFor();
+    await full.locator('#completion-route-table tbody').evaluate(el=>el.dataset.cacheCheck='full');
+    await page.getByRole('button',{name:'Quick Walkthrough',exact:true}).click();
+    assert.equal(await quick.locator('tbody').getAttribute('data-cache-check'),'quick');
+    await page.getByRole('button',{name:'Full Walkthrough',exact:true}).click();
+    assert.equal(await full.locator('#completion-route-table tbody').getAttribute('data-cache-check'),'full');
     const shopAudit=await page.evaluate(async () => {
       const prepared=await completionPreparedRoute();
       const inactive=['Cowhide','BlackDragonhide','BlueDragonhide','RedDragonhide','GreenDragonhide',
@@ -464,6 +483,41 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     assert.equal(await cold.locator('[name=locationBonus][value$=":RareFind"]').isChecked(),false);
     await cold.locator('#training-plan-result').getByRole('link',{name:'Bank Chest Key'}).waitFor();
     // Read equipped skill sets from the serialized toolbelt, not the bank or combat gear.
+    const completionSave=require('node:zlib').brotliCompressSync(Buffer.concat([
+      saveI32(33),Buffer.alloc(16),saveName('Completion Test'),saveName('MelvorBase:Standard'),Buffer.alloc(8),
+      Buffer.alloc(4),saveI32(1),Buffer.alloc(17),saveI32(2),
+      saveName('MelvorBase:Thieving'),saveRegion(Buffer.concat([saveI32(1),saveName('Experience'),saveRegion(thievingXP)])),
+      saveName('MelvorBase:Quests'),saveRegion(Buffer.concat([saveI32(1),saveName('Quests'),
+        saveRegion(Buffer.concat([saveI32(1),saveName('MelvorBase:MQ9'),
+          saveRegion(Buffer.concat([saveI32(1),saveI32(0)]))]))])),
+    ]));
+    const completionTab=await browser.newPage();
+    await completionTab.goto(base);
+    await completionTab.evaluate(()=>wikiLocalSaveState().ready);
+    await completionTab.evaluate(bytes=>wikiSaveCache('write',new File([new Uint8Array(bytes)],'completion.sav')),Array.from(completionSave));
+    await completionTab.goto(base+'completion-guide/');
+    await completionTab.locator('.completion-active-quests').getByRole('link',{name:'Sand in the Wind'}).waitFor();
+    assert.equal(await completionTab.locator('#completion-simple').isVisible(),false);
+    assert.equal(await completionTab.locator('#completion-walkthrough').isVisible(),false);
+    for(const width of [1241,390]){
+      await completionTab.setViewportSize({width,height:900});
+      const baseline=await completionTab.locator('.completion-active-quests').evaluate(p=>{
+        const r=document.createRange(), label=p.firstChild;
+        r.setStart(label,0);r.setEnd(label,label.textContent.trimEnd().length);
+        const a=r.getBoundingClientRect();
+        r.selectNodeContents(p.querySelector('a')); const b=r.getBoundingClientRect();
+        return [a.top,b.top,a.height,b.height];
+      });
+      assert(Math.abs(baseline[0]-baseline[1])<=1 && Math.abs(baseline[2]-baseline[3])<=1,
+        'Active quest label and name must share a baseline: '+baseline);
+    }
+    await completionTab.close();
+    await raw.goto(base+'item-rusty-ancient-dagger/');
+    const rareCatch=raw.locator('#location-distractions');
+    await rareCatch.getByRole('link',{name:'Rare Catch',exact:true}).waitFor();
+    assert.match(await rareCatch.textContent(),/Seashade Port/);
+    assert.match(await rareCatch.textContent(),/5%/);
+    assert.doesNotMatch(await rareCatch.textContent(),/Capital Marketplace|<span|Placeholder/);
     const fishingSlots=['FishingHelmet','FishingTorso','FishingLegs'];
     const fishingPieces=['IntermediateFishingHat','IntermediateFishingBody','IntermediateFishingPants'];
     const lines=['BasicFishingLine','WrappedFishingLine','LoopedFishingLine','ReinforcedFishingLine','BolsteredFishingLine','FortifiedFishingLine'];
@@ -479,6 +533,7 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
         saveRegion(Buffer.concat([Buffer.alloc(11),saveI32(lines.length),...lines.flatMap(id=>[saveI32(1),saveName('MelvorBase:'+id)])]))])),
     ]));
     await cold.goto(base+'item-seaweed-clump/');
+    await cold.evaluate(()=>wikiLocalSaveState().ready);
     const calculator=cold.locator('#drop-calculator');
     const importFishing=async length=>{
       await calculator.locator('#wiki-save-file').setInputFiles({name:'fishing.sav',mimeType:'application/octet-stream',buffer:bytes({length})});

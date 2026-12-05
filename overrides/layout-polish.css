@@ -145,12 +145,22 @@ body :is(button,input,select,textarea,legend,summary) { font-family:inherit !imp
 .wiki-section .table-frame td:has(.icon) { padding-block:7px; }
 .wiki-section .table-frame td > .item-line:not(:first-child) { margin-block-start:2px; }
 .wiki-section .table-frame td .requirement + .requirement { margin-block-start:2px; }
-.hunting-overview .hunting-tool-stack { display:grid; gap:10px; justify-items:start; text-align:left; }
-.hunting-overview td:has(> .hunting-tool-stack) { padding-block:9px; }
+.hunting-overview .hunting-tool-stack { display:grid; gap:16px; justify-items:start; text-align:left; }
+.wiki-section .hunting-overview td:has(> .hunting-tool-stack) { padding-block:12px; }
 .hunting-overview .hunting-tool-stack .row-link { line-height:1.55; vertical-align:baseline; }
 @media (min-width:1101px) {
   .hunting-overview .hunting-tool-stack .row-link:has(> .icon) {
     display:inline-flex; align-items:center; gap:4px;
   }
   .hunting-overview .hunting-tool-stack .row-link > .icon { display:block; margin:0; }
+}
+
+/* Inline entity labels use the surrounding text baseline, including when there is no artwork. */
+.wiki-inline-entity,
+.wiki-section p > .combat-opt-name,
+.wiki-section li > .combat-opt-name { display:inline; vertical-align:baseline; line-height:inherit; }
+.wiki-inline-entity > .icon,
+.wiki-section :is(p,li) > .combat-opt-name > .icon {
+  display:inline-block; inline-size:1.2rem; block-size:1.2rem;
+  object-fit:contain; margin-inline-end:.3rem; vertical-align:-.28em;
 }

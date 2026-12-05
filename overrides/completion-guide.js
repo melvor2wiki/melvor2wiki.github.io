@@ -82,7 +82,7 @@ function completionTime(seconds) {
   return Number.isFinite(seconds) ? dropEstimateTime(seconds) : '—';
 }
 
-let completionRecentPlan=null;
+let completionRecentPlan=null, completionFreshPlan=null;
 
 function completionGuidePage(params) {
   const {groups}=completionGuideCatalog();
@@ -90,10 +90,10 @@ function completionGuidePage(params) {
   guide.innerHTML='<h1>100% Completion Guide <span class="completion-wip">(Work in progress)</span></h1>'+
     '<p>Plan the six categories in the in-game Completion Log. Dungeon clears, shop purchases and Astrology nodes enter the route when they unlock or speed up a completion goal.</p>'+
     wikiSaveControls() + '<button type="button" id="completion-fresh" hidden>Preview fresh character</button>'+
-    '<div class="combat-fields"><button type="button" id="completion-quick-mode" aria-pressed="true">Completion Guide</button>'+
-    '<button type="button" id="completion-full-mode" aria-pressed="false">Full walkthrough</button></div>'+
-    '<section id="completion-simple" class="wiki-section"><h2>Completion Guide</h2><div></div></section>'+
-    '<section id="completion-walkthrough" class="wiki-section" hidden><h2>Full walkthrough</h2>'+
+    '<div class="combat-fields"><button type="button" id="completion-quick-mode" aria-controls="completion-simple" aria-pressed="false">Quick Walkthrough</button>'+
+    '<button type="button" id="completion-full-mode" aria-controls="completion-walkthrough" aria-pressed="false">Full Walkthrough</button></div>'+
+    '<section id="completion-simple" class="wiki-section" hidden><h2>Quick Walkthrough</h2><div></div></section>'+
+    '<section id="completion-walkthrough" class="wiki-section" hidden><h2>Full Walkthrough</h2>'+
     '<div id="completion-route-summary" role="status"></div><div class="combat-fields">'+
     '<label>Phase<select id="completion-phase"></select></label>'+
     '<label>Find a step<input type="search" id="completion-step-query" placeholder="Quest, item, monster or step number"></label>'+
@@ -115,14 +115,15 @@ function completionGuidePage(params) {
   const routeTable=guide.querySelector('#completion-route-table'), routeRange=guide.querySelector('#completion-route-range');
   const routePrev=guide.querySelector('#completion-route-prev'), routeNext=guide.querySelector('#completion-route-next');
   const routePrevBottom=guide.querySelector('#completion-route-prev-bottom'), routeNextBottom=guide.querySelector('#completion-route-next-bottom');
-  let planned=null, routePage=0, routeToken=0, buildingToken=null;
+  let planned=null, routePage=0, routeToken=0, buildingToken=null, quickReady=false;
 
   const named=(node,withArt=true)=>{
     if (!node) return '—';
     const src=privateWikiIcon(node,kit);
     if (!withArt) return link(node);
     if (!save) return link(node,true);
-    return '<span class="combat-opt-name">'+(src?'<img class="icon" alt="" src="'+escape(src)+'">':'')+link(node)+'</span>';
+    if (!src) return link(node);
+    return '<span class="wiki-inline-entity"><img class="icon" alt="" src="'+escape(src)+'">'+link(node)+'</span>';
   };
   const statistic=(stat,type,id)=>profile?.statistic({Statistic:namespaced(stat),[type]:id})||0;
   function taskDone({node,skill}) {
@@ -189,10 +190,11 @@ function completionGuidePage(params) {
     renderWalkthrough(true);
   };
   async function buildWalkthrough() {
-    if(planned){renderWalkthrough();return;}
+    if(planned)return;
     if(buildingToken===routeToken)return;
     const token=++routeToken;
     const active=()=>routeSummary.isConnected&&token===routeToken;
+    if(!save&&completionFreshPlan){applyRoute(completionFreshPlan);return;}
     if(saveKey&&completionRecentPlan?.key===saveKey){
       applyRoute(completionRecentPlan.route);
       return;
@@ -224,7 +226,7 @@ function completionGuidePage(params) {
       if(!save&&typeof completionPreparedRoute==='function'){
         const compiled=await completionPreparedRoute().catch(()=>null);
         if(!active())return;
-        if(compiled){applyRoute(compiled);return;}
+        if(compiled){completionFreshPlan=compiled;applyRoute(compiled);return;}
       }
       // A late-game save benefits more from the battle benchmarks than from rebuilding the early Guild order.
       const published=typeof completionPublishedPriority==='string'?completionPublishedPriority:'source-aware';
@@ -236,6 +238,7 @@ function completionGuidePage(params) {
         const next=run.next();
         if(next.done){
           if(saveKey)completionRecentPlan={key:saveKey,route:next.value};
+          if(!save)completionFreshPlan=next.value;
           applyRoute(next.value);
           return;
         }
@@ -262,12 +265,18 @@ function completionGuidePage(params) {
       if(buildingToken===token)buildingToken=null;
     }
   }
+  function buildQuick() {
+    if(quickReady)return;
+    put(root.lastElementChild,completionGuideStory(save,named));
+    quickReady=true;
+  }
   function showMode(full) {
     root.hidden=full;
     walkthrough.hidden=!full;
     quickMode.setAttribute('aria-pressed',String(!full));
     fullMode.setAttribute('aria-pressed',String(full));
     if(full)buildWalkthrough();
+    else buildQuick();
   }
   quickMode.addEventListener('click',()=>showMode(false));
   fullMode.addEventListener('click',()=>showMode(true));
@@ -286,7 +295,9 @@ function completionGuidePage(params) {
     profile=save?wikiSaveProfile(save):null;
     if (save) profile.mining=wikiSaveMining(save,profile);
     fresh.hidden=!save;
-    put(root.lastElementChild,completionGuideStory(save,named));
+    quickReady=false;
+    if(!root.hidden)buildQuick();
+    else root.lastElementChild.replaceChildren();
     outline.hidden=!save;
     if (save) {
       const advice=wikiLocalSaveState().analysis ||= wikiSaveAdvice(save);
@@ -294,7 +305,7 @@ function completionGuidePage(params) {
         .sort((a,b)=>a[1].time-b[1].time).slice(0,12);
       const active=(byType.get('Quest')||[]).filter(node=>[1,2].includes(save.quests.get(node.id)?.status));
       const gold=advice.gold[0];
-      put(outline.lastElementChild,(active.length?'<p>Active quests '+active.slice(0,8).map(node=>named(node)).join(' · ')+'</p>':'')+
+      put(outline.lastElementChild,(active.length?'<p class="completion-active-quests">Active quests: '+active.slice(0,8).map(node=>named(node)).join(' · ')+'</p>':'')+
         (rows.length?'<h3>Quickest next levels</h3>'+table(['Skill','Next level','Train on','Effective XP/s','Time'],rows.map(([node,a])=>
           [named(node),numericCell(a.level+1),named(a.node),
             numericCell((trainingXP(a.level+1)-save.skills.get(bare(node.id)))/a.time),completionTime(a.time)]),true):'')+

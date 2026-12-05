@@ -457,6 +457,15 @@ function publicItem(n) {
     return [activity,...(showUsePlot?[escape(plot)||'—']:[]),a.type === 'ShopPurchase' ? shopPurchaseLocation(a) || 'Shop' : publicSkills(a),requirements(a),cost,
       reward?[output==='—'?'':output,reward].filter(Boolean).join('<br>'):output,numericCell(d.BaseExperience)];
   }),true)});
+  const distractionRefs=new Set(refs.filter(r=>r.from.type==='ThievingDistraction'&&r.path[0]==='Requirements').map(r=>r.from.id));
+  if(distractionRefs.size){
+    const unlocks=trainingDistractionGroups().flatMap(({location,distractions})=>distractions
+      .filter(distraction=>distractionRefs.has(distraction.id))
+      .map(distraction=>[link(distraction),link(location,true),requirements(distraction),
+        (distraction.data.Bonuses||[]).map(mod=>wikiBonusText(mod,distraction)).join('<br>')||'—']));
+    if(unlocks.length)sections.push({id:'location-distractions',title:'Thieving Distraction Unlocks',
+      body:table(['Distraction','Location','Requirements','Effect in this location'],unlocks,true)});
+  }
   const open=cap['MelvorBase:Openable'];
   if (open && (open.AlwaysDrops?.length || open.DropTable?.length)) sections.push({id:'contents',title:'Contents',body:
     (open.AlwaysDrops?.length ? '<h3>Guaranteed Contents</h3>' + publicRows(open.AlwaysDrops,n) : '') +
