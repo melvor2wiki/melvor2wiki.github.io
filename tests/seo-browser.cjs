@@ -52,6 +52,27 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
         errors.push('Failed asset '+url.pathname+' '+response.status());
     });
     page.on('pageerror',e=>errors.push(e.message));
+    // A raw artisan roll above 100% is one guaranteed payout, not extra quantity.
+    const platebody='MelvorBase:IronsteelPlatebody';
+    await page.goto(base+'#/money?id='+encodeURIComponent('ArtisanRecipe/'+platebody)+'&level=78');
+    await page.getByRole('heading',{name:'Smithing Ironsteel Platebody',exact:true}).waitFor();
+    const ironsteel=await page.evaluate(id=>{
+      const entry=moneyRows().find(row=>row.n.key==='ArtisanRecipe/'+id);
+      const baseOutput=moneyGatheredOutputs(entry,entry.seconds).get(id);
+      const cycle=moneyExplorerCycle(entry,{
+        level:78,price:moneyQuote,ingredients:'bank',cost:0
+      },null,null);
+      const boosted=moneyCombinationCycle(entry,78,[
+        {mods:[{Stat:{Name:'DoublingChance'},Value:1}]}
+      ],cycle,true,moneyQuote);
+      const item=publicNode('Item',id);
+      const recipeRef=(incoming.get(item.key)||[]).find(ref=>
+        ref.from.key===entry.n.key&&ref.path[0]==='Products');
+      return {baseOutput,gross:entry.gross,explorerGross:cycle.gp,
+        doubledGross:boosted.gp,sourceChance:lootReference(recipeRef).p};
+    },platebody);
+    assert.deepEqual(ironsteel,{baseOutput:1,gross:753,explorerGross:753,doubledGross:1506,sourceChance:1});
+    await page.goto(base+'money-making-guide/');
     // Direct entry replaces the pre-rendered guide: tables must survive initialization.
     await raw.goto(base+'training-farming/');
     await raw.locator('#farming-training-sources table').waitFor();

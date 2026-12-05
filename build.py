@@ -62,6 +62,13 @@ def apply_game_patch(path, checksum):
 
 apply_game_patch(root/'release/game-26886380.zip', 'de114adf37a8345be04b80d2e8c3219adb9257c3cf1d181ef58edd1e58c72201')
 apply_game_patch(root/'release/game-27079290.zip', '88b636297a0ad6743c719d50f031d732af8ef2e8fd0d1fd176adb67f9e530d4f')
+# Artisan primary rewards compare Chance to one roll in [0, 1].
+# A value above 1 is guaranteed; quantity and doubling are separate.
+# Normalize for all wiki consumers without altering the source game archives.
+for recipe in payload['game']['Objects'].get('ArtisanRecipe', []):
+    for product in recipe.get('Products') or []:
+        if product.get('Chance', 1) > 1:
+            product['Chance'] = 1
 data_path.write_text(prefix + '= ' + json.dumps(json.dumps(payload, separators=(',', ':'))) + ';\n', encoding='utf-8')
 
 # One fixed bundle of 40 px icons keeps imported equipment choices out of request URLs.
