@@ -627,7 +627,7 @@ function* completionRoutePlan(save,profile,done,priority) {
     const d=goal.Data||{}, t=bare(goal.Type), n=node.data;
     if(bare(d.Component?.Entity)!==skillFor(node))return false;
     if(t==='ArtisanCreateRecipeGoalCategory')return node.type==='ArtisanRecipe'&&n.GoalCategories?.includes(d.GoalCategory);
-    if(t==='ArtisanCreateRecipe')return node.type==='ArtisanRecipe'&&
+    if(t==='CookRecipe'||t==='ArtisanCreateRecipe'||t==='ArtisanCompleteStep')return node.type===(t==='CookRecipe'?'CookingRecipe':'ArtisanRecipe')&&
       (!d.Recipe||d.Recipe===node.id)&&(!d.Category||d.Category===n.Category)&&(!d.Subcategory||d.Subcategory===n.Subcategory);
     if(t==='HerbloreBrewPotionCategory'||t==='HerbloreBrewPotionGroup')return node.type==='HerbloreRecipe'&&
       (!d.PotionGroup||d.PotionGroup===n.PotionGroup)&&(!d.Category||d.Category===n.Category)&&(!d.Potency||d.Potency===n.Potency);
@@ -1091,22 +1091,33 @@ function* completionRoutePlan(save,profile,done,priority) {
     }
     return combatBuilds.get(key);
   }
-  function fightWithSetup(enemy,area,player,trials){
+  function fightWithSetup(enemy,area,player,trials,trip=0){
     if(!combatFights.has(player))combatFights.set(player,new Map());
-    const fights=combatFights.get(player), key=JSON.stringify([enemy.id,area?.type,area?.id,trials]);
+    const fights=combatFights.get(player), key=JSON.stringify([enemy.id,area?.type,area?.id,trials,trip]);
     if(!fights.has(key)){
       if(fights.size>=128)fights.delete(fights.keys().next().value);
-      fights.set(key,combatPlannerFight(enemy,area,player,trials,48172));
+      fights.set(key,combatPlannerFight(enemy,area,player,trials,48172,trip));
     }
     return fights.get(key);
   }
-  function setupFor(enemy,area,style,requiredStance,extraWeapon=null,previewOnly=false,supplyCount=0) {
+  function setupFor(enemy,area,style,requiredStance,extraWeapon=null,previewOnly=false,supplyCount=0,normalOnly=false) {
     const stored=[...new Set([...stock.keys(),...equipped])].filter(id=>qty(stock,id)>0||equipped.has(id))
       .map(id=>publicNode('Item',id)).filter(Boolean);
     if(extraWeapon)stored.push(extraWeapon);
-    const usable=stored.filter(node=>combatEquipCap(node)&&completionRouteGates(node).every(g=>g.some(req=>test(req,node))));
+    const usable=stored.filter(node=>{
+      const cap=combatEquipCap(node);
+      if(!cap||!completionRouteGates(node).every(g=>g.some(req=>test(req,node))))return false;
+      if(!normalOnly)return true;
+      return !cap.Attacks?.length&&!cap.Bonuses?.CombatEffect?.length&&
+        [...(cap.Bonuses?.Global||[]),...(cap.Bonuses?.Component||[])].every(mod=>!mod.Condition&&!mod.Scaling&&!mod.FromContext);
+    });
     const equipment=Map.groupBy(usable,node=>combatEquipCap(node).Type);
-    const food=stored.filter(n=>n.data.Capabilities?.['MelvorBase:Food']?.BaseHealing>0&&qty(stock,n.id)>0)
+    const food=stored.filter(n=>{
+      const cap=n.data.Capabilities?.['MelvorBase:Food'];
+      if(!(cap?.BaseHealing>0)||qty(stock,n.id)<=0)return false;
+      const mods=cap.Bonuses?.Modifiers;
+      return !normalOnly||![mods?.Global,mods?.Component,mods?.CombatEffect].some(rows=>rows?.length);
+    })
       .sort((a,b)=>b.data.Capabilities['MelvorBase:Food'].BaseHealing-a.data.Capabilities['MelvorBase:Food'].BaseHealing)[0];
     const weapons=(equipment.get(namespaced('Weapon'))||[]).filter(n=>n.data.Capabilities?.['MelvorBase:Weapon']);
     const stats=node=>{
@@ -1115,7 +1126,7 @@ function* completionRoutePlan(save,profile,done,priority) {
         (row?.Stats||[]).filter(x=>bare(x.Stat)==='Armour').reduce((n,v)=>n+v.Value*2,0);
     };
     const gear=new Map();
-    for(const slot of byType.get('EquipmentSlot')||[]){
+    for(const slot of (normalOnly==='minimal'?[]:byType.get('EquipmentSlot')||[])){
       if(['Weapon','Ammo'].includes(bare(slot.id))||!completionRouteGates(slot).every(g=>g.some(req=>test(req,slot))))continue;
       const options=(equipment.get(slot.data.FitsType)||[]).filter(n=>![...gear.values()].includes(n));
       const best=options.sort((a,b)=>stats(b)-stats(a))[0];
@@ -1142,7 +1153,7 @@ function* completionRoutePlan(save,profile,done,priority) {
         let spells=[null];
         if(styleId==='Magic'){
           spells=(byType.get('MagicSpell')||[]).filter(node=>completionRouteGates(node).every(g=>g.some(r=>test(r,node)))&&
-            (node.data.RuneCosts||[]).every(r=>qty(stock,r.Item)>=r.Quantity));
+            (node.data.RuneCosts||[]).every(r=>qty(stock,r.Item)>=r.Quantity)&&(!normalOnly||!node.data.AttackOverride));
           if(priority==='rare-first'||armourBenchmark(enemy)){
             const maxHit=node=>node.data.Stats?.Stats?.find(row=>bare(row.Stat)==='SpellMaxHit')?.Value||0;
             spells.sort((a,b)=>maxHit(b)-maxHit(a));
@@ -1151,7 +1162,7 @@ function* completionRoutePlan(save,profile,done,priority) {
         }
         for(const spell of spells){
           const player=buildCombatSetup(combatLevels,slots,weapon,stance,spell,food,tier,armourBenchmark(enemy));
-          if(!player.invalid.length)candidates.push(player);
+          if(!player.invalid.length&&(!normalOnly||!player.unsupported.size))candidates.push(player);
         }
       }
     }
@@ -1474,31 +1485,40 @@ function* completionRoutePlan(save,profile,done,priority) {
       const enemies=(d.Enemy?[publicNode('Enemy',d.Enemy)]:(byType.get('Enemy')||[])).filter(Boolean).flatMap(enemy=>{
         const stats=payload.monsters.enemies[bare(enemy.id)];
         if (!stats?.attackSeconds||stats.combatLevel<(limits.MinCombatLevel??0)||stats.combatLevel>(limits.MaxCombatLevel??Infinity))return [];
-        const stances=(enemy.data.Stances||[]).map(row=>publicNode('AttackStance',row.Stance)).filter(Boolean);
-        if(expectedStyle&&!stances.some(n=>n.data.CombatStyle===expectedStyle))return [];
-        if(expectedStance&&!stances.some(n=>n.id===expectedStance))return [];
-        const area=(places.get(enemy.id)||[]).find(n=>n.type==='CombatArea'&&completionRouteGates(n).every(g=>g.some(r=>test(r,n))));
+        const stances=(enemy.data.Stances||[]).filter(row=>row.Weight>0).map(row=>publicNode('AttackStance',row.Stance)).filter(Boolean);
+        if(expectedStyle&&(!stances.length||!stances.every(n=>n.data.CombatStyle===expectedStyle)))return [];
+        if(expectedStance&&(!stances.length||!stances.every(n=>n.id===expectedStance)))return [];
+        if(stances.length!==1||enemy.data.Attacks?.length||enemy.data.Passives?.length||stats.ward||
+          !completionRouteGates(enemy).every(g=>g.some(r=>test(r,enemy))))return [];
+        const area=(places.get(enemy.id)||[]).find(n=>n.type==='CombatArea'&&!n.data.Passives?.length&&!n.data.Effect&&
+          !n.data.Darkness&&completionRouteGates(n).every(g=>g.some(r=>test(r,n))));
         return area?[{enemy,area,stats}]:[];
-      }).sort((a,b)=>t==='CombatKillEnemy'?a.stats.hitpoints-b.stats.hitpoints:b.stats.hitpoints-a.stats.hitpoints).slice(0,4);
-      const options=enemies.map(({enemy,area,stats})=>{
-        const plan=setupFor(enemy,area,style,stance);
-        if(!plan||!plan.result.trials)return null;
-        const {result,player}=plan;
-        let perFight=result.kills;
-        if(t==='CombatDamageEnemy')perFight=result.xpDamage;
-        if(t==='CombatEvadeAttacks')
-          perFight=Math.floor(Math.max(0,result.time-player.spawn)/stats.attackSeconds)*(1-result.incoming);
-        return perFight>0?{enemy,area,plan,duration:count*result.time/perFight}:null;
-      }).filter(Boolean).sort((a,b)=>a.duration-b.duration);
+      }).sort((a,b)=>t==='CombatKillEnemy'?a.stats.hitpoints-b.stats.hitpoints:b.stats.hitpoints-a.stats.hitpoints).slice(0,12);
+      const options=enemies.flatMap(({enemy,area})=>[true,'minimal'].flatMap(mode=>{
+        const plan=setupFor(enemy,area,style,stance,null,false,0,mode);
+        if(!plan?.result.trials||plan.result.deaths>0)return [];
+        const result=fightWithSetup(enemy,area,plan.player,64,600);
+        if(!result?.trials||result.deaths>0||(!plan.player.input.food&&result.maxTaken>0))return [];
+        const perTrip=t==='CombatKillEnemy'?result.kills:t==='CombatDamageEnemy'?result.xpDamage:
+          result.enemySwings*(1-result.incoming);
+        if(!(perTrip>0))return [];
+        const trips=Math.ceil(count/perTrip);
+        const tested={...plan,result}, requirements=huntSupplies(tested,trips);
+        if(!requirements||!Number.isFinite(requirements.seconds))return [];
+        return [{enemy,area,plan:tested,trips,requirements,duration:trips*result.time+requirements.seconds}];
+      })).sort((a,b)=>a.duration-b.duration);
       const best=options[0];
       if(best){
-        if(t==='CombatKillEnemy'){
-          fight(best.enemy,Math.ceil(count),style,null,null,null,stance);
-          return;
+        for(const row of best.requirements.items)obtain(publicNode('Item',row.Item),row.Quantity);
+        if(useCombatModel(best.plan,best.trips)){
+          kills.set(best.enemy.id,qty(kills,best.enemy.id)+Math.floor(best.trips*best.plan.result.kills));
+          add('Complete objective',best.enemy,{target:owner,seconds:best.plan.result.time*best.trips,
+            extra:{goal,count,area:best.area,style,stance:publicNode('AttackStance',stance),combat:best.plan.player.input,
+              combatGear:[...best.plan.player.input.slots.values()]},
+
+            note:'Estimated from 64 continuous 10-minute trials with the listed setup. Replacement supplies are planned above. Check actual food use and the task counter; no idle guarantee.'});
+          return true;
         }
-        add('Complete objective',best.enemy,{target:owner,seconds:best.duration,extra:{goal,count,area:best.area,combat:best.plan.player.input},
-          note:'Estimates repeat the modeled fight. Track the actual guild counter and keep combat supplies available.'});
-        return;
       }
     }
     const dungeon=publicNode('Dungeon',d.Dungeon);
@@ -1509,30 +1529,63 @@ function* completionRoutePlan(save,profile,done,priority) {
       FarmingHarvestRecipe:'FarmingRecipe', FishingFishRecipe:'FishingRecipe', HuntingTrapAnimal:'HuntingAnimal',
       AgilityCompleteCourse:'AgilityCourse', ThievingPickpocketTarget:'ThievingRecipe'
     }[t];
-    const craftGoal=t==='ArtisanCreateRecipe'||t==='ArtisanCreateRecipeGoalCategory'||/^HerbloreBrewPotion/.test(t);
+    const craftGoal=t==='CookRecipe'||t==='ArtisanCreateRecipe'||t==='ArtisanCompleteStep'||t==='ArtisanCreateRecipeGoalCategory'||/^HerbloreBrewPotion/.test(t);
     const outputGoal=craftGoal&&guildCraftOutput(goal);
-    const scaleFor=n=>outputGoal?craftYield(n).reduce((sum,row)=>sum+row.amount,0):1;
+    // The engine's CompleteStep goal fires on RecipeCreated and awards the
+    // recipe's nominal step count, including steps skipped by a buff.
+    const scaleFor=n=>t==='ArtisanCompleteStep'?Math.max(0,Number(n.data.Steps)||0):
+      t==='CookRecipe'&&outputGoal?(()=>{
+        const first=n.data.Products?.[0];
+        if(!first||n.data.Products.length!==1||(first.Chance??1)<1)return 0;
+        const mods=bonusesFor(n,'Cooking',first.Item);
+        const units=Math.max(1,Math.trunc(((first.Quantity??1)+(mods.FlatProductQuantity||0))*(1+(mods.PercentProductQuantity||0))));
+        return units*cookingSuccess(n,mods)*(1+probability(mods.DoublingChance||0));
+      })():outputGoal?craftYield(n).reduce((sum,row)=>sum+row.amount,0):1;
     let action=direct&&publicNode(direct,d.Recipe||d.Animal||d.Course||d.Target);
-    if(!action&&['HerbloreBrewPotionGroup','HerbloreBrewPotionCategory','ArtisanCreateRecipe','ArtisanCreateRecipeGoalCategory','ThievingPickpocketTargetType','HuntingTrapAnimalLocation'].includes(t)){
+    if(!action&&['HerbloreBrewPotionGroup','HerbloreBrewPotionCategory','ArtisanCreateRecipe','ArtisanCompleteStep','ArtisanCreateRecipeGoalCategory','CookRecipe','ThievingPickpocketTargetType','HuntingTrapAnimalLocation'].includes(t)){
       const type=({HerbloreBrewPotionGroup:'HerbloreRecipe',HerbloreBrewPotionCategory:'HerbloreRecipe',
-        ArtisanCreateRecipe:'ArtisanRecipe',ArtisanCreateRecipeGoalCategory:'ArtisanRecipe',ThievingPickpocketTargetType:'ThievingRecipe',HuntingTrapAnimalLocation:'HuntingAnimal'})[t];
+        ArtisanCreateRecipe:'ArtisanRecipe',ArtisanCompleteStep:'ArtisanRecipe',ArtisanCreateRecipeGoalCategory:'ArtisanRecipe',CookRecipe:'CookingRecipe',ThievingPickpocketTargetType:'ThievingRecipe',HuntingTrapAnimalLocation:'HuntingAnimal'})[t];
       const paths=rateModel().paths;
-      action=(byType.get(type)||[]).filter(n=>skillFor(n)===id&&completionRouteGates(n).every(g=>g.some(r=>test(r,n)))&&
+      const missingGates=n=>completionRouteGates(n).filter(g=>!g.some(r=>test(r,n)));
+      const brewUnlock=(n,group)=>{
+        if(type!=='HerbloreRecipe'||group.length!==1)return null;
+        const req=group[0], row=req.Data||{};
+        if(bare(req.Type)!=='ItemStatistic'||bare(row.Statistic)!=='HerbloreItemGained')return null;
+        const item=publicNode('Item',row.Item);
+        if(!item||!Number.isFinite(row.Value))return null;
+        const remaining=Math.max(0,row.Value-qty(itemGains,row.Statistic+'/'+row.Item)-(profile?.statistic(row)||0));
+        const source=itemOption(item,remaining,'Herblore',new Set([n.key]));
+        if(!source||source.node.type!=='HerbloreRecipe'||!source.fixed||!(source.seconds>0)||
+          missingGates(source.node).length)return null;
+        return {req,work:source.weight};
+      };
+      action=(byType.get(type)||[]).filter(n=>skillFor(n)===id&&
         (!craftGoal||guildMatchesCraft(goal,n))&&(!d.PotionGroup||n.data.PotionGroup===d.PotionGroup)&&(!d.Potency||n.data.Potency===d.Potency)&&
         (!d.GoalCategory||n.data.GoalCategories?.includes(d.GoalCategory))&&(!d.Category||n.data.Category===d.Category)&&
-        (!d.TargetType||n.data.RecipeType===d.TargetType)&&(!d.Location||n.data.Location===d.Location))
+        (!d.TargetType||n.data.RecipeType===d.TargetType)&&
+        (!d.Location||(type==='ThievingRecipe'?n.data.Category:n.data.Location)===d.Location)&&
+        (type!=='ThievingRecipe'||['NPC','Stall'].includes(bare(n.data.RecipeType))))
         .map(n=>{
+          const missing=missingGates(n).map(group=>brewUnlock(n,group));
+          if(missing.some(x=>!x))return null;
           const stats=actionStats(n), ingredients=inputs(n).Items||[];
           if(!(stats.seconds>0)||ingredients.some(i=>!paths.has(i.Item)&&qty(stock,i.Item)<i.Quantity))return null;
           const prep=ingredients.reduce((sum,i)=>sum+i.Quantity*(paths.get(i.Item)?.seconds||0),0);
           const scale=scaleFor(n);
-          return scale>0?{n,time:(stats.seconds+prep)/scale}:null;
+          return scale>0?{n,time:Math.ceil(count/scale)*(stats.seconds+prep)+missing.reduce((total,x)=>total+x.work,0)}:null;
         }).filter(Boolean).sort((a,b)=>a.time-b.time)[0]?.n;
     }
     if (action&&!d.Conditions?.length&&!d.UsingBait&&!d.WithoutFail&&!d.Species) {
       gates(action);
+      if(!completionRouteGates(action).every(group=>group.some(req=>test(req,action)))){
+        add('Complete objective',owner,{extra:{goal,count},note:'Prerequisite not verified. Meet the listed unlocks before continuing.'});
+        return false;
+      }
       const scale=scaleFor(action);
-      if(!(scale>0))return false;
+      if(!(scale>0)){
+        add('Complete objective',owner,{extra:{goal,count},note:'Required output confirmed; the product rate is not verified for this recipe.'});
+        return false;
+      }
       const overlap=credit&&!craftGoal&&action.type!=='HuntingAnimal'?qty(t==='FarmingPlantRecipe'?planted:goalProgress,action.key)*scale:0;
       const repetitions=Math.max(0,Math.ceil((count-overlap)/scale));
       if (!repetitions) {
@@ -1549,7 +1602,9 @@ function* completionRoutePlan(save,profile,done,priority) {
         if(usesRegrowth)planted.set(action.key,qty(planted,action.key)+farmingBatch(action,repetitions).plants);
       }
       const seconds=t==='FarmingPlantRecipe'?plantingBatch(action,repetitions,true):passiveEstimate(action,a.seconds,repetitions,true);
-      add('Complete objective',action,{target:owner,amount:repetitions,seconds,extra:{goal,count:Math.max(1,Math.ceil(count-overlap))}});
+      add('Complete objective',action,{target:owner,amount:repetitions,seconds,
+        extra:{goal,count:Math.max(1,Math.ceil(count-overlap))},
+        note:t==='CookRecipe'&&outputGoal?'Expected attempt count accounts for failed cooks. Stop at the actual output target.':''});
       return seconds!=null;
     }
     add('Complete objective',owner,{extra:{goal,count},note:'Follow the exact trigger and targets shown here.'});
@@ -1821,6 +1876,7 @@ function completionRouteStep(step,named) {
     options.style?escape(bare(options.style))+' combat style':'',
     options.stance?'Stance '+named(options.stance):'',
     options.combat?(/^Normal-attack benchmark|^Wave-by-wave benchmark/.test(note)?'Benchmarked with ':'Simulated with ')+[options.combat.weapon,options.combat.stance,options.combat.spell,options.combat.food].filter(Boolean).map(node=>named(node)).join(' / '):'',
+    options.combatGear?'Exact tested equipment: '+options.combatGear.map(node=>named(node)).join(' / ')+' (other slots empty).':'',
     options.sale?'Sell '+named(options.sale):'',
     options.coinSupplies?.length?'Food sources '+options.coinSupplies.map(node=>named(node)).join(' / '):'',
     options.species?'Required species '+named(options.species):'',

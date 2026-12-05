@@ -193,6 +193,29 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     delete shopAudit.activeSteps;
     assert.deepEqual(shopAudit,{allLegacyIdsResolve:true,inactiveFlagged:true,falseSources:0,trueSources:true,
       badPlanSource:false,retiredSteps:0,otherCowhideMethods:true});
+    const timedGuildAudit=await page.evaluate(async () => {
+      if(payload.build!==27079290&&String(payload.build)!=='27079290')return null;
+      const {steps}=await completionPreparedRoute();
+      const task=(id)=>steps.filter(row=>row.guildTask?.id===namespaced(id));
+      const timed=(id,type)=>task(id).find(row=>row.node?.type===type&&row.action==='Complete objective'&&row.seconds>0);
+      const thief=timed('ThievingTask14','ThievingRecipe');
+      const potion=timed('HerbloreTask76','HerbloreRecipe');
+      const prerequisite=task('HerbloreTask76').find(row=>row.node?.id===namespaced('MiningPotionP1A')&&row.amount>=750);
+      const artisan=timed('BeastcraftingTask25','ArtisanRecipe');
+      const kill=timed('AttackTask9','Enemy');
+      const killRecord=kill&&payload.monsters.enemies[bare(kill.node.id)];
+      const stance=kill?.extra.combat?.stance;
+      return {
+        measuredMelee:Boolean(killRecord?.combatLevel>=1&&killRecord.combatLevel<=9&&
+          stance?.data.CombatStyle===namespaced('Melee')&&kill.extra.count===100&&kill.extra.combat.weapon&&
+          kill.node.data.Stances.every(row=>publicNode('AttackStance',row.Stance)?.data.CombatStyle===namespaced('Ranged'))),
+        npcInLowtown:thief?.node.data.RecipeType===namespaced('NPC')&&thief.node.data.Category===namespaced('LowtownDistrict'),
+        potionUnlock:Boolean(potion&&prerequisite&&prerequisite.number<potion.number&&potion.node.data.Potency===namespaced('Potency2')),
+        artisanSteps:Boolean(artisan&&artisan.node.data.Subcategory===namespaced('BeastcraftingFurCamo')&&
+          artisan.amount*artisan.node.data.Steps>=artisan.extra.count),
+      };
+    });
+    if(timedGuildAudit)assert.deepEqual(timedGuildAudit,{measuredMelee:true,npcInLowtown:true,potionUnlock:true,artisanSteps:true});
     await page.goto(base+'#/scheda?id='+encodeURIComponent('ShopPurchase/MelvorBase:Cowhide'));
     await page.getByText('Not listed in the in-game Shop for this build.',{exact:true}).waitFor();
     // A raw artisan roll above 100% is one guaranteed payout, not extra quantity.
