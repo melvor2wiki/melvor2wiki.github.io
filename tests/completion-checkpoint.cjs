@@ -103,3 +103,12 @@ if(route.priority.includes('guild-prefix=Farming:')){
  assert(!order[cutoff].startsWith('Farming'));
  console.log('PASS early Farming block, full remaining guild list retained');
 }
+const valueRows=options.filter(row=>row.extra.goal.Type===ns+'ActionGainItemValue');
+assert.equal(valueRows.length,72);
+const verifiedValue=valueRows.filter(row=>row.action==='Verify guild progress');
+assert.equal(verifiedValue.length,64);
+assert(verifiedValue.every(row=>row.seconds===0&&row.note.includes('no sale required')));
+assert.equal(verifiedValue.filter(row=>id(row,'guildTask')?.startsWith('Thieving')).length,6);
+assert.equal(verifiedValue.filter(row=>id(row,'guildTask')?.startsWith('Cooking')).length,6);
+assert.equal(verifiedValue.filter(row=>id(row,'guildTask')?.startsWith('Fishing')).length,6);
+console.log('PASS item-value progress uses earlier output, never a sale');

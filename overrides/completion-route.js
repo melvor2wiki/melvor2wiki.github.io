@@ -70,6 +70,10 @@ function* completionRoutePlan(save,profile,done,priority) {
   const steps=[], xp=new Map(save?.skills||[]), stock=new Map(profile?.stock||[]), found=new Set(), finished=new Set(), planted=new Map(),
     running=new Set(), levels=new Map(), purchased=new Map(save?.shop||[]), kills=new Map(), dungeonClears=new Map(),
     goalProgress=new Map(), guildGoalProgress=new Map(), modeledXP=new Map(), itemGains=new Map(), study=new Map(), guildPoints=new Map(), techniqueLevel=new Map(), assignments=new Map(), observations=new Map(), herd=new Map(), animalTime=new Map(), equipped=new Set(profile?.equipped||[]);
+  let thievingValueSoFar=0;
+  const cookingWorth=new Map();
+  const fishingWorth=new Map();
+  const thievingValueCurrency=namespaced('GoldPieces');
   const combatSlots=new Map([...(save?.equipment.slots||[])].map(([slot,item])=>[slot,item.id]));
   const toolSlots=new Map([...(save?.toolbelts||[])].flatMap(([skill,slots])=>
     [...slots].map(([slot,item])=>[skill+'/'+slot,item.id])));
@@ -635,7 +639,37 @@ function* completionRoutePlan(save,profile,done,priority) {
       (!d.PotionGroup||d.PotionGroup===n.PotionGroup)&&(!d.Category||d.Category===n.Category)&&(!d.Potency||d.Potency===n.Potency);
     return false;
   }
-  function recordAction(node,count,estimate=true) {
+  function recordFishingWorth(node,casts,priorityItem=null){
+    if(node.type!=='FishingRecipe'||!(casts>0))return;
+    for(const {item,method} of byproducts.get(node.key)||[]){
+      const sale=item.data.SellsFor;
+      if(!(sale?.Currency&&sale.Quantity>0))continue;
+      const focus=priorityItem?focusFishing(node,priorityItem,bonusesFor(node,'Fishing')):0;
+      const factor=focus&&method.roll==='main catch'&&item.id!==priorityItem?1-focus:1;
+      const rolls=completionDropRolls(method,item.id,item.id===priorityItem?focus:0).rolls;
+      const expected=rolls.flat().reduce((sum,r)=>sum+r.p*(r.low+r.high)/2,0)*factor;
+      if(!(expected>0))continue;
+      const key=sale.Currency+'/'+item.id;
+      fishingWorth.set(key,qty(fishingWorth,key)+casts*expected*sale.Quantity);
+    }
+  }
+  function recordCookingWorth(node,attempts){
+    if(node.type!=='CookingRecipe'||!(attempts>0)||node.data.Products?.length!==1)return;
+    const product=node.data.Products[0], sale=publicNode('Item',product.Item)?.data.SellsFor;
+    const mods=bonusesFor(node,'Cooking',product.Item);
+    if(!(sale?.Currency&&sale.Quantity>0)||(product.Chance??1)!==1)return;
+    const quantity=Math.max(1,Math.trunc(((product.Quantity??1)+(mods.FlatProductQuantity||0))*(1+(mods.PercentProductQuantity||0))));
+    const expected=attempts*cookingSuccess(node,mods)*quantity;
+    const key=sale.Currency+'/'+product.Item;
+    cookingWorth.set(key,qty(cookingWorth,key)+expected*sale.Quantity);
+  }
+  function recordAction(node,count,estimate=true,trackLoot=true) {
+    recordCookingWorth(node,count);
+    if(trackLoot)recordFishingWorth(node,count);
+    if(trackLoot&&node.type==='ThievingRecipe'){
+      const plan=thievingValueRolls(node);
+      if(plan)thievingValueSoFar+=count*plan.value;
+    }
     const a=actionStats(node), crafted=craftYield(node);
     if (estimate) grant(a.skill,count*a.earned);
     goalProgress.set(node.key,qty(goalProgress,node.key)+count);
@@ -828,6 +862,10 @@ function* completionRoutePlan(save,profile,done,priority) {
     return ranked[0];
   }
   function saveByproducts(node,target,method,actions,focus=0){
+    if(node.type==='ThievingRecipe'&&method&&actions>0){
+      const plan=thievingValueRolls(node);
+      if(plan)thievingValueSoFar+=actions*plan.value/(method.trigger==='completion'?1:plan.timing.wins);
+    }
     if(!(actions>1)||!method)return;
     const mods=bonusesFor(node,skillFor(node));
     const timing=node.type==='ThievingRecipe'?thievingTiming(node,level('Thieving'),mods):null;
@@ -936,7 +974,7 @@ function* completionRoutePlan(save,profile,done,priority) {
           purchased.set(node.id,qty(purchased,node.id)+actions);
           state++;
         }
-        if (fixed && node.type!=='Item'&&node.type!=='CookingRecipe') recordAction(node,actions);
+        if (fixed && node.type!=='Item'&&node.type!=='CookingRecipe') recordAction(node,actions,true,false);
         else if (!/per hit/.test(method?.name||'') && seconds!=null) {
           if(node.type==='HuntingAnimal')goalProgress.set(node.key,qty(goalProgress,node.key)+actions);
           const fraction=node.type==='ThievingRecipe'&&method?.trigger!=='completion'
@@ -948,6 +986,8 @@ function* completionRoutePlan(save,profile,done,priority) {
       add(per===1?'Obtain':'Repeat until obtained',node,{target:item,amount:remaining,seconds,
         extra:{method:method&&{...method,p:per},actions,species,priorityCatch:focus?item:null},note:node.type==='FarmingRecipe'?'Uses parallel plots and reuses trees for their regrowth cycles before planting again.':node.type==='RanchingAnimal'?'Elapsed production time with the planned herd. Includes base maturity time for a new herd.':per===1&&!fixed?'Check output quantity after each action.':per!==1?'Stop when the required quantity is in the bank.':''});
     }
+    if(seconds!=null)recordCookingWorth(node,actions);
+    if(seconds!=null)recordFishingWorth(node,actions,focus?item.id:null);
     saveByproducts(node,item,method,actions,focus);
     if (forceSkill) {
       addStock(item.id,Math.max(0,original+remaining-qty(stock,item.id)));
@@ -1480,9 +1520,60 @@ function* completionRoutePlan(save,profile,done,priority) {
     const {Id,MaxProgress,...criteria}=goal.Data||{};
     return JSON.stringify([goal.Type,criteria]);
   }
+  function thievingValueRolls(action){
+    const mods=bonusesFor(action,'Thieving'), timing=thievingTiming(action,level('Thieving'),mods);
+    if(!(timing.seconds>0&&timing.wins>0))return null;
+    const perItem=new Map();
+    for(const {item,method} of byproducts.get(action.key)||[]){
+      const sale=item.data.SellsFor;
+      if(sale?.Currency!==thievingValueCurrency||!(sale.Quantity>0)||
+        !['stage','completion'].includes(method.trigger))continue;
+      const expected=completionDropRolls(method,item.id).rolls.flat()
+        .reduce((sum,r)=>sum+r.p*(r.low+r.high)/2,0)*(method.trigger==='completion'?1:timing.wins);
+      if(expected>0)perItem.set(item,qty(perItem,item)+expected);
+    }
+    const value=[...perItem].reduce((sum,[item,amount])=>sum+item.data.SellsFor.Quantity*amount,0);
+    return value>0?{action,timing,value,perItem}:null;
+  }
+  function thievingValueObjective(owner,goal,remaining){
+    const plans=(byType.get('ThievingRecipe')||[]).filter(action=>['NPC','Stall'].includes(bare(action.data.RecipeType))&&
+      completionRouteGates(action).every(group=>group.some(req=>test(req,action))))
+      .map(thievingValueRolls).filter(Boolean).map(plan=>({...plan,seconds:Math.ceil(remaining/plan.value)*plan.timing.seconds}))
+      .sort((a,b)=>a.seconds-b.seconds);
+    const best=plans[0];
+    if(!best)return false;
+    const reps=Math.ceil(remaining/best.value);
+    const {earned}=actionStats(best.action);
+    grant('Thieving',reps*(earned||0));
+    for(const [item,amount] of best.perItem)if(amount*reps>=10)addStock(item.id,Math.floor(amount*reps*.85));
+    thievingValueSoFar+=reps*best.value;
+    add('Gather items for value',best.action,{target:owner,amount:reps,seconds:best.seconds,
+      extra:{goal,count:remaining},note:'Expected batches using common and rare drops. Stop at the task counter. No sale required.'});
+    return true;
+  }
+  function trackedValueBySkill(d,skill){
+    const prefix=namespaced(skill+'ItemGained')+'/';
+    let value=0;
+    for(const [key,amount] of itemGains)if(key.startsWith(prefix)){
+      const id=key.slice(prefix.length), sale=publicNode('Item',id)?.data.SellsFor;
+      if(sale?.Currency===d.Currency&&sale.Quantity>0&&(!d.Item||d.Item===id))value+=Math.floor(amount)*sale.Quantity;
+    }
+    return value;
+  }
   function guildTrackedProgress(goal) {
     const d=goal.Data||{}, type=bare(goal.Type);
     if(d.Conditions?.length)return 0;
+    if(type==='ActionGainItemValue'&&bare(d.Component?.Entity)==='Thieving'&&bare(d.Component.Component)==='Action'&&
+      !d.Item&&d.Currency===thievingValueCurrency)return Math.floor(thievingValueSoFar);
+    if(type==='ActionGainItemValue'&&d.Currency&&bare(d.Component?.Component)==='Action'){
+      const skill=bare(d.Component.Entity);
+      if(skill==='Cooking'||skill==='Fishing'){
+        let worth=0;
+        for(const [key,value] of (skill==='Cooking'?cookingWorth:fishingWorth))if(key.startsWith(d.Currency+'/')&&(!d.Item||key===d.Currency+'/'+d.Item))worth+=value;
+        return Math.floor(worth);
+      }
+      return trackedValueBySkill(d,skill);
+    }
     if(type==='ArtisanCreateRecipe'||type==='ArtisanCreateRecipeGoalCategory'||/^HerbloreBrewPotion/.test(type)){
       let progress=0;
       const output=guildCraftOutput(goal);
@@ -1511,6 +1602,7 @@ function* completionRoutePlan(save,profile,done,priority) {
       const planned=credit?qty(itemGains,namespaced(id+'ItemGained')+'/'+d.Item):0;
       if(item&&obtain(item,Math.max(0,Math.ceil(count-planned)),id||null))return true;
     }
+    if(t==='ActionGainItemValue'&&id==='Thieving'&&d.Currency&&bare(d.Component?.Component)==='Action'&&!d.Item&&d.Currency===thievingValueCurrency&&!d.Conditions?.length&&thievingValueObjective(owner,goal,count))return true;
     const clauses=d.Conditions||[];
     const simpleCombat=clauses.every(c=>!c.Data?.IsOr&&
       ['EnemyCombatLevelCondition','CharacterUsingCombatStyle','CharacterUsingStance'].includes(bare(c.Type)));
@@ -1740,7 +1832,7 @@ function* completionRoutePlan(save,profile,done,priority) {
         if(cumulative)guildGoalProgress.set(goalKey,Math.max(modeled,maximum));
       }
       if(credited===maximum)add('Verify guild progress',skill,{target:node,seconds:0,extra:{goal},
-        note:'The earlier batch already reached this milestone.'});
+        note:bare(goal.Type)==='ActionGainItemValue'?'Expected value from earlier loot covers this milestone. Check the in-game counter; no sale required.':'The earlier batch already reached this milestone.'});
     } else if (!node.data.ConditionGoal) {
       add('Verify guild task',skill,{target:node,seconds:node.data.TriggerGoal&&test(node.data.TriggerGoal,node)?1:null,extra:{task:node}});
     }
@@ -1887,7 +1979,9 @@ function* completionRoutePlan(save,profile,done,priority) {
   const prefix=guildRows.filter(row=>bare(row.skill?.id)===guildPrefix[0]).slice(0,Number(guildPrefix[1])||0);
   const ahead=new Set(prefix.map(row=>row.node.id));
   const orderedGuild=prefix.length?[...prefix,...guildRows.filter(row=>!ahead.has(row.node.id))]:guildRows;
-  for(const [i,row] of (priority==='rare-first'?rareGuildTasks(guildRows):orderedGuild).entries()){
+  const isThievingValue=row=>bare(row.node?.data.Goal?.Type)==='ActionGainItemValue'&&!row.node.data.TriggerGoal&&!row.node.data.ConditionGoal;
+  const deferredGuild=[...orderedGuild.filter(row=>!isThievingValue(row)),...orderedGuild.filter(isThievingValue)];
+  for(const [i,row] of (priority==='rare-first'?rareGuildTasks(guildRows):deferredGuild).entries()){
     guild(row);
     completed++;
     if(i%36===0||i===guildRows.length-1)yield progress();
