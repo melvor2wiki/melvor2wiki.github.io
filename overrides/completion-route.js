@@ -53,8 +53,11 @@ function completionRouteGates(node) {
 
 function* completionRoutePlan(save,profile,done,priority) {
   const {byGroup,places,sources,byproducts,rankings,times,types,owners,thresholds}=completionRouteData();
-  const earlyGloves=priority.endsWith('-gloves');
-  const basePriority=earlyGloves?priority.slice(0,-7):priority;
+  const [routeOrder,...features]=priority.split('+');
+  const toolingLookahead=features.includes('upgrade-lookahead');
+  const bulkCraftSources=features.includes('bulk-craft');
+  const earlyGloves=routeOrder.endsWith('-gloves');
+  const basePriority=earlyGloves?routeOrder.slice(0,-7):routeOrder;
   const earlyFishing=basePriority.endsWith('-fishing');
   const strategy=earlyFishing?basePriority.slice(0,-8):basePriority;
   const overlapGuild=strategy==='guild-overlap';
@@ -776,7 +779,7 @@ function* completionRoutePlan(save,profile,done,priority) {
       const seconds=batch&&actions>0?1:passiveEstimate(node,interval,actions);
       const repeat=actions??count;
       const hp=target=>payload.monsters.enemies[bare(target)]?.hitpoints||500;
-      let baseCost=null;
+      let baseCost=null, unquotedCombat=false;
       if(node.type==='Enemy'||node.type==='Dungeon'){
         const styleLevel=Math.max(level('Attack'),level('Ranged'),level('Magic'));
         const dps=Math.max(1,4*Math.pow(styleLevel,.7));
@@ -785,6 +788,7 @@ function* completionRoutePlan(save,profile,done,priority) {
         if(breakable&&quotingHunt)return null;
         const known=node.type==='Dungeon'||quoteSources||quoteParents.size?quotedCombatTime(node,breakable?repeat:0):null;
         if((breakable||quoteParents.size)&&!known)return null;
+        unquotedCombat=known==null;
         baseCost=known||(node.type==='Enemy'?fightTime(node.id):
           (node.data.Enemies||[]).reduce((sum,wave)=>sum+wave.Count*
             wave.Enemies.reduce((weighted,row)=>weighted+row.Weight*fightTime(row.Enemy),0)/
@@ -810,9 +814,15 @@ function* completionRoutePlan(save,profile,done,priority) {
       },0)+(grossInputs.Currencies||[]).reduce((sum,x)=>sum+gold(Math.ceil(x.Quantity*batchCost.count)),0);
       const penalty=completionRouteGates(node).reduce((sum,g)=>sum+(g.some(r=>test(r,node))?0:Math.min(...g.map(gateCost))),0);
       const weight=directCost+(prep??materials)+penalty*(priority==='balanced'?4:1);
-      return Number.isFinite(weight)?{...r,actions,seconds,per,fixed,output,weight,focus}:null;
+      return Number.isFinite(weight)?{...r,actions,seconds,per,fixed,output,weight,focus,unquotedCombat}:null;
     }).filter(Boolean);
-    ranked.sort((a,b)=>a.weight-b.weight||Number(b.fixed)-Number(a.fixed));
+    // For a large batch with a guaranteed, priced crafting source, do not
+    // prefer a fight based solely on a generic HP/DPS placeholder.
+    const preferMeasured=bulkCraftSources&&count>=100&&
+      ranked.some(r=>r.node.type==='ArtisanRecipe'&&r.fixed&&r.seconds>0&&
+        (inputs(r.node).Items||[]).every(row=>qty(stock,row.Item)>=row.Quantity*r.actions||rateModel().paths.has(row.Item)));
+    ranked.sort((a,b)=>(preferMeasured?Number(a.unquotedCombat)-Number(b.unquotedCombat):0)||
+      a.weight-b.weight||Number(b.fixed)-Number(a.fixed));
     return ranked[0];
   }
   function saveByproducts(node,target,method,actions,focus=0){
@@ -946,7 +956,7 @@ function* completionRoutePlan(save,profile,done,priority) {
     }
     if(!bestUpgrade)return false;
     const {shop,rank,saved,prep}=bestUpgrade;
-    shopPurchase(shop,rank+1,{saved,prep});
+    shopPurchase(shop,rank+1,{saved,prep,level:target});
     return true;
   }
   function train(id,target) {
@@ -1024,7 +1034,7 @@ function* completionRoutePlan(save,profile,done,priority) {
         grant(id,trainingXP(target)-qty(xp,id),false);
         break;
       }
-      if(optionalTool(id,best,next))continue;
+      if(optionalTool(id,best,toolingLookahead?Math.max(next,Math.min(lv+5,target)):next))continue;
       const ingredients=batchSupplies(best.node,best.count);
       const count=Math.max(0,Math.min(best.count,Math.ceil((trainingXP(next)-qty(xp,id))/best.earned)));
       if(count<best.count){
@@ -1824,7 +1834,7 @@ function completionRouteStep(step,named) {
     options.rate?number(options.rate)+' effective XP/s before stock savings':'',
     options.cost?wikiCosts(options.cost,node):'',
     options.combatPayback?'About '+completionTime(options.combatPayback.prep)+' to craft and equip · '+completionTime(options.combatPayback.saved)+' saved on the planned fights':'',
-    options.payback?'About '+completionTime(options.payback.prep)+' to acquire · '+completionTime(options.payback.saved)+' saved before the next unlock':'',
+    options.payback?'About '+completionTime(options.payback.prep)+' to acquire · '+completionTime(options.payback.saved)+' estimated savings '+(options.payback.level?'by level '+number(options.payback.level):'before the next unlock'):'',
     options.reward?wikiCosts({Items:options.reward.Items,Currencies:options.reward.Currency},node):'',
     options.petAction?'Train on '+named(options.petAction):'',
     options.cleanup!=null?'If still missing, about '+completionTime(options.cleanup)+' on average · '+number(options.remainingChance*100)+'% chance of still needing this step':'',

@@ -178,12 +178,12 @@ function completionGuidePage(params) {
     planned=result;
     routeTable.removeAttribute('aria-busy');
     const {groups:subtotals}=completionRouteTiming(planned);
-    put(routeSummary,'<p>'+number(planned.steps.length)+' steps</p>'+
-      formatV2OriginalTable(['Scope','Est. active time','Combat benchmarks','Longest passive queue','Rates unavailable'],
+    put(routeSummary,'<p>'+number(planned.steps.length)+' steps · '+number(planned.steps.filter(step=>step.seconds==null).length)+' not yet estimated</p>'+
+      formatV2OriginalTable(['Scope','Est. active time','Combat benchmarks','Longest passive queue','Not yet estimated'],
         [...subtotals].map(([label,timing])=>[label,completionTime(timing.active),completionTime(timing.benchmark),
           completionTime(Math.max(0,...timing.lanes.values())),
           number(timing.missing)]))+
-      '<p>Passive queues run alongside active work when their unlocks and supplies are ready. Combat benchmarks are listed separately because effects, supplies and deaths can change their real duration. The totals cover steps with modeled times. Rows marked Rate unavailable still need to be done.</p>');
+      '<p>Passive queues run alongside active work when their unlocks and supplies are ready. Combat benchmarks are listed separately because effects, supplies and deaths can change their real duration. The totals cover estimated steps only and are not a full completion ETA. Rows marked Rate unavailable are not counted as zero and still need to be done.</p>');
     phaseField.innerHTML=combatOption('','All phases')+
       [...new Set(planned.steps.map(step=>step.phase))].map(phase=>combatOption(phase,phase)).join('');
     phaseField.disabled=routeQuery.disabled=false;
