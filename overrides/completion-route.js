@@ -56,6 +56,8 @@ function* completionRoutePlan(save,profile,done,priority) {
   const [routeOrder,...features]=priority.split('+');
   const toolingLookahead=features.includes('upgrade-lookahead');
   const bulkCraftSources=features.includes('bulk-craft');
+  const earlyBeastKey=features.includes('early-beast-key');
+  const chargeLockpicks=features.includes('charge-lockpicks');
   const earlyGloves=routeOrder.endsWith('-gloves');
   const basePriority=earlyGloves?routeOrder.slice(0,-7):routeOrder;
   const earlyFishing=basePriority.endsWith('-fishing');
@@ -888,10 +890,34 @@ function* completionRoutePlan(save,profile,done,priority) {
     const previousState=state;
     if(node.type!=='Enemy'&&node.type!=='Dungeon')gates(node);
     if(node.type==='ThievingRecipe'&&option.seconds>=60){
+      if(earlyBeastKey&&activeGuild&&bare(node.id)==='LockedBeastChest'&&bare(item.id)==='BeastcraftersKnife'){
+        // The key is itself required later for ThievingTask151. Acquire it before
+        // repeated knife runs, rather than counting a key as owned from the start.
+        const keyItem=publicNode('Item',namespaced('BeastChestKey'));
+        if(keyItem&&!equipped.has(keyItem.id)&&obtain(keyItem,1))equipThievingTool(keyItem,true);
+      }
       equipAvailableThievingGear(node);
       if(state!==previousState)option=itemOption(item,remaining,forceSkill,new Set(),option)||option;
     }
     const {actions,per,fixed,method,species,focus}=option;
+    if(chargeLockpicks&&node.type==='ThievingRecipe'&&actions>0){
+      const lockpick=publicNode('Item',namespaced('Lockpick'));
+      const gates=completionRouteGates(node).flat().filter(req=>bare(req.Type)==='ToolbeltItemEquipped');
+      const requiresPick=gates.some(req=>req.Data?.Item===lockpick?.id);
+      const hasMatchingKey=gates.some(req=>req.Data?.Item!==lockpick?.id&&equipped.has(req.Data.Item));
+      if(requiresPick&&!hasMatchingKey){
+        const timing=thievingTiming(node,level('Thieving'),bonusesFor(node,'Thieving'));
+        // Lockpicks are consumed on each attempt, including failures.
+        const required=Math.ceil(actions*(method?.trigger==='completion'?timing.attempts:1/timing.chance));
+        if(!Number.isFinite(required)||!obtain(lockpick,required)){
+          add('Find item',item,{amount:remaining,target:node,note:'Replacement lockpicks not verified.'});
+          running.delete(key);return false;
+        }
+        stock.set(lockpick.id,Math.max(0,qty(stock,lockpick.id)-required));
+        add('Prepare chest supplies',node,{target:lockpick,amount:required,seconds:1,
+          note:'Expected lockpick supply, including failed attempts. Refill if needed.'});
+      }
+    }
     let seconds=option.seconds;
     if(node.type==='HuntingAnimal') prepareHunt(node,actions||1);
     if(['RanchingAnimal','FarmingRecipe'].includes(node.type))
@@ -1507,16 +1533,21 @@ function* completionRoutePlan(save,profile,done,priority) {
         setupFor(enemy,area,style,stance,null,false,0,mode,true).flatMap(plan=>{
 
         const result=fightWithSetup(enemy,area,plan.player,64,600);
-        if(!result?.trials||result.deaths>0||(!plan.player.input.food&&result.maxTaken>0))return [];
+        if(!result?.trials)return [];
         const perTrip=t==='CombatKillEnemy'?result.kills:t==='CombatDamageEnemy'?result.xpDamage:
           result.enemySwings*(1-result.incoming);
         if(!(perTrip>0))return [];
         const trips=Math.ceil(count/perTrip);
-        const stopped=count<=perTrip*.85?fightWithSetup(enemy,area,plan.player,64,600,{type:t,count}):null;
+        const projected=count*result.time/perTrip;
+        // For short and medium goals, sample the actual stopping event. Admit
+        // only candidates that all reach it alive within the bounded window.
+        const horizon=projected<=2700?Math.max(600,Math.ceil(projected*1.33/60)*60):0;
+        const stopped=horizon?fightWithSetup(enemy,area,plan.player,64,horizon,{type:t,count}):null;
         const finished=stopped?.completions===64&&stopped.deaths===0;
+        if(!finished&&(result.deaths>0||(!plan.player.input.food&&result.maxTaken>0)))return [];
         const batches=finished?1:trips, tested={...plan,result:finished?stopped:result}, requirements=huntSupplies(tested,batches);
         if(!requirements||!Number.isFinite(requirements.seconds))return [];
-        return [{enemy,area,plan:tested,trips:batches,requirements,finished,duration:batches*tested.result.time+requirements.seconds}];
+        return [{enemy,area,plan:tested,trips:batches,requirements,finished,horizon,duration:batches*tested.result.time+requirements.seconds}];
       }))).sort((a,b)=>a.duration-b.duration);
       const best=options[0];
       if(best){
@@ -1527,7 +1558,7 @@ function* completionRoutePlan(save,profile,done,priority) {
             extra:{goal,count,area:best.area,style,stance:publicNode('AttackStance',stance),combat:best.plan.player.input,
               combatGear:[...best.plan.player.input.slots.values()]},
 
-            note:(best.finished?'All 64 continuous trials reached the objective within 10 minutes; uses their mean completion time. ':
+            note:(best.finished?'All 64 continuous trials reached the objective within '+Math.round(best.horizon/60)+' minutes; uses their mean completion time. ':
               'Estimated from 64 continuous 10-minute trials with the listed setup. ')+
               'Replacement supplies are planned above. Check actual food use and the task counter; no idle guarantee.'});
           return true;

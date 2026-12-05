@@ -65,3 +65,15 @@ for(const row of combat){
  }
 }
 console.log('PASS',combat.length,'serialized clean-loadout combat objectives');
+if(route.priority.includes('early-beast-key')){
+ const findItem=(item,method)=>route.steps.find(row=>row.target?.$node==='Item/'+ns+item&&(!method||row.node?.$node===method));
+ const key=findItem('BeastChestKey','ItemUpgrade/'+ns+'BeastChestKey');
+ const equipped=route.steps.find(row=>row.action==='Equip in toolbelt'&&row.node?.$node==='Item/'+ns+'BeastChestKey');
+ const knife=findItem('BeastcraftersKnife','ThievingRecipe/'+ns+'LockedBeastChest');
+ assert(key&&equipped&&knife&&key.number<equipped.number&&equipped.number<knife.number);
+ for(const half of ['BeastChestKeyHalfA','BeastChestKeyHalfB'])assert(findItem(half)?.number<key.number);
+ const supplies=route.steps.filter(row=>row.action==='Prepare chest supplies');
+ assert(supplies.length>0&&supplies.every(row=>row.target?.$node==='Item/'+ns+'Lockpick'&&Number.isInteger(row.amount)&&row.amount>0));
+ assert(supplies.every(row=>row.number<equipped.number||row.node?.$node!=='ThievingRecipe/'+ns+'LockedBeastChest'));
+ console.log('PASS acquired and equipped Beast Chest key before knives, with lockpick supplies');
+}
