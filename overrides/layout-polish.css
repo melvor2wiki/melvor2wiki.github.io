@@ -129,3 +129,27 @@ body :is(button,input,select,textarea,legend,summary) { font-family:inherit !imp
   .wiki-mobile-preferences select { box-sizing:border-box; width:auto; min-width:7.6rem; max-width:100%; min-height:36px; padding:.35rem .55rem; border:1px solid var(--line); border-radius:4px; background:#252d37; color:var(--ink); font-size:1rem; font-variant-numeric:tabular-nums; }
   .wiki-mobile-preferences select:focus-visible { outline:2px solid var(--link); outline-offset:2px; }
 }
+
+/* Keep the skill name and level on the same baseline in any requirement view. */
+.wiki-level-requirement {
+  display:inline-flex; align-items:baseline; flex-wrap:wrap;
+  gap:0 4px; max-width:100%; vertical-align:baseline;
+}
+.wiki-level-value { white-space:nowrap; }
+.wiki-level-requirement > .row-link {
+  display:inline; line-height:inherit; vertical-align:baseline; white-space:normal;
+}
+.wiki-level-requirement > .row-link > .icon {
+  display:inline-block; margin:0 4px 0 0; vertical-align:-.3em;
+}
+.wiki-section .table-frame td:has(.icon) { padding-block:7px; }
+.wiki-section .table-frame td > .item-line:not(:first-child) { margin-block-start:2px; }
+.wiki-section .table-frame td .requirement + .requirement { margin-block-start:2px; }
+.hunting-overview .hunting-tool-stack { display:grid; gap:4px; justify-items:start; text-align:left; }
+.hunting-overview .hunting-tool-stack .row-link { line-height:1.55; vertical-align:baseline; }
+@media (min-width:1101px) {
+  .hunting-overview .hunting-tool-stack .row-link:has(> .icon) {
+    display:inline-flex; align-items:center; gap:4px;
+  }
+  .hunting-overview .hunting-tool-stack .row-link > .icon { display:block; margin:0; }
+}

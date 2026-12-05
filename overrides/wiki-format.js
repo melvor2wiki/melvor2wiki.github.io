@@ -147,7 +147,9 @@ function wikiTaskCondition(condition, task) {
   if (type === 'EquipmentSlotEquipped') return 'Equip an item in the ' + escape(human(d.Slot).toLowerCase()) + ' slot';
   if (type === 'Level') {
     const skill = publicNode('Skill', d.Component?.Entity);
-    return (skill ? link(skill, true) + ' ' : '') + 'Level ' + number(d.Level);
+    const level = 'Level ' + number(d.Level);
+    return skill ? '<span class="wiki-level-requirement">' +
+      link(skill, true) + ' <span class="wiki-level-value">' + level + '</span></span>' : level;
   }
   if (d.Quest) return (type === 'QuestComplete' ? 'Complete ' : 'During ') + ref('Quest') + (type === 'QuestComplete' ? '' : ': step ' + number((d.Step ?? 0) + 1) + (d.Task != null ? ', objective ' + number(d.Task + 1) : ''));
   return formatV2OriginalTaskCondition(condition, task);

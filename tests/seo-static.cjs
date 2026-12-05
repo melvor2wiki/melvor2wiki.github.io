@@ -75,7 +75,7 @@ assert.match(anvil, /Iridan/);
 const unlock = anvil.match(/<h2[^>]*>How to Unlock<\/h2><ol>(.*?)<\/ol>/s)?.[1];
 assert(unlock, 'Unlock instructions should be a numbered list directly under its heading');
 assert.equal((unlock.match(/<li>/g)||[]).length,2);
-assert.match(unlock, /Astrology<\/a> Level 45 and either .*?Smithing<\/a> Level 8 or .*?Attack<\/a> Level 8\./);
+assert.match(unlock.replace(/<[^>]+>/g,''), /Astrology Level 45 and either Smithing Level 8 or Attack Level 8\./);
 assert.match(unlock, /Activate 4 minor nodes, then select .*?Major 1<\/a>\./);
 assert.doesNotMatch(unlock, /class="requirement(?:-or)?"/);
 assert.match(anvil, /50[,.]000/);

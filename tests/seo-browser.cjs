@@ -55,6 +55,39 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     await checkGloveSlot(raw, 'Farming');
     await raw.goto(base+'item-stonehopper-gloves/');
     await checkGloveSlot(raw, 'Hunting');
+    async function checkSkillLevelBaseline(tab, locator) {
+      const row = tab.locator(locator).first();
+      const bounds = await row.evaluate(el=>{
+        const anchor = el.querySelector('a');
+        const text = [...anchor.childNodes].find(n=>n.nodeType===3 && n.textContent.trim());
+        const r = document.createRange();
+        r.selectNode(text);
+        const a = r.getBoundingClientRect();
+        r.selectNodeContents(el.querySelector('.wiki-level-value'));
+        const b = r.getBoundingClientRect();
+        return [a.top,b.top,a.height,b.height];
+      });
+      assert(Math.abs(bounds[0]-bounds[1])<=1 && Math.abs(bounds[2]-bounds[3])<=1,
+        'Skill and level must share a text baseline and size: '+bounds);
+    }
+    await raw.setViewportSize({width:1241,height:900});
+    await raw.goto(base+'skill-hunting/');
+    await checkSkillLevelBaseline(raw,'.hunting-overview .wiki-level-requirement');
+    assert.equal(await raw.locator('.hunting-tool-stack').first().locator('a').count(),2);
+    assert(parseFloat(await raw.locator('.hunting-tool-stack').first().evaluate(n=>getComputedStyle(n).rowGap))>=4);
+    await raw.goto(base+'hunting-animal-wild-chicken/');
+    await checkSkillLevelBaseline(raw,'.entity-infobox .wiki-level-requirement');
+    for (const [slug,icon] of [['bank-chest-key-half-a',true],['ground-dreamleaf',true]]) {
+      await raw.goto(base+'item-'+slug+'/');
+      const art = raw.locator('.entity-infobox .infobox-art img');
+      assert.equal(await art.count(),Number(icon));
+      assert((await raw.request.get(new URL(await art.getAttribute('src'),base).href)).ok(),slug);
+    }
+    await raw.goto(base+'hunting-animal-shadow-fox/');
+    assert.equal(await raw.locator('.entity-infobox .infobox-art img').count(),0,'No borrowed art for Shadow Fox');
+    await raw.goto(base+'pet-pippa/');
+    assert.equal(await raw.locator('.entity-infobox .infobox-art img').count(),1,'Existing pet art is preserved');
+    await raw.setViewportSize({width:390,height:844});
     // The setup is usable before hydration, including quest/nonstandard traps.
     await raw.goto(base+'hunting-animal-wild-chicken/');
     const chicken = raw.locator('#hunting-setup');

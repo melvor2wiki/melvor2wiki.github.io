@@ -62,6 +62,24 @@ def apply_game_patch(path, checksum):
 
 apply_game_patch(root/'release/game-26886380.zip', 'de114adf37a8345be04b80d2e8c3219adb9257c3cf1d181ef58edd1e58c72201')
 apply_game_patch(root/'release/game-27079290.zip', '88b636297a0ad6743c719d50f031d732af8ef2e8fd0d1fd176adb67f9e530d4f')
+# Restore missing thumbnails from the same game's packed texture imports.
+mini_icons = {}
+if payload['build'] == '27079290':
+    missing_icons = (root/'release/missing-icons-27079290.zip').read_bytes()
+    assert hashlib.sha256(missing_icons).hexdigest() == '98b2854c2a7b7028ad5af3bc8641c25364db25c64127dd1ebf3712570b0ad64f'
+    with zipfile.ZipFile(io.BytesIO(missing_icons)) as archive:
+        icons = json.loads(archive.read('images.json'))
+        mini_icons = json.loads(archive.read('mini-icons.json'))
+        assert {k.removeprefix('res://') for k in mini_icons} == set(icons)
+        assert all(v.startswith('data:image/webp;base64,') for v in mini_icons.values())
+        assert not set(icons).intersection(payload['images']), 'Missing-icon patch would overwrite originals'
+        assert all(key.startswith('Assets/Items/') for key in icons)
+        for target in set(icons.values()):
+            assert re.fullmatch(r'assets/patch-[a-f0-9]{20}\.webp', target)
+            asset = archive.read(target)
+            assert hashlib.sha256(asset).hexdigest()[:20] == Path(target).stem.removeprefix('patch-')
+            (out / target).write_bytes(asset)
+        payload['images'].update(icons)
 # Artisan primary rewards compare Chance to one roll in [0, 1].
 # A value above 1 is guaranteed; quantity and doubling are separate.
 # Normalize for all wiki consumers without altering the source game archives.
@@ -79,7 +97,11 @@ with zipfile.ZipFile(io.BytesIO(icon_bytes)) as icons:
 guide_icon_bytes = (root / 'release/guide-icons-26886380.zip').read_bytes()
 assert hashlib.sha256(guide_icon_bytes).hexdigest() == 'df5bea186d42d3ab13fc14d4ee4b6b6a5e2bf2d983231d854478da08f358a052'
 with zipfile.ZipFile(io.BytesIO(guide_icon_bytes)) as icons:
-    (out / 'guide-icons.js').write_bytes(icons.read('guide-icons.js'))
+    guide_module = icons.read('guide-icons.js').decode('utf-8')
+    guide_icons = json.loads(guide_module.removeprefix('export default ').strip().removesuffix(';'))
+    # Load a fixed bundle, never individual images selected by the user's save.
+    guide_icons.update(mini_icons)
+    (out / 'guide-icons.js').write_text('export default '+json.dumps(guide_icons,separators=(',',':'))+';\n',encoding='utf-8')
 
 # Reader-facing form changes are maintained separately from the large game-data release.
 app_path=out/'app.js'
@@ -251,6 +273,12 @@ end = app.index('  if (type === "AgilityCourse")', start)
 hunting_table = app[start:end]
 assert hunting_table.endswith('  ]), true);\n')
 hunting_table = hunting_table.replace('return table(', """return '<div class="hunting-overview">' + table(""", 1)
+hunting_tools = 'reference(n.data.Tool, ["HuntingTool"]) + "<br>" + reference(n.data.TrapType, ["HuntingTrapType"]),'
+assert hunting_table.count(hunting_tools) == 1
+hunting_table = hunting_table.replace(hunting_tools, """
+    '<div class="hunting-tool-stack">' + ([n.data.Tool && reference(n.data.Tool, ["HuntingTool"]),
+      n.data.TrapType && reference(n.data.TrapType, ["HuntingTrapType"])].filter(Boolean).join("") || "—") + "</div>",
+""".strip())
 app = app[:start] + hunting_table.replace('  ]), true);', """  ]), true).replace(
     '<div class="table-frame">', '<div class="table-frame" role="region" aria-label="Animals and Traps table" tabindex="0">'
   ) + '</div>';""") + app[end:]
