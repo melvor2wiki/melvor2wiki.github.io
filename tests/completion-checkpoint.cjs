@@ -96,3 +96,10 @@ if(route.priority.includes('early-beast-key')){
  assert(options.filter(row=>row.extra?.combatGear).length>=74);
  console.log('PASS acquired and equipped Bank Chest key before necklaces');
 }
+if(route.priority.includes('guild-prefix=Farming:')){
+ const cutoff=Number(route.priority.match(/guild-prefix=Farming:(\d+)/)?.[1]);
+ const order=[...new Set(route.steps.filter(step=>step.phase==='Mastery Guild').map(step=>id(step,'guildTask')).filter(Boolean))];
+ assert(cutoff>0&&order.slice(0,cutoff).every(name=>name.startsWith('Farming')));
+ assert(!order[cutoff].startsWith('Farming'));
+ console.log('PASS early Farming block, full remaining guild list retained');
+}

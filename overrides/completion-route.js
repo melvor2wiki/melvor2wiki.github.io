@@ -1883,7 +1883,11 @@ function* completionRoutePlan(save,profile,done,priority) {
     }
     yield progress();
   }
-  for(const [i,row] of (priority==='rare-first'?rareGuildTasks(guildRows):guildRows).entries()){
+  const guildPrefix=features.find(s=>s.startsWith('guild-prefix='))?.slice(13).split(':')||[];
+  const prefix=guildRows.filter(row=>bare(row.skill?.id)===guildPrefix[0]).slice(0,Number(guildPrefix[1])||0);
+  const ahead=new Set(prefix.map(row=>row.node.id));
+  const orderedGuild=prefix.length?[...prefix,...guildRows.filter(row=>!ahead.has(row.node.id))]:guildRows;
+  for(const [i,row] of (priority==='rare-first'?rareGuildTasks(guildRows):orderedGuild).entries()){
     guild(row);
     completed++;
     if(i%36===0||i===guildRows.length-1)yield progress();
