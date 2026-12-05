@@ -80,7 +80,7 @@ function moneySourceModel(level, trainingSkill, trainingLevel, unlocked, charact
     const outputs=[...moneyGatheredOutputs(entry,time,mining)].map(([id,qty])=>({id,qty:qty*moneySuccess(entry,levelFor(entry.skill))}));
     recipes.push({node:entry.n,entry,time,items,cash:(input.Currencies||[]).reduce((sum,x)=>sum+x.Quantity,0),outputs});
   }
-  for(const n of byType.get('ShopPurchase')||[]){
+  for(const n of activeShopPurchases()){
     const d=n.data,c=d.Costs;
     if(!d.AllowBulkPurchase||d.DefaultBuyLimit!==0||!eligible(n)||!c||c.Currencies?.some(x=>bare(x.Currency)!=='GoldPieces'))continue;
     const items=c.Items||[],cash=(c.Currencies||[]).reduce((sum,x)=>sum+x.Quantity,0);

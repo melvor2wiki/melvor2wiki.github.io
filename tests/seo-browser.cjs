@@ -52,6 +52,33 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
         errors.push('Failed asset '+url.pathname+' '+response.status());
     });
     page.on('pageerror',e=>errors.push(e.message));
+    // Current Shop config is authoritative, but old detail/save IDs must still resolve.
+    await page.goto(base+'completion-guide/');
+    const shopAudit=await page.evaluate(async () => {
+      const prepared=await completionPreparedRoute();
+      const inactive=['Cowhide','BlackDragonhide','BlueDragonhide','RedDragonhide','GreenDragonhide',
+        'GrainStarterPack','CherryTreeSeed'].map(id=>publicNode('ShopPurchase',namespaced(id)));
+      const cowhide=publicNode('Item',namespaced('Cowhide'));
+      const bowstring=publicNode('Item',namespaced('Bowstring'));
+      const supplies=moneySourceModel(99).paths;
+      const steps=prepared.steps.filter(row=>row.node?.type==='ShopPurchase');
+      return {
+        allLegacyIdsResolve:inactive.every(Boolean),
+        inactiveFlagged:inactive.every(node=>!activeShopPurchase(node)),
+        falseSources:(incoming.get(cowhide.key)||[]).filter(r=>r.role==='source'&&r.from.type==='ShopPurchase').length,
+        trueSources:(incoming.get(bowstring.key)||[]).some(r=>r.role==='source'&&activeShopPurchase(r.from)),
+        badPlanSource:[...supplies.values()].some(p=>p.node.type==='ShopPurchase'&&!activeShopPurchase(p.node)),
+        retiredSteps:steps.filter(row=>!activeShopPurchase(row.node)).length,
+        activeSteps:steps.length,
+        otherCowhideMethods:prepared.steps.some(row=>row.target?.id===cowhide.id&&row.node?.type!=='ShopPurchase')
+      };
+    });
+    assert(shopAudit.activeSteps>0,'The published guide must still include real purchases');
+    delete shopAudit.activeSteps;
+    assert.deepEqual(shopAudit,{allLegacyIdsResolve:true,inactiveFlagged:true,falseSources:0,trueSources:true,
+      badPlanSource:false,retiredSteps:0,otherCowhideMethods:true});
+    await page.goto(base+'#/scheda?id='+encodeURIComponent('ShopPurchase/MelvorBase:Cowhide'));
+    await page.getByText('Not listed in the in-game Shop for this build.',{exact:true}).waitFor();
     // A raw artisan roll above 100% is one guaranteed payout, not extra quantity.
     const platebody='MelvorBase:IronsteelPlatebody';
     await page.goto(base+'#/money?id='+encodeURIComponent('ArtisanRecipe/'+platebody)+'&level=78');

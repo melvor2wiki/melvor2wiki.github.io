@@ -28,7 +28,7 @@ function completionGuideCatalog() {
     {id:'astrology',label:'Astrology nodes',rows:(byType.get('AstrologyConstellation')||[]).flatMap(parent=>
       [...(parent.data.MinorNodes||[]),...(parent.data.MajorNodes||[])].map(entry=>
         ({node:publicNode('AstrologyNode',entry.Id||entry.Node||entry),parent})).filter(row=>row.node))},
-    {id:'upgrades',label:'Permanent shop unlocks',rows:entries((byType.get('ShopPurchase')||[]).filter(node=>
+    {id:'upgrades',label:'Permanent shop unlocks',rows:entries(activeShopPurchases().filter(node=>
       node.data.DefaultBuyLimit>0&&node.data.Provides?.Bonuses))}
   ];
   const places=new Map();

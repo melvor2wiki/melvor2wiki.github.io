@@ -176,7 +176,7 @@ function* completionRoutePlan(save,profile,done,priority) {
     }
     if (t==='ShopPurchase') {
       const shop=publicNode('ShopPurchase',d.ShopPurchase);
-      if (shop) { shopPurchase(shop,d.Amount??1); if (test(req,n)) return; }
+      if (activeShopPurchase(shop)) { shopPurchase(shop,d.Amount??1); if (test(req,n)) return; }
     }
     if (t==='EnemyStatistic'&&/EnemyKilled$/.test(d.Statistic||'')) {
       const enemy=publicNode('Enemy',d.Enemy);
@@ -321,7 +321,7 @@ function* completionRoutePlan(save,profile,done,priority) {
       .map(req=>req.Data.Statistic+'/'+req.Data.Item)));
   const skillBonuses=new Map(), guildBonuses=Map.groupBy(byType.get('MasteryGuildBonus')||[],n=>
     bare(n.data.Requirements?.[0]?.Data?.Component?.Entity));
-  const shopTools=Map.groupBy((byType.get('ShopPurchase')||[]).filter(n=>
+  const shopTools=Map.groupBy(activeShopPurchases().filter(n=>
     n.data.DefaultBuyLimit>0&&n.data.Provides?.Bonuses?.Component?.some(x=>x.Value&&
       /Interval|XPGained|DoubleDamage|Break|Stealth|Proficiency|Success|MaxHealth/.test(x.Stat?.Name||''))),
     n=>bare(n.data.Provides.Bonuses.Component[0].LocalContext?.Component?.Entity));
@@ -734,7 +734,8 @@ function* completionRoutePlan(save,profile,done,priority) {
         !possible.some(r=>r.node===path.node)) possible.push({node:path.node});
     const ranked=possible.map(r=>{
       const {node,method}=r, a=actionStats(node);
-      if(node.type==='ShopPurchase'&&node.data.DefaultBuyLimit&&qty(purchased,node.id)>=node.data.DefaultBuyLimit)return null;
+      if(node.type==='ShopPurchase'&&(!activeShopPurchase(node)||
+        (node.data.DefaultBuyLimit&&qty(purchased,node.id)>=node.data.DefaultBuyLimit)))return null;
       if(quoteParents.has(node.key))return null;
       if (node===item||!reachable(node)) return null;
       if (node.type==='Quest') {
@@ -1544,6 +1545,7 @@ function* completionRoutePlan(save,profile,done,priority) {
     add('Complete objective',owner,{extra:{goal,count},note:'Follow the exact trigger and targets shown here.'});
   }
   function shopPurchase(node,count=node.data.DefaultBuyLimit||1,payback=null) {
+    if (!activeShopPurchase(node)) return;
     const n=Math.max(0,count-qty(purchased,node.id));
     if(!n||running.has(node.key))return;
     running.add(node.key);

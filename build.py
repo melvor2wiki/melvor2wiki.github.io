@@ -84,6 +84,27 @@ with zipfile.ZipFile(io.BytesIO(guide_icon_bytes)) as icons:
 # Reader-facing form changes are maintained separately from the large game-data release.
 app_path=out/'app.js'
 app=app_path.read_text(encoding='utf-8')
+# Game data retains retired purchases for legacy saves and reference links,
+# but only the Shop entity's configured IDs are candidates for new purchases.
+shop_id_marker = 'const bare = value => String(value ?? "").split(":").at(-1);'
+assert app.count(shop_id_marker) == 1
+app = app.replace(shop_id_marker, shop_id_marker + '''
+const shopPurchaseIds = new Set((game.EntityConfig[namespaced("Shop")]?.Purchases || [])
+  .map(row => typeof row === "string" ? row : row?.Id)
+  .filter(id => typeof id === "string" && id.length).map(namespaced));
+function activeShopPurchase(node) {
+  return node?.type === "ShopPurchase" && shopPurchaseIds.has(node.id);
+}
+function activeShopPurchases() {
+  return (byType.get("ShopPurchase") || []).filter(activeShopPurchase);
+}
+''')
+shop_category_marker = 'n => ["ShopPurchase", "ItemUpgrade"].includes(n.type)'
+assert app.count(shop_category_marker) == 1
+app = app.replace(shop_category_marker, 'n => activeShopPurchase(n) || n.type === "ItemUpgrade"')
+ref_marker = '  walk(data, [], (value, path, parent) => {'
+assert app.count(ref_marker) == 1
+app = app.replace(ref_marker, '  if (node.type === "ShopPurchase" && !activeShopPurchase(node)) continue;\n' + ref_marker)
 start=app.index('function publicSuggest(')
 end=app.index('function publicRoute(',start)
 app=app[:start]+(root/'overrides/public-suggest.js').read_text(encoding='utf-8-sig')+app[end:]
@@ -264,13 +285,31 @@ assert app.count(effect_label) == 1, 'Unexpected standalone combat effect markup
 app = app.replace(effect_label, "(e?' · '+combatStatsTopicLink(e.id,e.name):'')")
 assert app.count('  if(d.Enemies?.length)out+=') == 1, 'Unexpected combat area detail markup'
 app = app.replace('  if(d.Enemies?.length)out+=', '  out+=combatStatsEntityInteractions(n);\n  if(d.Enemies?.length)out+=')
+purchase_list_marker = "const purchases = byType.get('ShopPurchase') || [];"
+assert app.count(purchase_list_marker) == 1
+app = app.replace(purchase_list_marker, 'const purchases = activeShopPurchases();')
+shop_location_marker = 'function shopPurchaseLocation(n) {'
+assert app.count(shop_location_marker) == 1
+app = app.replace(shop_location_marker, shop_location_marker +
+    '\n  if (!activeShopPurchase(n)) return "Not listed in the in-game Shop for this build.";')
+shop_bonus_marker = 'const shop = (byType.get("ShopPurchase") || []).filter('
+assert app.count(shop_bonus_marker) == 1
+app = app.replace(shop_bonus_marker, 'const shop = activeShopPurchases().filter(')
 # Serve the reproducible fresh-character route only to readers who open the walkthrough.
 with zipfile.ZipFile(root / 'release/completion-default.zip') as compiled:
     prepared_raw=compiled.read('completion-default.json')
     prepared=json.loads(prepared_raw)
     if prepared['build']==payload['build']:
         app+='\nconst completionPublishedPriority='+json.dumps(prepared['route']['priority'])+';\n'
-    if prepared['build']==payload['build']:
+    namespace = payload['game']['Namespace']
+    def shop_key(row):
+        key = row if isinstance(row, str) else row['Id']
+        return 'ShopPurchase/' + (key if ':' in key else namespace + ':' + key)
+    active_shop_keys = {shop_key(row) for row in payload['game']['EntityConfig'][namespace + ':Shop']['Purchases']}
+    def available_step(row):
+        key = (row.get('node') or {}).get('$node', '')
+        return not key.startswith('ShopPurchase/') or key in active_shop_keys
+    if prepared['build']==payload['build'] and all(map(available_step, prepared['route']['steps'])):
         assert all(row['number']==i for i,row in enumerate(prepared['route']['steps'],1))
         version=hashlib.sha256(prepared_raw).hexdigest()[:12]
         filename=f'completion-default-{version}.js'
