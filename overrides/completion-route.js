@@ -1272,7 +1272,9 @@ function* completionRoutePlan(save,profile,done,priority) {
         }
         for(const spell of spells)for(const food of foodChoices)for(const ammo of ammoVariants){
           const exactSlots=ammo&&ammo!==slots.get(namespaced('Ammo'))?new Map(slots).set(namespaced('Ammo'),ammo):slots;
-          const player=buildCombatSetup(combatLevels,exactSlots,weapon,stance,spell,food,tier,armourBenchmark(enemy));
+          const breakableWave=features.includes('wurm-armour-waves')&&bare(area?.id)==='WurmHunt'&&
+            ['BabyWurm','SandWurm'].includes(bare(enemy.id));
+          const player=buildCombatSetup(combatLevels,exactSlots,weapon,stance,spell,food,tier,armourBenchmark(enemy)||breakableWave);
           if(!player.invalid.length&&(!normalOnly||!player.unsupported.size))candidates.push(player);
         }
       }
@@ -1572,13 +1574,14 @@ function* completionRoutePlan(save,profile,done,priority) {
     if(chestCleanup&&(!combined?.time||!benchmarkOnly)) {running.delete(node.key);return false;}
     const timed=!chestCleanup&&useCombatModel(estimate,count);
     const fullSeconds=combined?.time!=null?combined.time*count:null;
+    const armourNote=first?.player.input.breakableArmourBenchmark?' Armour can break; specials are not simulated.':'';
     add(item?'Clear until drop':'Clear dungeon',node,{target:item||restriction?.enemy,amount:item?amount:count,
       seconds:fullSeconds===null?null:fullSeconds*(chestCleanup?.chance??1),
       extra:{method,actions:item?count:null,combat:combined?first.player.input:null,waveComparison,
         ...(chestCleanup?{chestCleanup:chestCleanup.item,conditionalLoot:{fullSeconds,remainingChance:chestCleanup.chance}}:{}),
         style:restriction?.style,stance:publicNode('AttackStance',restriction?.requiredStance)},
-      note:chestCleanup?'Wave-by-wave benchmark. Skip this dungeon batch if the second item already dropped. Otherwise open each chest as you get it; stop as soon as the item drops.':timed?'64 trials per wave option with this set. Check supplies and worst-case damage before idling.':
-        combined?'Wave-by-wave benchmark. Specials and deaths may change this estimate.':required?
+      note:chestCleanup?'Wave-by-wave benchmark. Skip this dungeon batch if the second item already dropped. Otherwise open each chest as you get it; stop as soon as the item drops.'+armourNote:timed?'64 trials per wave option with this set. Check supplies and worst-case damage before idling.':
+        combined?'Wave-by-wave benchmark. Specials and deaths may change this estimate.'+armourNote:required?
           'Use the required combat style or stance. No matching dungeon setup could be timed.':
           'Check all waves against your setup in Can I Idle or fight manually.' });
     if (!chestCleanup&&(combined?.time>0||(!item&&!required))) {
@@ -2200,20 +2203,26 @@ function* completionRoutePlan(save,profile,done,priority) {
   const chestPairs=features.includes('shared-chest-cleanup')?[
     ['WurmHunt','WurmChest','WurmCoat','WurmDagger'],
     ['ShiftsandRuins','ShiftsandChest','ShiftingSandsAmulet','SandsofTime'],
+    ['BlightedScar','BlightedScarChest','AstralReverenceBook','StarblightedRing'],
+    ['BlackDragonsLair','BlackDragonChest','BlackDragonBoots','BlackDragonCoat'],
+    ['HarvestFarm','HarvestFarmChest','NecromancerAcolyteRing','AcolyteRuneBook'],
   ].map(([d,c,a,b])=>{
     const dungeon=publicNode('Dungeon',d),chest=publicNode('Item',c);
     const first=publicNode('Item',a), second=publicNode('Item',b);
     const content=chest?.data.Capabilities?.[namespaced('Openable')];
     const table=content?.DropTable, reward=dungeon?.data.Rewards?.ItemTables?.[0];
+    const fixed=dungeon?.data.Rewards?.FixedItems?.[0];
+    const isChest=x=>x&&chest&&x.Item===chest.id&&x.MinQuantity===1&&x.MaxQuantity===1;
+    const roll=reward?.Chance===1&&reward.Table?.length===1&&isChest(reward.Table[0])?'Rewards/ItemTables/0':
+      isChest(fixed)?'Rewards/FixedItems/0':null;
     const single=item=>table?.filter(x=>x.Item===item?.id&&x.MinQuantity===1&&x.MaxQuantity===1&&x.Weight>0).length===1
       &&table.filter(x=>x.Item===item?.id).length===1;
     if(!dungeon||!chest||!first||!second||!single(first)||!single(second)||content.Requirements?.length||
       content.AlwaysDrops?.some(x=>x.Item===first.id||x.Item===second.id)||
       dungeon.data.EntryCost?.Items?.length||dungeon.data.EntryCost?.Currencies?.length||
-      reward?.Chance!==1||reward.Table?.length!==1||reward.Table[0].Item!==chest.id||
-      reward.Table[0].MinQuantity!==1||reward.Table[0].MaxQuantity!==1)return null;
+      !roll)return null;
     const weight=item=>table.find(x=>x.Item===item.id).Weight;
-    return {dungeon,chest,first,second,weight,firstStep:null};
+    return {dungeon,chest,first,second,weight,roll,firstStep:null};
   }).filter(Boolean):[];
   const matched=(pair,item,opt)=>opt?.node===pair.chest&&opt.method?.roll==='random'&&
     Math.abs(opt.per-pair.weight(item)/pair.chest.data.Capabilities[namespaced('Openable')].DropTable
@@ -2226,7 +2235,7 @@ function* completionRoutePlan(save,profile,done,priority) {
     const option=itemOption(item,1);
     if(!matched(pair,item,option)||!(option.seconds>=0)||!Number.isFinite(option.seconds))return false;
     const count=Math.ceil(option.actions), farming=itemOption(pair.chest,count);
-    if(farming?.node!==pair.dungeon||farming.method?.roll!=='Rewards/ItemTables/0'||farming.per!==1||farming.actions!==count)return false;
+    if(farming?.node!==pair.dungeon||farming.method?.roll!==pair.roll||farming.per!==1||farming.actions!==count)return false;
     const chance=pair.weight(pair.first)/(pair.weight(pair.first)+pair.weight(item));
     if(!clear(pair.dungeon,count,pair.chest,count,farming.method,null,{item,chance}))return false;
     pair.firstStep.note='Open each chest as you get it. Stop once this item drops; keep any other unique drops and skip their later cleanup.';
@@ -2251,7 +2260,7 @@ function* completionRoutePlan(save,profile,done,priority) {
           if(pair?.first===row.node){
             const newSteps=steps.slice(first);
             const opened=newSteps.find(s=>s.node===pair.chest&&s.target===row.node&&s.action==='Repeat until obtained');
-            const clears=newSteps.filter(s=>s.node===pair.dungeon&&s.target===pair.chest&&s.seconds>0&&s.extra?.method?.roll==='Rewards/ItemTables/0');
+            const clears=newSteps.filter(s=>s.node===pair.dungeon&&s.target===pair.chest&&s.seconds>0&&s.extra?.method?.roll===pair.roll);
             if(opened&&opened.seconds!==null&&matched(pair,row.node,{node:opened.node,per:opened.extra?.method?.p,method:opened.extra?.method})&&clears.length){
               pair.firstStep=opened;
               pair.firstClears=clears;

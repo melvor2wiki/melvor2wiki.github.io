@@ -273,10 +273,13 @@ if(route.priority.includes('late-guild-pets')){
 
 if(route.priority.includes('shared-chest-cleanup')){
  const cleanup=route.steps.filter(row=>row.extra?.conditionalLoot&&row.extra.chestCleanup);
- assert.equal(cleanup.length,2);
+ assert.equal(cleanup.length,5);
  for(const [dungeon,chest,first,item] of [
    ['WurmHunt','WurmChest','WurmCoat','WurmDagger'],
    ['ShiftsandRuins','ShiftsandChest','ShiftingSandsAmulet','SandsofTime'],
+   ['BlightedScar','BlightedScarChest','AstralReverenceBook','StarblightedRing'],
+   ['BlackDragonsLair','BlackDragonChest','BlackDragonBoots','BlackDragonCoat'],
+   ['HarvestFarm','HarvestFarmChest','NecromancerAcolyteRing','AcolyteRuneBook'],
  ]){
    const later=cleanup.find(row=>id(row,'node')===dungeon);
    assert(later&&later.phase==='Item collection'&&id(later,'target')===chest&&id(later.extra,'chestCleanup')===item);
@@ -286,9 +289,14 @@ if(route.priority.includes('shared-chest-cleanup')){
    assert(two&&id(two,'node')===chest&&id(two,'target')===item&&/Skip if this item dropped/.test(two.note));
    const table=find('Item',chest).Capabilities[ns+'Openable'].DropTable;
    const a=table.find(x=>x.Item===ns+first),b=table.find(x=>x.Item===ns+item);
-   assert(a?.Weight>0&&b?.Weight>0&&a.Weight===b.Weight&&a.MinQuantity===1&&b.MinQuantity===1);
-   assert.equal(later.extra.conditionalLoot.remainingChance,0.5);
-   assert.equal(later.seconds,later.extra.conditionalLoot.fullSeconds/2);
+   assert(a?.Weight>0&&b?.Weight>0&&a.MinQuantity===1&&b.MinQuantity===1);
+   const p=a.Weight/(a.Weight+b.Weight);
+   assert.equal(later.extra.conditionalLoot.remainingChance,p);
+   assert.equal(later.seconds,later.extra.conditionalLoot.fullSeconds*p);
+   if(dungeon==='WurmHunt'&&route.priority.includes('wurm-armour-waves')){
+     assert.equal(id(later.extra.combat,'weapon'),'DarkAbyssMallet');
+     assert(later.extra.combat.breakableArmourBenchmark&&/specials are not simulated/.test(later.note));
+   }
  }
  console.log('PASS conditional chest cleanup follows confirmed single-table sources');
 }
