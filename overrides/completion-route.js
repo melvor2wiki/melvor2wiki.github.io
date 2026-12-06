@@ -70,6 +70,14 @@ function* completionRoutePlan(save,profile,done,priority) {
   const steps=[], xp=new Map(save?.skills||[]), stock=new Map(profile?.stock||[]), found=new Set(), finished=new Set(), planted=new Map(),
     running=new Set(), levels=new Map(), purchased=new Map(save?.shop||[]), kills=new Map(), dungeonClears=new Map(),
     goalProgress=new Map(), guildGoalProgress=new Map(), modeledXP=new Map(), itemGains=new Map(), study=new Map(), guildPoints=new Map(), techniqueLevel=new Map(), assignments=new Map(), observations=new Map(), herd=new Map(), animalTime=new Map(), equipped=new Set(profile?.equipped||[]);
+  const styledKills=new Map();
+  const combatKillKey=(enemy,style,stance)=>[enemy,style||'',stance||''].join('/');
+  function creditStyledKill(enemy,count,player){
+    if(!player?.style||!player.input?.stance)return;
+    const style=namespaced(player.style), stance=player.input.stance.id;
+    for(const key of [combatKillKey(enemy,style,null),combatKillKey(enemy,style,stance),combatKillKey(enemy,null,stance)])
+      styledKills.set(key,qty(styledKills,key)+count);
+  }
   let thievingValueSoFar=0;
   const cookingWorth=new Map();
   const fishingWorth=new Map();
@@ -1417,10 +1425,10 @@ function* completionRoutePlan(save,profile,done,priority) {
     if (!area&&!item) {
       const dungeon=(places.get(enemy.id)||[]).find(n=>n.type==='Dungeon'&&reachable(n));
       if (dungeon&&!running.has(dungeon.key)) {
-        clear(dungeon,count);
+        const estimated=clear(dungeon,count,null,null,null,{enemy,style,requiredStance});
         running.delete(enemy.key);
         activeStyle=previousStyle;
-        return;
+        return estimated;
       }
     }
     const huntingArmoured=armourBenchmark(enemy)&&payload.monsters.enemies[bare(enemy.id)]?.armour>0;
@@ -1443,6 +1451,7 @@ function* completionRoutePlan(save,profile,done,priority) {
           area?'Check incoming damage and food before idling.':'Use the encounter linked on the monster page.'});
     if(model){
       kills.set(enemy.id,qty(kills,enemy.id)+count);
+      if(measured)creditStyledKill(enemy.id,count,model.player);
       for(const drop of enemy.data.Drops?.FixedItems||[])
         if(drop.MinQuantity===drop.MaxQuantity)addStock(drop.Item,drop.MinQuantity*count);
       for(const drop of enemy.data.Drops?.FixedCurrencies||[])
@@ -1452,33 +1461,46 @@ function* completionRoutePlan(save,profile,done,priority) {
     activeStyle=previousStyle;
     return Boolean(model);
   }
-  function clear(node,count,item,amount,method) {
+  function clear(node,count,item,amount,method,restriction=null) {
     if (!count||running.has(node.key))return;
     running.add(node.key);
     gates(node);
     const start=(node.data.Enemies||[]).flatMap(wave=>wave.Enemies).find(row=>row.Weight>0);
     const enemy=start&&publicNode('Enemy',start.Enemy);
-    const first=enemy&&setupFor(enemy,node);
-    const combined=first&&combatPlannerRun({node,kind:'dungeon'},first.player,new Map(),first.result.trials?64:0);
+    const required=restriction&&(restriction.style||restriction.requiredStance);
+    const targetGuaranteed=!restriction||(node.data.Enemies||[]).some(wave=>{
+      const eligible=wave.Enemies.filter(row=>row.Weight>0);
+      return eligible.length===1&&eligible[0].Enemy===restriction.enemy.id;
+    });
+    const first=enemy&&targetGuaranteed&&setupFor(enemy,node,restriction?.style,restriction?.requiredStance);
+    const raw=first&&combatPlannerRun({node,kind:'dungeon'},first.player,new Map(),first.result.trials?64:0);
+    const combined=raw&&(!required||raw.parts.every(({row})=>row.trials||row.probability>=.01))?raw:null;
     let estimate=null;
     if(combined?.parts?.length&&combined.parts.every(({row})=>row.trials&&row.deaths===0)){
       const total=key=>combined.parts.reduce((sum,{row,weight})=>sum+weight*row[key],0);
       estimate={player:first.player,result:{...combined,food:total('food'),swings:total('swings')}};
     }
     const timed=useCombatModel(estimate,count);
-    add(item?'Clear until drop':'Clear dungeon',node,{target:item,amount:item?amount:count,seconds:combined?.time!=null?combined.time*count:null,
-      extra:{method,actions:item?count:null,combat:combined?first.player.input:null},
+    add(item?'Clear until drop':'Clear dungeon',node,{target:item||restriction?.enemy,amount:item?amount:count,seconds:combined?.time!=null?combined.time*count:null,
+      extra:{method,actions:item?count:null,combat:combined?first.player.input:null,
+        style:restriction?.style,stance:publicNode('AttackStance',restriction?.requiredStance)},
       note:timed?'64 trials per wave option with this set. Check supplies and worst-case damage before idling.':
-        combined?'Wave-by-wave benchmark. Specials and deaths may change this estimate.':'Check all waves against your setup in Can I Idle or fight manually.'});
-    if (!item||combined?.time>0) {
+        combined?'Wave-by-wave benchmark. Specials and deaths may change this estimate.':required?
+          'Use the required combat style or stance. No matching dungeon setup could be timed.':
+          'Check all waves against your setup in Can I Idle or fight manually.' });
+    if (combined?.time>0||(!item&&!required)) {
       const credited=Math.floor(count);
       dungeonClears.set(node.id,qty(dungeonClears,node.id)+credited);
       for(const wave of node.data.Enemies||[]) {
         const possible=wave.Enemies.filter(row=>row.Weight>0);
-        if(possible.length===1)kills.set(possible[0].Enemy,qty(kills,possible[0].Enemy)+wave.Count*credited);
+        if(possible.length===1){
+          kills.set(possible[0].Enemy,qty(kills,possible[0].Enemy)+wave.Count*credited);
+          if(timed)creditStyledKill(possible[0].Enemy,wave.Count*credited,first.player);
+        }
       }
     }
     running.delete(node.key);
+    return Boolean(combined?.time>0);
   }
   function quest(node) {
     if (!node||running.has(node.key)||memo('quests',{node})) return;
@@ -1589,7 +1611,8 @@ function* completionRoutePlan(save,profile,done,priority) {
     if(type==='ActionGainItem'&&d.Item) {
       return qty(itemGains,namespaced(bare(d.Component?.Entity)+'ItemGained')+'/'+d.Item);
     }
-    if(type==='CombatKillEnemy'&&d.Enemy)return qty(kills,d.Enemy);
+    if(type==='CombatKillEnemy'&&d.Enemy)return d.PlayerCombatStyle||d.PlayerStance?
+      qty(styledKills,combatKillKey(d.Enemy,d.PlayerCombatStyle,d.PlayerStance)):qty(kills,d.Enemy);
     if(type==='CompleteDungeon'&&d.Dungeon)return qty(dungeonClears,d.Dungeon);
     if(type==='FarmingPlantRecipe'&&d.Recipe)return qty(planted,publicNode('FarmingRecipe',d.Recipe)?.key);
     return 0;
@@ -1614,7 +1637,7 @@ function* completionRoutePlan(save,profile,done,priority) {
     if (t==='CombatKillEnemy'&&d.Enemy&&simpleCombat&&!clauses.length) {
       const enemy=publicNode('Enemy',d.Enemy);
       if(enemy){
-        const remaining=Math.max(0,count-(credit?qty(kills,enemy.id):0));
+        const remaining=Math.max(0,count-(credit&&!style&&!stance?qty(kills,enemy.id):0));
         if(!remaining)return true;
         return fight(enemy,Math.ceil(remaining),style,null,null,null,stance);
       }
@@ -1980,7 +2003,13 @@ function* completionRoutePlan(save,profile,done,priority) {
   const ahead=new Set(prefix.map(row=>row.node.id));
   const orderedGuild=prefix.length?[...prefix,...guildRows.filter(row=>!ahead.has(row.node.id))]:guildRows;
   const isThievingValue=row=>bare(row.node?.data.Goal?.Type)==='ActionGainItemValue'&&!row.node.data.TriggerGoal&&!row.node.data.ConditionGoal;
-  const deferredGuild=[...orderedGuild.filter(row=>!isThievingValue(row)),...orderedGuild.filter(isThievingValue)];
+  const standard=orderedGuild.filter(row=>!isThievingValue(row));
+  const ordinary=standard;
+  const lateLevel=features.includes('cooking-level-after-guild')?
+    ordinary.filter(row=>bare(row.skill?.id)==='Cooking'&&!row.node.data.Goal&&!row.node.data.TriggerGoal&&
+      bare(row.node.data.ConditionGoal?.Type)==='Level'&&row.node.data.ConditionGoal.Data.Level===99&&
+      bare(row.node.data.ConditionGoal.Data.Component?.Entity)==='Cooking'):[];
+  const deferredGuild=[...ordinary.filter(row=>!lateLevel.includes(row)),...lateLevel,...orderedGuild.filter(isThievingValue)];
   for(const [i,row] of (priority==='rare-first'?rareGuildTasks(guildRows):deferredGuild).entries()){
     guild(row);
     completed++;

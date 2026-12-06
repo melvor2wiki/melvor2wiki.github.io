@@ -112,3 +112,27 @@ assert.equal(verifiedValue.filter(row=>id(row,'guildTask')?.startsWith('Thieving
 assert.equal(verifiedValue.filter(row=>id(row,'guildTask')?.startsWith('Cooking')).length,6);
 assert.equal(verifiedValue.filter(row=>id(row,'guildTask')?.startsWith('Fishing')).length,6);
 console.log('PASS item-value progress uses earlier output, never a sale');
+const restrictedClears=route.steps.filter(row=>{
+ const task=find('MasteryGuildTask',id(row,'guildTask'));
+ const goal=task?.Goal;
+ return row.action==='Clear dungeon'&&goal?.Type===ns+'CombatKillEnemy'&&
+   (goal.Data.PlayerCombatStyle||goal.Data.PlayerStance);
+});
+assert(restrictedClears.length>0,'Expected style-restricted dungeon objectives');
+for(const row of restrictedClears){
+ const {Enemy,PlayerCombatStyle,PlayerStance}=find('MasteryGuildTask',id(row,'guildTask')).Goal.Data;
+ assert.equal(ns+id(row,'target'),Enemy);
+ const dungeon=find('Dungeon',id(row,'node'));
+ assert(dungeon.Enemies.some(wave=>{
+   const live=wave.Enemies.filter(candidate=>candidate.Weight>0);
+   return live.length===1&&live[0].Enemy===Enemy;
+ }));
+ if(row.seconds===null){
+   assert(!row.extra.combat);
+   continue;
+ }
+ const used=id(row.extra.combat,'stance');
+ if(PlayerCombatStyle)assert.equal(find('AttackStance',used).CombatStyle,PlayerCombatStyle);
+ if(PlayerStance)assert.equal(ns+used,PlayerStance);
+}
+console.log('PASS dungeon-only kills target the required boss and never borrow another combat style');
