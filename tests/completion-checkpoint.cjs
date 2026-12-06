@@ -204,6 +204,16 @@ if(route.priority.includes('defer-extra=')){
  console.log('PASS the later level-99 milestones reuse the mandatory guild training');
 }
 
+if(route.priority.includes('early-smith-preservation-gloves')){
+ const first=route.steps.find(row=>row.extra?.preservation);
+ const glove=route.steps.find(row=>id(row,'node')==='SmithingGlovesII'&&row.action==='Equip in toolbelt');
+ assert(glove&&glove.number<first.number);
+ assert(route.steps.filter(row=>row.extra?.preservation).every(row=>Math.abs(row.extra.preservation.chance-.07)<1e-10));
+ const bolts=route.steps.find(row=>id(row,'target')==='SpectreBolts'&&id(row,'node')==='SpectreBolts'&&row.node.$node.startsWith('ItemUpgrade/'));
+ assert(bolts?.seconds===1);
+ assert.equal(route.steps.filter(row=>row.node?.$node==='ShopPurchase/'+ns+'SmithingGlovesII').length,1);
+ console.log('PASS Smithing Gloves II bought once and equipped before the 7% preservation batches');
+}
 if(route.priority.includes('native-preservation-targets')){
  const rows=route.steps.filter(s=>s.extra?.preservation);
  assert.equal(rows.length,17);

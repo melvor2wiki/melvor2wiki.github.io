@@ -936,6 +936,22 @@ function* completionRoutePlan(save,profile,done,priority) {
     if (running.has(key)) return false;
     running.add(key);
     let option=itemOption(item,remaining,forceSkill);
+    if(features.includes('prefer-verified-spectre-upgrade')&&phase==='Item collection'&&!forceSkill&&
+      item.id===namespaced('SpectreBolts')&&option?.node.id===namespaced('CharitableGiftOfCeedyr')){
+      const upgrade=publicNode('ItemUpgrade','SpectreBolts');
+      const planned=upgrade&&Math.ceil(remaining/upgrade.data.QuantityPerUpgrade);
+      const ready=planned>0&&completionRouteGates(upgrade).every(g=>g.some(r=>test(r,upgrade)))&&
+        !upgrade.data.Costs.Currencies?.length&&upgrade.data.Costs.Items.every(i=>{
+          const deficit=Math.max(0,i.Quantity*planned-qty(stock,i.Item));
+          if(!deficit)return true;
+          const ref=publicNode('Item',i.Item);
+          const source=ref&&itemOption(ref,deficit,null,new Set([upgrade.key]));
+          return source?.seconds>0&&source?.weight<=1800&&
+            completionRouteGates(source.node).every(g=>g.some(r=>test(r,source.node)));
+        });
+      if(ready)option={node:upgrade,actions:planned,per:1,fixed:true,seconds:1};
+    }
+
     if (option?.node.type==='Quest') {
       quest(option.node);
       running.delete(key);
@@ -1757,6 +1773,26 @@ function* completionRoutePlan(save,profile,done,priority) {
     if(features.includes('native-preservation-targets')&&
       t==='ArtisanPreserveItem'&&id==='Smithing'&&
       d.Item&&bare(d.Component?.Component)==='Action'&&!d.Conditions?.length&&count>0){
+      if(features.includes('early-smith-preservation-gloves')){
+        const glove=publicNode('Item','SmithingGlovesII');
+        const purchase=publicNode('ShopPurchase','SmithingGlovesII');
+        const mark=publicNode('Item','AgilityMark');
+        const slot=(game.EntityConfig[namespaced('Smithing')]?.ToolbeltSlots||[]).map(r=>publicNode('ToolbeltSlot',r.Id))
+          .find(x=>x?.data.FitsType===namespaced('SmithingGloves')&&completionRouteGates(x).every(g=>g.some(r=>test(r,x))));
+        if(glove&&purchase&&slot&&!equipped.has(glove.id)&&!toolSlots.has('Smithing/'+slot.id)&&
+          completionRouteGates(glove).every(g=>g.some(r=>test(r,glove)))){
+          const already=qty(stock,glove.id)>0;
+          const missing=Math.max(0,6000-qty(stock,mark.id));
+          const source=missing&&itemOption(mark,missing);
+          const buyable=activeShopPurchase(purchase)&&!qty(purchased,purchase.id)&&
+            completionRouteGates(purchase).every(g=>g.some(r=>test(r,purchase)))&&
+            (!missing||source?.seconds>0&&source.seconds<120000&&completionRouteGates(source.node).every(g=>g.some(r=>test(r,source.node))));
+          if(already||buyable&&obtain(glove,1)){
+            add('Equip in toolbelt',glove,{seconds:1,note:'Buy this permanent collection item earlier to improve all remaining Smithing preservation tasks.'});
+            equipModeled(glove,'Smithing');
+          }
+        }
+      }
       const proper=t==='ArtisanPreserveItem'?'ArtisanRecipe':'HerbloreRecipe';
       const missingGates=n=>completionRouteGates(n).filter(g=>!g.some(r=>test(r,n)));
       const options=(rankings.get(id)||[]).flatMap(({node})=>{
