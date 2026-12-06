@@ -204,6 +204,24 @@ if(route.priority.includes('defer-extra=')){
  console.log('PASS the later level-99 milestones reuse the mandatory guild training');
 }
 
+if(route.priority.includes('credit-matched-trees')){
+ for(const [suffix,tree] of [[24,'MagicTree'],[87,'RedwoodTree']]){
+   const task='WoodcuttingTask'+suffix;
+   const source=find('MasteryGuildTask',task);
+   assert.equal(source.Goal.Type,ns+'WoodcuttingCutTree');
+   assert.equal(source.Goal.Data.Recipe,ns+tree);
+   assert(!source.TriggerGoal&&!source.Goal.Data.Conditions?.length);
+   const completion=route.steps.find(row=>id(row,'target')===task&&id(row,'guildTask')===task&&row.action==='Verify guild progress');
+   assert.equal(completion?.seconds,0);
+   const finishedCuts=route.steps.slice(0,completion.number-1)
+     .filter(row=>id(row,'node')===tree&&row.seconds>0&&
+       (row.action==='Obtain'||row.action.startsWith('Train Woodcutting ')||row.action==='Complete objective'))
+     .reduce((n,row)=>n+(row.extra?.actions??row.amount??0),0);
+   assert(finishedCuts>=source.Goal.Data.MaxProgress,'Only past, same-recipe completed cuts count');
+ }
+ console.log('PASS matching Magic and Redwood cuts cover the exact Guild milestones');
+}
+
 if(route.priority.includes('credit-jadestone')){
  const goal='MiningTask76';
  const milestone=route.steps.find(row=>id(row,'guildTask')===goal);

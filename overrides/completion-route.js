@@ -1714,6 +1714,13 @@ function* completionRoutePlan(save,profile,done,priority) {
       qty(styledKills,combatKillKey(d.Enemy,d.PlayerCombatStyle,d.PlayerStance)):qty(kills,d.Enemy);
     if(type==='CompleteDungeon'&&d.Dungeon)return qty(dungeonClears,d.Dungeon);
     if(type==='FarmingPlantRecipe'&&d.Recipe)return qty(planted,publicNode('FarmingRecipe',d.Recipe)?.key);
+    // For unconditional exact-recipe Woodcutting goals, any already
+    // modeled cut of the same tree counts towards the same task counter.
+    if(type==='WoodcuttingCutTree'&&features.includes('credit-matched-trees')&&d.Recipe&&
+      bare(d.Component?.Entity)==='Woodcutting'&&bare(d.Component?.Component)==='Action'){
+      const tree=publicNode('WoodcuttingRecipe',d.Recipe);
+      if(tree&&(!d.Category||d.Category===tree.data.Category))return Math.floor(qty(goalProgress,tree.key));
+    }
     // This untriggered chain counts all completed Jadestone rocks, including
     // material gathering before the Guild block. Each goal tracks its own cap.
     if(features.includes('credit-jadestone')&&type==='MiningMineRock'&&
