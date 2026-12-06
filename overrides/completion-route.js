@@ -573,7 +573,28 @@ function* completionRoutePlan(save,profile,done,priority) {
     }
     return totals;
   }
+  function grainMillModel(node){
+    if(!features.includes('native-grain-mill')||node.type!=='GrainMillRecipe'||!node.data.Product?.Quantity)return null;
+    const supplies=node.data.Ingredients, values={};
+    for(const [upgrade,rank] of purchased){
+      const mods=publicNode('ShopPurchase',upgrade)?.data.Provides?.Bonuses?.Component||[];
+      for(const mod of mods){
+        const ctx=mod.LocalContext||{}, name=mod.Stat?.Name;
+        if(!rank||mod.Stat?.StatsType!==namespaced('GrainMill')||ctx.Component?.Entity!==namespaced('Farming')||
+          bare(ctx.Component?.Component)!=='GrainMill'||ctx.Recipe&&ctx.Recipe!==node.id||
+          ctx.Item&&ctx.Item!==node.data.Product.Item||mod.Condition||mod.Scaling||mod.FromContext||!name)continue;
+        values[name]=(values[name]||0)+mod.Value*rank;
+      }
+    }
+    const timer=Math.floor((300000+(values.FlatInterval||0))*(1+(values.PercentInterval||0)));
+    const quantity=Math.max(1,Math.trunc((node.data.Product.Quantity+(values.FlatProductQuantity||0))*
+      (1+(values.PercentProductQuantity||0))));
+    const Items=(supplies?.Items||[]).map(row=>({...row,Quantity:Math.max(1,Math.trunc(row.Quantity*(1+(values.PercentIngredientCost||0))))}));
+    return timer>0?{seconds:timer/1000,quantity,cost:{Items,Currencies:supplies?.Currencies||[]}}:null;
+  }
   function actionStats(node) {
+    const mill=grainMillModel(node);
+    if(mill)return {skill:'Farming',seconds:mill.seconds,earned:0};
     const entry=times.get(node.key), skill=skillFor(node), d=node.data;
     if (entry) {
       const mods=bonusesFor(node,skill);
@@ -768,6 +789,8 @@ function* completionRoutePlan(save,profile,done,priority) {
     return probability((69+proficiency)/(69+difficulty));
   }
   function recipeCost(node,count){
+    const mill=grainMillModel(node);
+    if(mill)return {cost:mill.cost,count,adjusted:true};
     const cost=inputs(node);
     if(!craftTypes.has(node.type)||!(cost.Items?.length||cost.Currencies?.length))return {cost,count,adjusted:false};
     const mods=bonusesFor(node,skillFor(node));
@@ -916,7 +939,9 @@ function* completionRoutePlan(save,profile,done,priority) {
 
     goalProgress.set(node.key,qty(goalProgress,node.key)+count);
     if(crafted.length)craftedOutput.set(node,qty(craftedOutput,node)+count*crafted.reduce((sum,row)=>sum+row.amount,0));
-    const produced=crafted.length?crafted.filter(out=>out.guaranteed):(node.data.Products||(node.data.Product?[node.data.Product]:[]))
+    const mill=grainMillModel(node);
+    const produced=mill?[{id:node.data.Product.Item,amount:mill.quantity}]:
+      crafted.length?crafted.filter(out=>out.guaranteed):(node.data.Products||(node.data.Product?[node.data.Product]:[]))
       .filter(out=>(out.Chance??1)===1&&node.type!=='CookingRecipe').map(out=>({id:out.Item,amount:out.Quantity??1}));
     for (const {id,amount:perAction} of produced) {
       if(!id||!(perAction>0))continue;
@@ -1033,6 +1058,7 @@ function* completionRoutePlan(save,profile,done,priority) {
       const fixed=rows.length===1&&per===1&&rows[0].low===rows[0].high;
       const output=rows.reduce((sum,row)=>sum+row.p*(row.low+row.high)/2,0)*success;
       if (per==null&&node===path?.node) per=1;
+      const mill=grainMillModel(node);
       let actions=per>0?Math.ceil(count/(output||path?.qty||per)):null;
       if(per>0&&rolls){
         if(count===1)actions=1/per;
@@ -1043,6 +1069,7 @@ function* completionRoutePlan(save,profile,done,priority) {
           actions=Math.ceil((count+Math.max(0,max-1))/output);
         }
       }
+      if(mill&&node.data.Product.Item===item.id){actions=Math.ceil(count/mill.quantity);per=1;}
       if(mine?.quantity>0&&count>1)actions=Math.ceil(count/mine.quantity);
       if(node.type==='ShopPurchase'&&node.data.DefaultBuyLimit&&actions>node.data.DefaultBuyLimit-qty(purchased,node.id))return null;
       const fromDrop=method?.min?(method.min+(method.max||method.min))/2:null;
@@ -1110,6 +1137,13 @@ function* completionRoutePlan(save,profile,done,priority) {
         if((need.cost.Items||[]).every(row=>qty(stock,row.Item)>=Math.ceil(row.Quantity*need.count))&&
           (need.cost.Currencies||[]).every(row=>qty(wallet,row.Currency)>=Math.ceil(row.Quantity*need.count)))return direct;
       }
+    }
+    if(features.includes('active-kitchen-base')&&!only&&!skill&&phase==='Mastery Guild'&&
+      /^CookingTask/.test(bare(activeGuild?.id||''))&&count>=2000&&
+      (bare(item.id)==='CakeBase'||features.includes('active-kitchen-all-bases')&&['SweetDough','Bread'].includes(bare(item.id)))){
+      const direct=ranked.find(r=>r.node.type==='CookingRecipe'&&r.node.id===item.id&&r.seconds>0&&r.actions>0&&
+        completionRouteGates(r.node).every(group=>group.some(req=>test(req,r.node))));
+      if(direct)return direct;
     }
     return ranked[0];
   }
@@ -1400,6 +1434,7 @@ function* completionRoutePlan(save,profile,done,priority) {
       }
     }
     let seconds=option.seconds;
+    const mill=grainMillModel(node);
     if(node.type==='HuntingAnimal') prepareHunt(node,actions||1);
     if(['RanchingAnimal','FarmingRecipe'].includes(node.type))
       seconds=passiveEstimate(node,actionStats(node).seconds,actions,true);
@@ -1428,7 +1463,7 @@ function* completionRoutePlan(save,profile,done,priority) {
         if(node.type==='FarmingRecipe')planted.set(node.key,qty(planted,node.key)+plantings);
       }
       add(per===1?'Obtain':'Repeat until obtained',node,{target:item,amount:remaining,seconds,
-        extra:{method:method&&{...method,p:per},actions,species,priorityCatch:focus?item:null,...(sharedGift?{conditionalLoot:sharedGift}:{})},note:sharedGift?'Open only if missing after the earlier gift batch. Average gifts if missing: '+Math.ceil(1/per)+'. Stop at the first copy.':node.type==='FarmingRecipe'?'Uses parallel plots and reuses trees for their regrowth cycles before planting again.':node.type==='RanchingAnimal'?'Elapsed production time with the planned herd. Includes base maturity time for a new herd.':per===1&&!fixed?'Check output quantity after each action.':per!==1?'Stop when the required quantity is in the bank.':''});
+        extra:{method:method&&{...method,p:per},actions,...(mill?{grainMill:{interval:mill.seconds,quantity:mill.quantity,cycles:actions}}:{}),species,priorityCatch:focus?item:null,...(sharedGift?{conditionalLoot:sharedGift}:{})},note:sharedGift?'Open only if missing after the earlier gift batch. Average gifts if missing: '+Math.ceil(1/per)+'. Stop at the first copy.':mill?'Deposit the required ingredients in the Grain Mill input storage. Refill it while the same recipe keeps running.':node.type==='FarmingRecipe'?'Uses parallel plots and reuses trees for their regrowth cycles before planting again.':node.type==='RanchingAnimal'?'Elapsed production time with the planned herd. Includes base maturity time for a new herd.':per===1&&!fixed?'Check output quantity after each action.':per!==1?'Stop when the required quantity is in the bank.':''});
     }
     if(seconds!=null)recordCookingWorth(node,actions);
     if(seconds!=null)recordFishingWorth(node,actions,focus?item.id:null);
@@ -2951,10 +2986,10 @@ function completionRouteTiming(route) {
     if(step.seconds==null){result.missing++;continue;}
     if(/^Normal-attack benchmark|^Wave-by-wave benchmark/.test(step.note)){result.benchmark+=step.seconds;continue;}
     const node=step.node;
-    const isPassive=['FarmingRecipe','RanchingAnimal'].includes(node?.type)&&
+    const isPassive=['FarmingRecipe','RanchingAnimal','GrainMillRecipe'].includes(node?.type)&&
       /^(Obtain|Repeat until obtained|Complete objective|Train |Raise animals)/.test(step.action);
     if(isPassive){
-      const lane=[node.type,node.data.Category||node.id].join('/');
+      const lane=[node.type,node.type==='GrainMillRecipe'?'single machine':node.data.Category||node.id].join('/');
       result.lanes.set(lane,(result.lanes.get(lane)||0)+step.seconds);
       passive.set(lane,(passive.get(lane)||0)+step.seconds);
     }else result.active+=step.seconds;
@@ -3000,6 +3035,8 @@ function completionRouteStep(step,named) {
     options.method?.p<1&&options.method.p>0?publicChanceDisplay(options.method.p)+' '+escape(options.method.name):'',
     options.actions!=null&&options.method?.p!==1?(options.conditionalLoot?'Average across all runs: ':'Plan for about ')+number(options.actions)+' '+(options.method?.name?.replace(/^per /,'')||'action')+' rolls':'',
     options.questObservation?named(options.questObservation)+' · '+publicChanceDisplay(options.questObservationChance)+' base chance per study':'',
+    options.grainMill?number(options.grainMill.quantity)+' per cycle · '+number(options.grainMill.cycles)+
+      ' cycles at '+completionTime(options.grainMill.interval)+' each. Uses the shared mill queue.':'',
     options.firemakingEvent?named(options.firemakingEvent.event)+' · '+publicChanceDisplay(options.firemakingEvent.chance)+
       ' per burn · '+number(options.firemakingEvent.reward)+' items per success · about '+number(options.firemakingEvent.meanActions)+' burns':'',
     options.astralGuild?publicChanceDisplay(options.astralGuild.chance)+' gift chance per completed recipe · '+named(options.astralGuild.gift):'',

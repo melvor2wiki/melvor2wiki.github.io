@@ -546,7 +546,14 @@ if(route.priority.includes('cake-fortune')){
  assert.equal(medallion.length,1);
  assert(equipped&&medallion[0].number<equipped.number&&id(medallion[0],'node')==='PalaceVault');
  const cakes=route.steps.filter(row=>id(row,'target')==='CakeBase'&&id(row,'node')==='CookingStall'&&row.amount>=5000);
- assert(cakes.length>0&&cakes.every(row=>equipped.number<row.number));
+ if(route.priority.includes('active-kitchen-base')){
+  const prepared=route.steps.filter(row=>id(row,'target')==='CakeBase'&&
+    row.node?.$node==='CookingRecipe/'+ns+'CakeBase'&&row.amount>=5000&&row.seconds>0);
+  assert(prepared.length>0,'Bulk cakes switched from Thieving to fully priced Cooking');
+  assert(prepared.every(row=>route.steps.some(before=>before.number<row.number&&before.extra?.grainMill)),
+    'The Cooking switch must retain priced ingredient preparation');
+ }else assert(cakes.length>0,'Baseline uses the Cooking Stall for the bulk cakes');
+ assert(cakes.every(row=>equipped.number<row.number),'Any remaining bulk stall runs must still use the medallion');
  const importedProgress=route.steps.find(row=>id(row,'guildTask')==='ThievingTask146');
  assert(importedProgress&&importedProgress.seconds===0&&importedProgress.action==='Verify guild progress');
  console.log('PASS the medallion is equipped before bulk cake drops and credited exactly once');
@@ -720,3 +727,19 @@ for(const row of timedFireEvents){
    before.action==='Unlock major node'&&ns+id(before,'target')===req.Data.MajorNode)));
 }
 console.log('PASS native Firemaking event rates, scaled reward and legal Astrology gates');
+
+const grainMillSteps=route.steps.filter(row=>row.extra?.grainMill);
+assert(grainMillSteps.length>1,'Include the legal Mill setup before bulk Cooking');
+for(const row of grainMillSteps){
+ const info=row.extra.grainMill, recipe=find('GrainMillRecipe',id(row,'node'));
+ assert(recipe&&recipe.Product.Item===ns+id(row,'target'));
+ assert.equal(info.interval,300,'Native unbuffed Grain Mill is five minutes per cycle');
+ assert.equal(info.quantity,recipe.Product.Quantity,'Unbuffed output must match native recipe quantity');
+ assert.equal(info.cycles,Math.ceil(row.amount/info.quantity));
+ assert.equal(row.seconds,info.interval*info.cycles);
+ assert(route.steps.some(earlier=>earlier.number<row.number&&earlier.action==='Buy upgrade'&&id(earlier,'node')==='GrainMill'),
+ 'The machine must be unlocked before using it');
+}
+assert(route.steps.some(row=>/^CookingTask/.test(id(row,'guildTask')||'')&&
+ row.node?.$node==='CookingRecipe/'+ns+'CakeBase'&&id(row,'target')==='CakeBase'&&row.amount>=2000&&row.seconds>0));
+console.log('PASS verified five-minute Mill cycles, crop input coverage, and direct Cake Base runs');
