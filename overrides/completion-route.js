@@ -3101,6 +3101,16 @@ function* completionRoutePlan(save,profile,done,priority) {
        d.WithoutFail&&!d.UsingBait&&!d.Species&&!d.Conditions?.length&&id==='Hunting'&&
        bare(d.Component?.Component)==='Action'&&['BushlandRabbit','WildBoar'].includes(bare(d.Animal))&&
        Number.isSafeInteger(count)&&count>0&&count<=400){
+      const link95=features.includes('native-snare-linked-defer')&&owner.id===namespaced('HuntingTask96')&&
+        owner.data.LinkedTask===namespaced('HuntingTask95')&&d.MaxProgress===60&&count===55&&
+        !(save?.mastery.get('Hunting')?.get(owner.id)?.progress||0)&&
+        !owner.data.ConditionGoal&&!owner.data.TriggerGoal?
+        steps.find(row=> row.guildTask?.id===namespaced('HuntingTask95')&&row.node?.id===namespaced('HuntingTask95')&&
+         row.action==='Complete objective'&&row.seconds===null&&row.extra?.count===5&&
+         row.extra.goal?.Type===goal.Type&&row.extra.goal.Data?.MaxProgress===5&&row.extra.goal.Data?.Animal===d.Animal&&
+         row.extra.goal.Data?.WithoutFail&&!row.extra.goal.Data?.Species&&!row.extra.goal.Data?.UsingBait&&
+         !row.extra.goal.Data?.Conditions?.length&&!row.node.data.ConditionGoal&&!row.node.data.TriggerGoal):null;
+      const catchesNeeded=count+(link95?5:0);
       const animal=publicNode('HuntingAnimal',d.Animal), cfg=animal?.data;
       const location=cfg&&publicNode('HuntingLocation',cfg.Location);
       const tool=cfg&&publicNode('HuntingTool',cfg.Tool);
@@ -3124,7 +3134,7 @@ function* completionRoutePlan(save,profile,done,priority) {
          ingredient(trapRecipe,[['Stick',2],['String',3],['Stone',1]])&&product(trapRecipe,'BasicSnare',1)&&
          ingredient(string,[['Flax',1]])&&product(string,'String',3)&&trapRecipe.data.Steps===1&&string.data.Steps===1){
         const p=cfg.BaseTrapSuccessChance;
-        const expectedCatches=count/p,horizon=Math.ceil(expectedCatches+Math.sqrt(199*count*(1-p)/(p*p)));
+        const expectedCatches=catchesNeeded/p,horizon=Math.ceil(expectedCatches+Math.sqrt(199*catchesNeeded*(1-p)/(p*p)));
         const reserve=Math.ceil(horizon/p+Math.sqrt(199*horizon*(1-p)/(p*p)));
         const rows=[['Stick',2*reserve,'WoodcuttingRecipe','SpikemossShrub'],['Flax',reserve,'WoodcuttingRecipe','FlaxBush'],
           ['Stone',reserve,'MiningRecipe','Stone']].map(([key,q,type,source])=>{
@@ -3145,8 +3155,15 @@ function* completionRoutePlan(save,profile,done,priority) {
             (attempts-1)*cfg.BaseMinTrackingSteps*track;
           const seconds=expectedCatches*mean+Math.max(0,4*cfg.BaseMaxTrackingSteps-initial)*track;
           const supply=rows.reduce((sum,r)=>sum+r.seconds,0)+reserve*(trapRecipe.data.BaseInterval+string.data.BaseInterval)/1000;
-          add('Complete Hunting objective',animal,{target:owner,amount:count,seconds:seconds+supply,
-            extra:{goal,count,snareStandalone:{reserve,supply,seconds,rows,trapRecipe,string}},
+          if(link95){
+            link95.action='Count in the later Wild Boar batch';
+            link95.target=animal;
+            link95.seconds=0;
+            link95.note='Do not hunt here yet. The later Wild Boar batch starts after the Hunting unlock and already includes these five first-attempt catches.';
+            unknown--;
+          }
+          add('Complete Hunting objective',animal,{target:owner,amount:catchesNeeded,seconds:seconds+supply,
+            extra:{goal,count:catchesNeeded,linkedFirstHunt:link95?.node,snareStandalone:{reserve,supply,seconds,rows,trapRecipe,string}},
             note:'Use '+tool.name+' and Basic Snares. Stock up to '+reserve+
               ' snares from '+2*reserve+' sticks, '+reserve+' flax (craft into string), and '+reserve+
               ' stones. This timed reserve assumes no supplies and covers at least 99% of modeled runs. Restock only if needed. Only first-attempt catches count; use the in-game counter.'});
