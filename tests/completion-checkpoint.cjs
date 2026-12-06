@@ -136,3 +136,21 @@ for(const row of restrictedClears){
  if(PlayerStance)assert.equal(ns+used,PlayerStance);
 }
 console.log('PASS dungeon-only kills target the required boss and never borrow another combat style');
+if(route.priority.includes('late-pie-family')){
+ const tagged=route.steps.filter(row=>row.phase==='Mastery Guild'&&id(row,'guildTask'));
+ const order=[...new Set(tagged.map(row=>id(row,'guildTask')))];
+ const thievingEnd=order.findLastIndex(task=>task.startsWith('ThievingTask')&&
+   find('MasteryGuildTask',task)?.Goal?.Type!==ns+'ActionGainItemValue');
+ const pies=Array.from({length:13},(_,i)=>'CookingTask'+(72+i));
+ assert(thievingEnd>=0);
+ assert.deepEqual(order.filter(task=>pies.includes(task)).sort(),pies);
+ for(const task of pies){
+   const linked=find('MasteryGuildTask',task).LinkedTask?.replace(ns,'');
+   if(linked)assert(order.indexOf(linked)<order.indexOf(task),'Linked tasks keep prerequisite order');
+ }
+ for(const task of ['CookingTask73','CookingTask74','CookingTask75','CookingTask76','CookingTask78','CookingTask80'])
+   assert(order.indexOf(task)>thievingEnd,'Large pie batches follow Thieving when not needed to unlock a guild rank');
+ assert(order.indexOf('CookingTask71')<thievingEnd,'Other Cooking tasks keep their original place');
+ assert.equal(tagged.filter(row=>id(row,'guildTask')==='CookingTask6'&&row.action.startsWith('Train Cooking')).length,0);
+ console.log('PASS pie family stays linked after Thieving; all other Cooking remains in place');
+}

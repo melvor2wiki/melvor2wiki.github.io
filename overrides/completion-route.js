@@ -1743,6 +1743,28 @@ function* completionRoutePlan(save,profile,done,priority) {
         .map(n=>{
           const missing=missingGates(n).map(group=>brewUnlock(n,group));
           if(missing.some(x=>!x))return null;
+          if(type==='CookingRecipe'&&features.includes('late-pie-family')&&bare(d.Subcategory)==='CookingPies'){
+            const stats=actionStats(n), scale=scaleFor(n);
+            if(!(scale>0&&stats.seconds>0))return null;
+            const repetitions=Math.ceil(count/scale);
+            const batch=recipeCost(n,repetitions);
+            let prep=0;
+            for(const i of batch.cost.Items||[]){
+              const shortage=Math.max(0,Math.ceil(batch.count*i.Quantity)-qty(stock,i.Item));
+              if(!shortage)continue;
+              const item=publicNode('Item',i.Item);
+              const source=item&&itemOption(item,shortage,null,new Set([n.key]));
+              if(!source||source.seconds==null||!Number.isFinite(source.weight)||missingGates(source.node).length)return null;
+              prep+=source.weight;
+            }
+            for(const coin of batch.cost.Currencies||[]){
+              const shortage=Math.max(0,Math.ceil(batch.count*coin.Quantity)-qty(wallet,coin.Currency));
+              if(!shortage)continue;
+              if(coin.Currency!==namespaced('GoldPieces')||!(rateModel().gpPerSecond>0))return null;
+              prep+=shortage/rateModel().gpPerSecond;
+            }
+            return {n,time:prep+repetitions*stats.seconds};
+          }
           const stats=actionStats(n), ingredients=inputs(n).Items||[];
           if(!(stats.seconds>0)||ingredients.some(i=>!paths.has(i.Item)&&qty(stock,i.Item)<i.Quantity))return null;
           const prep=ingredients.reduce((sum,i)=>sum+i.Quantity*(paths.get(i.Item)?.seconds||0),0);
@@ -2004,7 +2026,19 @@ function* completionRoutePlan(save,profile,done,priority) {
   const orderedGuild=prefix.length?[...prefix,...guildRows.filter(row=>!ahead.has(row.node.id))]:guildRows;
   const isThievingValue=row=>bare(row.node?.data.Goal?.Type)==='ActionGainItemValue'&&!row.node.data.TriggerGoal&&!row.node.data.ConditionGoal;
   const standard=orderedGuild.filter(row=>!isThievingValue(row));
-  const ordinary=standard;
+  // Wait for Thieving loot where possible; rank gates can still pull a prerequisite forward.
+  const pie=row=>{
+    if(!features.includes('late-pie-family')||bare(row.skill?.id)!=='Cooking'||
+        row.node.data.TriggerGoal||row.node.data.ConditionGoal)return false;
+    const goal=row.node.data.Goal, d=goal?.Data;
+    return bare(goal?.Type)==='CookRecipe'&&!d.Conditions?.length&&
+      bare(d.Subcategory||publicNode('CookingRecipe',d.Recipe)?.data.Subcategory)==='CookingPies';
+  };
+  const lastThief=standard.findLastIndex(row=>bare(row.skill?.id)==='Thieving');
+  const later=lastThief<0?[]:standard.filter(pie);
+  const delayed=new Set(later);
+  const ordinary=standard.filter(row=>!delayed.has(row));
+  if(later.length)ordinary.splice(ordinary.findLastIndex(row=>bare(row.skill?.id)==='Thieving')+1,0,...later);
   const lateLevel=features.includes('cooking-level-after-guild')?
     ordinary.filter(row=>bare(row.skill?.id)==='Cooking'&&!row.node.data.Goal&&!row.node.data.TriggerGoal&&
       bare(row.node.data.ConditionGoal?.Type)==='Level'&&row.node.data.ConditionGoal.Data.Level===99&&
