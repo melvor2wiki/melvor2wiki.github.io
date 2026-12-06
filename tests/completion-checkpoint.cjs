@@ -218,8 +218,27 @@ if(route.priority.includes('native-astral-offerings')){
  }
  console.log('PASS six Astral Offerings estimates use recipe tier and nominal step odds');
 }
+if(route.priority.includes('native-mq14-techniques')){
+ const rows=route.steps.filter(row=>id(row.context||{},'quest')==='MQ14'&&row.context.step===1&&row.context.task===1);
+ const training=rows.filter(row=>/^Train (Climbing|Jumping|Evading) on Simple Path$/.test(row.action));
+ const food=rows.find(row=>row.action==='Reserve healing food');
+ assert(food&&food.number<training[0].number&&food.amount>0);
+ const total=new Map();let agilityXP=0;
+ const levels=Array.from({length:45},(_,l)=>Math.floor(Array.from({length:l},(_,i)=>Math.floor(i+1+300*2**((i+1)/7))).reduce((a,b)=>a+b,0)/4));
+ for(const row of training){
+   const course=find('AgilityCourse',id(row,'node')), path=find('AgilityCoursePath',id(row,'target'));
+   assert(row.seconds>0&&course.Paths.includes(ns+path.Id));
+   assert(course.Requirements.every(r=>r.Type===ns+'Level'&&r.Data.Component.Entity===ns+'Agility'&&agilityXP>=levels[r.Data.Level-1]));
+   assert(path.Obstacles.every(id=>find('AgilityObstacle',id.slice(ns.length)).Technique===ns+row.extra.technique));
+   agilityXP+=path.BaseExperience*row.amount;
+   total.set(row.extra.technique,(total.get(row.extra.technique)||0)+path.BaseTechniqueExperience*row.amount);
+ }
+ assert.equal(training.length,10);
+ assert(agilityXP===91734&&['Climbing','Jumping','Evading'].every(skill=>total.get(skill)>=29493));
+ console.log('PASS MQ14 technique practice unlocks its own courses and reaches all three targets');
+}
 if(route.priority.includes('native-jumping-40')){
- const steps=route.steps.filter(row=>row.action==='Train Jumping on Simple Path');
+ const steps=route.steps.filter(row=>row.action==='Train Jumping on Simple Path'&&id(row.context||{},'quest')!=='MQ14');
  assert.deepEqual(steps.map(row=>[id(row,'node'),row.amount]),[['Jump3',6],['Jump4',139],['Jump5',928],['Jump6',1278]]);
  const held=route.steps.find(row=>row.action==='Reserve healing food'&&id(row,'node')==='Trout');
  assert(held?.amount===750&&held.number<steps[0].number);

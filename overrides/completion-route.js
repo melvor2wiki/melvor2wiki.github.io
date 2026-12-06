@@ -249,6 +249,63 @@ function* completionRoutePlan(save,profile,done,priority) {
         (course.data.Paths||[]).some(id=>(publicNode('AgilityCoursePath',id)?.data.Obstacles||[]).some(id=>
           publicNode('AgilityObstacle',id)?.data.Technique===d.Technique))&&
         completionRouteGates(course).every(g=>g.some(r=>test(r,course))));
+      if(features.includes('native-mq14-techniques')&&activeQuest?.id===namespaced('MQ14')&&d.Level===20&&
+        d.Technique===namespaced('Climbing')&&['Climbing','Jumping','Evading'].every(id=>
+          !qty(techniqueLevel,namespaced(id))&&!save?.techniques.get(namespaced(id)))){
+        const bounds=Array.from({length:20},(_,i)=>{
+          const l=i+1,x=Math.pow(2,1/3.25);
+          return Math.floor((l*l-l+600*(Math.pow(2,l/3.25)-x)/(x-1))/6);
+        });
+        let global=qty(xp,'Agility'), gained=0, damage=0;
+        const tracked=new Map();
+        const stages=[["Climb1", "Climb1SimplePath", "Climbing", 130], ["Climb2", "Climb2SimplePath", "Climbing", 255], ["Climb3", "Climb3SimplePath", "Climbing", 940], ["Climb4", "Climb4SimplePath", "Climbing", 209], ["Evade1", "Evade1SimplePath", "Evading", 727], ["Evade2", "Evade2SimplePath", "Evading", 409], ["Jump1", "Jump1SimplePath", "Jumping", 13], ["Jump3", "Jump3SimplePath", "Jumping", 265], ["Climb1", "Climb1SimplePath", "Climbing", 1], ["Evade1", "Evade1SimplePath", "Evading", 1]].flatMap(([courseName,pathName,name,count])=>{
+          const course=publicNode('AgilityCourse',courseName), path=publicNode('AgilityCoursePath',pathName);
+          if(!course||!path||course.data.EntryCost||!course.data.GivesTechniqueXP||!course.data.Paths.includes(path.id)||
+             !completionRouteGates(course).every(group=>group.some(req=>{
+               const data=req.Data||{};
+               return bare(req.Type)==='Level'&&data.Component?.Entity===namespaced('Agility')?
+                 global>=trainingXP(data.Level):test(req,course);
+             })))return [];
+          const obstacles=path.data.Obstacles.map(id=>publicNode('AgilityObstacle',id)?.data);
+          if(!obstacles.length||obstacles.some(o=>!o||o.Technique!==namespaced(name)||o.IsTrap||o.BaseInterval<=0))return [];
+          let seconds=0;
+          for(let index=0;index<count;index++){
+            const exp=qty(tracked,name);
+            if(exp>=bounds[19])return [];
+            const l=bounds.filter(v=>v<=exp).length;
+            let reach=1,t=0,hp=0;
+            for(const o of obstacles){
+              const pass=.95**(Math.max(0,o.Difficulty-l+1)/2);
+              t+=reach*o.BaseInterval/1000; hp+=reach*(1-pass)*o.Damage; reach*=pass;
+            }
+            seconds+=t/reach; damage+=hp/reach;
+            tracked.set(name,exp+path.data.BaseTechniqueExperience);
+            global+=path.data.BaseExperience; gained+=path.data.BaseExperience;
+          }
+          return [{course,path,name,count,seconds}];
+        });
+        if(stages.length===10&&['Climbing','Jumping','Evading'].every(name=>qty(tracked,name)>=bounds[19])){
+          const needed=Math.ceil(damage*1.25);
+          const food=['Trout','Salmon','Mackerel','Lobster','Crab','ChickenSandwich','StrawberryCake'].flatMap(id=>{
+            const item=publicNode('Item',id),hp=item?.data.Capabilities?.[namespaced('Food')]?.BaseHealing;
+            if(!hp)return [];
+            const count=Math.ceil(needed/hp), option=itemOption(item,count,null);
+            return option?.seconds!=null&&Number.isFinite(option.weight)&&
+              ['FishingRecipe','CookingRecipe','ShopPurchase'].includes(option.node.type)&&
+              completionRouteGates(option.node).every(group=>group.some(req=>test(req,option.node)))?
+              [{item,count,cost:option.weight+count*2}]:[];
+          }).sort((a,b)=>a.cost-b.cost)[0];
+          if(food&&obtain(food.item,Math.ceil(qty(stock,food.item.id))+food.count)){
+            stock.set(food.item.id,qty(stock,food.item.id)-food.count);
+            add('Reserve healing food',food.item,{amount:food.count,seconds:food.count*2,note:'Separate food for active MQ14 Agility practice. Heal after failed attempts.'});
+            for(const s of stages)add('Train '+s.name+' on Simple Path',s.course,{target:s.path,amount:s.count,seconds:s.seconds,
+              extra:{technique:s.name},note:'Count completed runs. The estimate includes failures; follow this order to unlock higher courses.'});
+            grant('Agility',gained);
+            for(const name of ['Climbing','Jumping','Evading'])techniqueLevel.set(namespaced(name),20);
+            state++;return;
+          }
+        }
+      }
       if(features.includes('native-jumping-40')&&d.Technique===namespaced('Jumping')&&d.Level===40&&
         level('Agility')>=92&&qty(techniqueLevel,d.Technique)===20&&!save?.techniques.get(d.Technique)){
         const bounds=Array.from({length:40},(_,i)=>{
