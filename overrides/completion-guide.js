@@ -175,9 +175,12 @@ function completionGuidePage(params) {
     routeNext.disabled=routeNextBottom.disabled=start+limit>=rows.length;
   }
   const applyRoute=result=>{
-    planned=result;
+    // Verification-only milestones add no work. Keep them in the planner, not the walkthrough.
+    const steps=result.steps.filter(step=>step.action!=='Verify guild progress'||step.seconds!==0)
+      .map((step,index)=>step.number===index+1?step:{...step,number:index+1});
+    planned={...result,steps};
     routeTable.removeAttribute('aria-busy');
-    const {groups:subtotals}=completionRouteTiming(planned);
+    const {groups:subtotals}=completionRouteTiming(result);
     put(routeSummary,'<p>'+number(planned.steps.length)+' steps · '+number(planned.steps.filter(step=>step.seconds==null).length)+' not yet estimated</p>'+
       formatV2OriginalTable(['Scope','Est. active time','Combat benchmarks','Longest passive queue','Not yet estimated'],
         [...subtotals].map(([label,timing])=>[label,completionTime(timing.active),completionTime(timing.benchmark),

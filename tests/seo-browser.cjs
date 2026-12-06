@@ -170,6 +170,34 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     assert.equal(await quick.locator('tbody').getAttribute('data-cache-check'),'quick');
     await page.getByRole('button',{name:'Full Walkthrough',exact:true}).click();
     assert.equal(await full.locator('#completion-route-table tbody').getAttribute('data-cache-check'),'full');
+    const guildRows=await page.evaluate(async () => {
+      const {steps}=await completionPreparedRoute();
+      const confirmation=step=>step.action==='Verify guild progress'&&step.seconds===0;
+      const first=steps.findIndex(confirmation);
+      const visible=steps.filter(step=>!confirmation(step));
+      const following=visible[first];
+      return {displayCount:visible.length,hiddenCount:steps.length-visible.length,
+        verifyCount:visible.filter(step=>step.action==='Verify guild progress').length,
+        following:{number:first+1,action:following?.action,phase:following?.phase}};
+    });
+    assert(guildRows.hiddenCount>0,'The compiled route still tracks zero-work milestones internally');
+    const routeSearch=full.locator('#completion-step-query'), routeRows=full.locator('#completion-route-table tbody tr');
+    const routeNumbers=text=>Number(text.replace(/[,.\s]/g,''));
+    const summary=await full.locator('#completion-route-summary p').first().textContent();
+    assert.equal(routeNumbers(summary.split(' steps')[0]),guildRows.displayCount);
+    await routeSearch.fill('Verify guild progress');
+    const matchCount=await full.locator('#completion-route-range').textContent();
+    assert.equal(routeNumbers(matchCount.match(/(?: of |^)([\d,.]+) matching steps/)[1]),guildRows.verifyCount);
+    assert.equal(await routeRows.locator('td:last-child').filter({hasText:/^0 s$/}).count(),0);
+    await routeSearch.fill(String(guildRows.following.number));
+    assert.equal(await routeRows.count(),1);
+    assert.equal(routeNumbers(await routeRows.locator('td').first().textContent()),guildRows.following.number);
+    assert.equal(await routeRows.locator('td').nth(1).textContent(),guildRows.following.phase);
+    assert((await routeRows.locator('td').nth(2).textContent()).startsWith(guildRows.following.action));
+    await routeSearch.fill('');
+    await full.locator('#completion-route-next').click();
+    assert.equal(await routeRows.first().locator('td').first().textContent(),'41');
+    await full.locator('#completion-route-prev').click();
     const shopAudit=await page.evaluate(async () => {
       const prepared=await completionPreparedRoute();
       const inactive=['Cowhide','BlackDragonhide','BlueDragonhide','RedDragonhide','GreenDragonhide',
