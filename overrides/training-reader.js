@@ -59,9 +59,25 @@ function readerUnlockTraining(id,from=1,to=99) {
   if(['Attack','Strength','Defence','Hitpoints','Ranged'].includes(id))return readerCombatTraining(id,from,to);
   const nodes=guideV2UnlockNodes(id),ranges=readerTrainingRanges(guideV2UnlockRanges(id,nodes),from,to);
   let html='<p>'+readerText(readerNotes(id)[0])+'</p>';
-  if(id==='Hunting')return html+table(['Level','Hunt','Tool','Trap','Bait'],ranges.map(r=>[guideV2RangeLabel(r),r.nodes.map(n=>link(n,true)).join('<br>')||'Keep your current hunt',r.nodes.map(n=>guideV2Ref('HuntingTool',n.data.Tool)).join('<br>'),r.nodes.map(n=>guideV2Ref('HuntingTrapType',n.data.TrapType)).join('<br>'),r.nodes.map(n=>guideV2Ref('Item',n.data.PreferredBait)).join('<br>')]),true)+'<p>'+readerText(readerNotes(id)[1])+'</p><p>A failed trap can add more tracking steps. Animal discovery, journal levels and trap failure bonuses change the cycle, so these are supply choices by unlock level rather than a claimed fastest XP route.</p>';
+  if(id==='Hunting')return html+table(['Level','Hunt','Tool','Trap','Bait'],ranges.map(r=>[guideV2RangeLabel(r),r.nodes.map(n=>link(n,true)).join('<br>')||'Keep your current hunt',r.nodes.map(n=>guideV2Ref('HuntingTool',n.data.Tool)).join('<br>'),r.nodes.map(n=>guideV2Ref('HuntingTrapType',n.data.TrapType)).join('<br>'),r.nodes.map(n=>guideV2Ref('Item',n.data.PreferredBait)).join('<br>')]),true)+'<p>'+readerText(readerNotes(id)[1])+'</p><p>A failed trap can add more tracking steps. Animal discovery, journal levels and trap failure bonuses change the cycle, so these are supply choices by unlock level rather than a claimed fastest XP route.</p>'+huntingJournalSection();
   if(id==='Ranching'){
     html+='<p>'+readerText(readerNotes(id)[1])+'</p>';
+    const next=Math.min(100,...nodes.map(n=>guideV2Level(n,id)).filter(level=>level>=from));
+    if(next>from){
+      const available=nodes.filter(n=>guideV2Level(n,id)<from&&!n.data.Eats?.length)
+        .sort((a,b)=>b.data.BaseExperience-a.data.BaseExperience);
+      const ready=available.find(n=>!readerExtraRequirements(n,id));
+      const gated=available.find(n=>n!==ready&&n.data.BaseExperience>(ready?.data.BaseExperience??0)&&readerExtraRequirements(n,id));
+      const span=guideV2RangeLabel({from,to:Math.min(to,next-1)});
+      const requirements=gated?guideV2ReqList(gated).filter(r=>!(bare(r.Type)==='Level'&&bare(r.Data?.Component?.Entity)===id)):[];
+      const tame=requirements.length===1&&bare(requirements[0].Type)==='HuntingAnimalSpecies'&&requirements[0].Data?.Value===1?
+        publicNode('HuntingAnimalSpecies',requirements[0].Data.Species):null;
+      html+='<p id="ranching-starting-option"><strong>Levels '+escape(span)+':</strong> '+(gated&&ready?
+        'Raise '+link(gated,true)+(tame?' if you have trapped '+link(tame,true):' if unlocked')+
+        '. Otherwise, raise '+link(ready,true)+'.':
+        ready?'Raise '+link(ready,true)+'.':'Keep raising the animals you already have.')+
+        (ready?' These are options that do not require feed.':'')+'</p>';
+    }
     const rows=nodes.filter(n=>{const level=guideV2Level(n,id);return level>=from&&level<=to;}).sort((a,b)=>guideV2Level(a,id)-guideV2Level(b,id)).map(n=>[numericCell(guideV2Level(n,id)),link(n,true),trainingWholeXPCell(n.data.BaseExperience),numericCell(n.data.ProductInterval/1000,' s'),publicItems(n.data.Eats,n),publicItems(n.data.Products||(n.data.Product?[n.data.Product]:[]),n)]);
     return html+(rows.length?table(['Level','Animal','XP','Production time','Feed','Products'],rows,true):'<p>No new animals unlock in this level range. Keep raising animals you already have.</p>')+'<p>XP is the configured animal value. Maturity, satisfaction and lifespan affect the full return; this is not a sustained XP/s ranking.</p>';
   }

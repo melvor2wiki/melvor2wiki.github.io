@@ -217,6 +217,7 @@ function catalogRecord(node, full = false) {
   if (node.type === 'HuntingTrapType') sections.push({
     id:'hunting-traps',title:'Compatible Traps',body:huntingTrapTable(node.id)
   });
+  if (node.type==='HuntingAnimalSpecies') sections.push(huntingSpeciesOverview(node));
   if (['HuntingTrapType','HuntingTool','HuntingAnimalSpecies'].includes(node.type)) {
     const related = huntingRelatedSection(node);
     if (related) sections.push(related);
