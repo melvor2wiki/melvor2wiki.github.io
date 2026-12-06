@@ -55,6 +55,7 @@ function* completionRoutePlan(save,profile,done,priority) {
   const {byGroup,places,sources,byproducts,rankings,times,types,owners,thresholds}=completionRouteData();
   const [routeOrder,...features]=priority.split('+');
   const toolingLookahead=features.includes('upgrade-lookahead');
+  const cakeThreshold=features.includes('cake-trigger=3000')?3000:5000;
   const bulkCraftSources=features.includes('bulk-craft');
   const earlyBeastKey=features.includes('early-beast-key');
   const chargeLockpicks=features.includes('charge-lockpicks');
@@ -936,7 +937,7 @@ function* completionRoutePlan(save,profile,done,priority) {
     const previousState=state;
     if(node.type!=='Enemy'&&node.type!=='Dungeon')gates(node);
     if(node.type==='ThievingRecipe'&&option.seconds>=60){
-      const medallion=features.includes('cake-fortune')&&activeGuild&&remaining>=5000&&
+      const medallion=features.includes('cake-fortune')&&activeGuild&&remaining>=cakeThreshold&&
         bare(node.id)==='CookingStall'&&['CakeBase','SweetDough'].includes(bare(item.id))?
         publicNode('Item','AphirosMedallion'):null;
       if(medallion&&!equipped.has(medallion.id)){
