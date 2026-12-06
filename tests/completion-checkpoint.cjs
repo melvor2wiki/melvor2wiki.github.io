@@ -587,3 +587,41 @@ for(const row of debris){
  assert(row.seconds>0&&(!rock||row.seconds>recipe.BaseInterval/1000),'MineRockGoal requires a rock break, not one swing');
 }
 console.log('PASS quest display goals and whole rock break');
+const astrology=entities.AstrologyConstellation;
+const studyCounts=new Map(), minorCounts=new Map(), majorCounts=new Map();
+for(const row of route.steps){
+ const key=id(row,'node'), data=astrology.find(n=>n.Id===key);
+ if(!data)continue;
+ const old=studyCounts.get(key)||0;
+ if(/^Train Astrology /.test(row.action)||row.action==='Study constellation'){
+  const gained=row.amount*data.BaseKnowledge;
+  assert(gained>0&&row.seconds>0&&Number.isFinite(gained));
+  studyCounts.set(key,old+gained);
+ }
+ if(row.action==='Unlock minor node'){
+  const index=minorCounts.get(key)||0;
+  assert(data.MinorNodes.includes(ns+id(row,'target')));
+  assert(index<data.MinorNodeUnlockKnowledge.length&&old>=data.MinorNodeUnlockKnowledge[index],
+   'A minor node must spend an unused choice on the same constellation');
+  minorCounts.set(key,index+1);
+ }
+ if(row.action==='Unlock major node'){
+  const count=(majorCounts.get(key)||0)+1;
+  assert(data.MajorNodes.includes(ns+id(row,'target')));
+  assert(row.seconds>0&&(minorCounts.get(key)||0)>=count*data.MinorNodesPerMajorNode,
+   'An early major unlock must not spend the same choice twice');
+  majorCounts.set(key,count);
+ }
+}
+assert.equal([...minorCounts.values()].reduce((a,b)=>a+b,0),192);
+assert.equal([...majorCounts.values()].reduce((a,b)=>a+b,0),48);
+assert.equal(studyCounts.size,astrology.length);
+const mqObservation=options.filter(s=>id(s,'target')==='MQ14'&&s.extra?.questObservation);
+assert.equal(mqObservation.length,3,'Track the three separate required quest observations');
+for(const row of mqObservation){
+ const ev=find('AstrologyObservationEvent',row.extra.questObservation.$node.split('/')[1].replace(ns,''));
+ const node=astrology.find(n=>n.Id===id(row,'node'));
+ assert.equal(ns+ev.Id,row.extra.goal.Data.Event);
+ assert(node.Events.includes(ns+ev.Id)&&ev.Chance===.005&&row.seconds>0);
+}
+console.log('PASS Astrology knowledge by constellation and exact MQ14 event rates');

@@ -878,6 +878,12 @@ function* completionRoutePlan(save,profile,done,priority) {
     const key=sale.Currency+'/'+product.Item;
     cookingWorth.set(key,qty(cookingWorth,key)+expected*sale.Quantity);
   }
+  const constellationKnowledge=n=>study.get(n.id)??save?.astrology.get(n.id)?.knowledge??0;
+  function knowledgePerStudy(n) {
+    // The verified build only defines nonnegative Knowledge modifiers.
+    // Use the guaranteed base quantity; ignore optional bonuses until fully modelled.
+    return n.data.BaseKnowledge||0;
+  }
   function recordAction(node,count,estimate=true,trackLoot=true) {
     recordCookingWorth(node,count);
     if(trackLoot)recordFishingWorth(node,count);
@@ -887,6 +893,10 @@ function* completionRoutePlan(save,profile,done,priority) {
     }
     const a=actionStats(node), crafted=craftYield(node);
     if (estimate) grant(a.skill,count*a.earned);
+    if(features.includes('native-astrology-study-reuse')&&node.type==='AstrologyConstellation'&&a.seconds>0&&
+      Number.isFinite(count)&&count>0&&knowledgePerStudy(node)>0)
+      study.set(node.id,constellationKnowledge(node)+count*knowledgePerStudy(node));
+
     goalProgress.set(node.key,qty(goalProgress,node.key)+count);
     if(crafted.length)craftedOutput.set(node,qty(craftedOutput,node)+count*crafted.reduce((sum,row)=>sum+row.amount,0));
     const produced=crafted.length?crafted.filter(out=>out.guaranteed):(node.data.Products||(node.data.Product?[node.data.Product]:[]))
@@ -2030,6 +2040,22 @@ function* completionRoutePlan(save,profile,done,priority) {
   function objective(owner,goal,count,credit=false) {
     if (!(count>0)) return true;
     const d=goal.Data||{}, t=bare(goal.Type), id=bare(d.Component?.Entity);
+    if(features.includes('native-mq14-observations')&&t==='AstrologyObserveEvent'&&activeQuest===owner&&owner.id===namespaced('MQ14')&&
+      ['MQ14Ceedyr','MQ14Iridan','MQ14Syllia'].includes(bare(d.Event||''))&&!d.Conditions?.length){
+      const event=publicNode('AstrologyObservationEvent',d.Event), candidates=(byType.get('AstrologyConstellation')||[])
+        .filter(node=>node.data.Events?.includes(event?.id));
+      const parent=candidates.length===1?candidates[0]:null;
+      if(parent&&event.data.Chance===.005&&completionRouteGates(event).every(g=>g.some(req=>test(req,event)))){
+        gates(parent);
+        const timing=actionStats(parent);
+        if(timing.seconds>0&&completionRouteGates(parent).every(g=>g.some(req=>test(req,parent)))){
+          add('Study until observation',parent,{target:owner,amount:count,seconds:count*timing.seconds/event.data.Chance,
+            extra:{goal,count,questObservation:event,questObservationChance:event.data.Chance},
+            note:'Study this constellation until the quest observation appears. The number of studies is an average, not a cap.'});
+          return true;
+        }
+      }
+    }
     if (t==='ActionGainItem'&&d.Item&&!d.Conditions?.length) {
       const item=publicNode('Item',d.Item);
       const planned=credit?qty(itemGains,namespaced(id+'ItemGained')+'/'+d.Item):0;
@@ -2392,13 +2418,40 @@ function* completionRoutePlan(save,profile,done,priority) {
     gates(parent);
     gates(node);
     const major=node.data.NodeType==='Major';
-    const index=parent.data.MinorNodes.indexOf(node.id);
+    const enforce=features.includes('native-astrology-study-reuse');
+    const unlocked=id=>Boolean(profile?.nodes.has(id)||finished.has('AstrologyNode/'+id));
+    const remainingChoices=()=>{
+      const minor=parent.data.MinorNodes.filter(unlocked).length, major=parent.data.MajorNodes.filter(unlocked).length;
+      return Math.floor(minor/parent.data.MinorNodesPerMajorNode)-major;
+    };
+    if(enforce&&major&&remainingChoices()<1){
+      // Earlier priorities can have spent the first major choice on another node.
+      // Earn an unused choice on this same constellation before any further unlock.
+      const options=parent.data.MinorNodes.map(id=>byGroup.get('astrology').find(row=>row.parent===parent&&row.node.id===id))
+        .filter(row=>row&&!unlocked(row.node.id));
+      for(const row of options){
+        if(remainingChoices()>0)break;
+        astrology(row);
+      }
+      if(remainingChoices()<1){
+        add('Unlock major node',parent,{target:node,note:'Earn an unused Major choice on this constellation first.'});
+        running.delete(node.key);return;
+      }
+    }
+    const index=enforce&&!major?parent.data.MinorNodes.filter(unlocked).length:parent.data.MinorNodes.indexOf(node.id);
     const threshold=parent.data.MinorNodeUnlockKnowledge?.[index];
     const current=study.has(parent.id)?study.get(parent.id):save?.astrology.get(parent.id)?.knowledge||0;
     if (!major && threshold>current) {
-      add('Study constellation',parent,{amount:threshold-current,target:node,extra:{knowledge:true},seconds:(parent.data.BaseKnowledge>0&&parent.data.BaseInterval>0)?Math.ceil((threshold-current)/parent.data.BaseKnowledge)*parent.data.BaseInterval/1000:null,
-        note:'Continue until the constellation has '+number(threshold)+' Knowledge.'});
-      study.set(parent.id,threshold);
+      const studies=parent.data.BaseKnowledge>0?Math.ceil((threshold-current)/parent.data.BaseKnowledge):null;
+      const a=actionStats(parent);
+      const share=features.includes('native-astrology-study-reuse')&&studies>0&&a.seconds>0&&a.earned>0&&
+        completionRouteGates(parent).every(group=>group.some(req=>test(req,parent)));
+      add('Study constellation',parent,{amount:threshold-current,target:node,extra:{knowledge:true},
+        seconds:share?studies*a.seconds:(studies>0&&parent.data.BaseInterval>0)?studies*parent.data.BaseInterval/1000:null,
+        note:'Continue until the constellation has '+number(threshold)+' Knowledge.'+
+          (share?' Earlier training on this constellation counts toward the threshold.':'')});
+      if(share)recordAction(parent,studies);
+      else study.set(parent.id,threshold);
     }
     add('Unlock '+(major?'major':'minor')+' node',parent,{target:node,seconds:1,
       note:major?'Spend an available major choice. Keep enough minor nodes unlocked.':'Select this minor node.'});
@@ -2789,6 +2842,7 @@ function completionRouteStep(step,named) {
     goal,
     options.method?.p<1&&options.method.p>0?publicChanceDisplay(options.method.p)+' '+escape(options.method.name):'',
     options.actions!=null&&options.method?.p!==1?(options.conditionalLoot?'Average across all runs: ':'Plan for about ')+number(options.actions)+' '+(options.method?.name?.replace(/^per /,'')||'action')+' rolls':'',
+    options.questObservation?named(options.questObservation)+' · '+publicChanceDisplay(options.questObservationChance)+' base chance per study':'',
     options.astralGuild?publicChanceDisplay(options.astralGuild.chance)+' gift chance per completed recipe · '+named(options.astralGuild.gift):'',
     options.astral?publicChanceDisplay(options.astral.chance)+' gift chance per completed recipe · '+
       number(options.astral.quantity)+' gifts needed':'',
