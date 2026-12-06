@@ -200,6 +200,7 @@ function combatPlannerBuild(input) {
     accuracy:accuracy(0), accuracyWithChain:accuracy(chaining?.accuracy||0),
     spawn:Math.max(.25,Math.floor(3000*(1+v('PercentSpawnInterval'))+v('FlatSpawnInterval'))/1000),
     interval:Math.max(.25,Math.floor((rating(style.AttackIntervalStat)||3000)*(1+v('PercentAttackInterval'))+v('FlatAttackInterval'))/1000),
+    ensnaredInterval:Math.max(.25,Math.floor((rating(style.AttackIntervalStat)||3000)*(1+v('PercentAttackInterval')+.1)+v('FlatAttackInterval'))/1000),
     hp:Math.max(1,Math.floor(levelFor('Hitpoints')*10*(1+v('PercentMaxHitpoints'))+v('FlatMaxHitpoints'))),
     armour:Math.max(0,Math.floor(rating('Armour'))),power:Math.max(1,modifiedRating(base.power.get(weapon.DamageType)||0,'PowerRating',weapon.DamageType)),
     protection:type=>modifiedRating(base.protection.get(type)||0,'ProtectionRating',type),
@@ -335,6 +336,24 @@ function completionRedSlimeMechanic(target,area){
   return {chance:slow.Chance,turns:enc.DefaultTurns,multiplier:1+enc.Modifiers[0].Value,healing:healData.Formula.Data.Percent};
 }
 
+function completionCreeperEnsnare(target,area){
+  const n='MelvorBase:',raw=target?.data,loc=area?.data;
+  if(target?.id!==n+'CreeperVines'||area?.id!==n+'GreenMangroves'||raw.Attacks?.length||raw.PauseOnSpawn||
+    raw.Passives?.length!==1||raw.Passives[0]!==n+'Ensnare'||loc.Passives?.length||loc.Effect||loc.Darkness||
+    raw.Stances?.length!==1||raw.Stances[0].Stance!==n+'Defensive')return null;
+  const passive=publicNode('CombatPassive',n+'Ensnare')?.data?.Modifiers;
+  const e=passive?.CombatEffect?.[0],effect=publicNode('TurnCountingEffect',n+'Ensnared')?.data,mod=effect?.Modifiers?.[0];
+  const base=publicNode('Attack',n+'Normal')?.data;
+  if(passive?.Global?.length||passive?.Component?.length||passive?.CombatEffect?.length!==1||
+    e.Character?.Entity!==n+'Combat'||e.Character?.Component!=='Enemy'||e.Chance!==.25||e.Condition||e.Scaling||
+    e.Modifier?.AppliesTo!=='Target'||e.Modifier.Trigger?.Type!==n+'OnAttack'||e.Modifier.Trigger.Data?.Type!=='OnHit'||
+    e.Modifier.Effect?.Type!==n+'TurnCounting'||e.Modifier.Effect.Data?.Effect!==n+'Ensnared'||e.Modifier.Effect.Data.Configuration?.Turns!==2||
+    effect?.RemovalEffect||effect?.Modifiers?.length!==1||mod.Stat?.Name!=='PercentAttackInterval'||
+    mod.Value!==.1||mod.Condition||mod.FromContext||mod.Scaling||
+    !base?.IsAvoidable||base.Hits?.length!==1||base.Hits[0].Count!==1||base.PreHitEffects?.length||base.OnHitEffects?.length)return null;
+  return {chance:e.Chance,turns:e.Modifier.Effect.Data.Configuration.Turns};
+}
+
 function combatPlannerFight(target, area, player, trials, seed, tripSeconds=0,policy=null) {
   const stats=payload.monsters.enemies[bare(target.id)], raw=target.data;
   if (!stats?.maxHits?.length || !stats.attackSeconds || player.invalid.length) return null;
@@ -366,9 +385,15 @@ function combatPlannerFight(target, area, player, trials, seed, tripSeconds=0,po
   const enemyMax=Math.max(1,Math.floor(stats.maxHits[0].maxHit*(1+forSide('MaxHitCombatTriangle','Enemy'))));
   const harpyHaste=policy?.harpyHaste&&completionHarpyMechanic(target,area);
   const redSlime=policy?.redSlime&&completionRedSlimeMechanic(target,area);
+  const creeperEnsnare=policy?.creeperEnsnare&&completionCreeperEnsnare(target,area);
+  if(creeperEnsnare){
+    const tick=s=>idleRoundEven(s/(1/60))/60;
+    // The exported project does not override the engine's default 60 physics Hz.
+    player={...player,interval:tick(player.interval),ensnaredInterval:tick(player.ensnaredInterval)};
+  }
   const advanced = [...player.unsupported];
-  if ((raw.Attacks?.length&&!harpyHaste)||(raw.Passives?.length&&!redSlime)||area?.data.Passives?.length||(area?.data.Effect&&!redSlime)||
-    (area?.data.Darkness&&!player.input.simulateDarkness)||stats.ward||[...battle.unresolved].some(x=>!harpyHaste||!/^percent attack interval changes mid-fight$/i.test(x))) advanced.push('Enemy or area has additional mechanics');
+  if ((raw.Attacks?.length&&!harpyHaste)||(raw.Passives?.length&&!redSlime&&!creeperEnsnare)||area?.data.Passives?.length||(area?.data.Effect&&!redSlime)||
+    (area?.data.Darkness&&!player.input.simulateDarkness)||stats.ward||[...battle.unresolved].some(x=>!(harpyHaste||creeperEnsnare)||!/^percent attack interval changes mid-fight$/i.test(x))) advanced.push('Enemy or area has additional mechanics');
   const reward=combatPlannerLoot(target);
   const matchup=tripSeconds>0?{playerHP:player.hp,enemyHP:stats.hitpoints,playerStyle:player.style,enemyStyle:bare(enemyStance.CombatStyle),
     playerStance:player.input.stance.name,enemyStance:publicNode('AttackStance',raw.Stances[0]?.Stance)?.name||'',
@@ -394,18 +419,19 @@ function combatPlannerFight(target, area, player, trials, seed, tripSeconds=0,po
       xpDamage:stats.hitpoints,prayerXP:player.prayerXp(expectedHit)*hits};
   }
   if (tripSeconds>0) return combatSimulatorTrip({target,area,player,trials,seed,tripSeconds,stats,probability,chainedChance,incoming,
-    playerMax,playerMin,enemyMax,outFactor,inFactor,critChance,critMultiplier,reward,advanced,matchup,harpyHaste,redSlime,completionGoal:policy?.completionGoal});
+    playerMax,playerMin,enemyMax,outFactor,inFactor,critChance,critMultiplier,reward,advanced,matchup,harpyHaste,redSlime,creeperEnsnare,completionGoal:policy?.completionGoal});
   const random=combatRandom(seed), roll=(min,max)=>min+Math.floor(random()*(Math.max(min,max)-min+1));
   const threshold=idleRoundEven(player.hp*player.threshold);
   let seconds=0, deaths=0, kills=0, damage=0, prayerXP=0, food=0, swings=0, enemySwings=0, maxTaken=0, lowest=player.hp;
   for(let trial=0;trial<trials;trial++){
     let hp=player.hp,targetHP=stats.hitpoints,pa=player.armour,ea=stats.armour,nextP=player.interval,nextE=stats.attackSeconds;
-    let time=0, chain=0;
+    let time=0, chain=0, vinesTurns=0;
     const damageOf=(n,factor,armour)=>Math.max(1,Math.floor(n*factor-armour));
     for(let turn=0;hp>0&&targetHP>0&&turn<4000;turn++){
       if(nextP<=nextE){
         time=nextP;
-        nextP+=player.interval;
+        if(vinesTurns>0)vinesTurns--;
+        nextP+=vinesTurns>0?player.ensnaredInterval:player.interval;
         swings++;
         const charged=player.chaining&&chain>=player.chaining.hits;
         if (charged) chain=0;
@@ -427,6 +453,7 @@ function combatPlannerFight(target, area, player, trials, seed, tripSeconds=0,po
         nextE+=stats.attackSeconds;
         enemySwings++;
         if(random()>=incoming) continue;
+        if(creeperEnsnare&&!vinesTurns&&random()<creeperEnsnare.chance)vinesTurns=creeperEnsnare.turns;
         const hit=damageOf(roll(1,enemyMax),inFactor,pa);
         hp-=hit;
         maxTaken=Math.max(maxTaken,hit);
@@ -450,17 +477,18 @@ function combatPlannerFight(target, area, player, trials, seed, tripSeconds=0,po
 /* Continuous normal-hit trips, stopping at first death. Legacy per-fight sampling is unchanged. */
 function combatSimulatorTrip(c) {
   const {target,area,player,trials,seed,tripSeconds,stats,probability,chainedChance,incoming,
-    playerMax,playerMin,enemyMax,outFactor,inFactor,critChance,critMultiplier,reward,advanced,matchup,harpyHaste,redSlime,completionGoal=null}=c;
+    playerMax,playerMin,enemyMax,outFactor,inFactor,critChance,critMultiplier,reward,advanced,matchup,harpyHaste,redSlime,creeperEnsnare,completionGoal=null}=c;
   const random=combatRandom(seed),roll=(min,max)=>min+Math.floor(random()*(Math.max(min,max)-min+1));
   const threshold=idleRoundEven(player.hp*player.threshold);
   const damageOf=(n,factor,armour)=>Math.max(1,Math.floor(n*factor-armour));
   let deaths=0,kills=0,damage=0,prayerXP=0,food=0,swings=0,enemySwings=0,maxTaken=0,lowest=player.hp,damageTaken=0,aliveTime=0;
-  let completions=0;
+  let completions=0,maxFood=0;
   for(let trial=0;trial<trials;trial++){
     let hp=player.hp,time=Math.min(tripSeconds,player.spawn),progress=0;
+    const foodStart=food;
     const goalMet=()=>completionGoal&&progress>=completionGoal.count;
     while(hp>0&&time<tripSeconds&&!goalMet()){
-      let targetHP=stats.hitpoints,pa=player.armour,ea=stats.armour||0,chain=0,hasteTurns=0,ensnaredTurns=0;
+      let targetHP=stats.hitpoints,pa=player.armour,ea=stats.armour||0,chain=0,hasteTurns=0,ensnaredTurns=0,vinesTurns=0;
       let nextP=time+player.interval,nextE=time+stats.attackSeconds;
       while(hp>0&&targetHP>0&&!goalMet()){
         const next=Math.min(nextP,nextE);
@@ -471,7 +499,8 @@ function combatSimulatorTrip(c) {
             const apply=random()<redSlime.chance;
             ensnaredTurns=ensnaredTurns>0?ensnaredTurns-1:apply?redSlime.turns:0;
           }
-          nextP+=ensnaredTurns>0?Math.floor(player.interval*1000*redSlime.multiplier)/1000:player.interval;
+          if(vinesTurns>0)vinesTurns--;
+          nextP+=vinesTurns>0?player.ensnaredInterval:ensnaredTurns>0?Math.floor(player.interval*1000*redSlime.multiplier)/1000:player.interval;
           swings++;
           const charged=player.chaining&&chain>=player.chaining.hits;
           if(charged)chain=0;
@@ -494,6 +523,7 @@ function combatSimulatorTrip(c) {
           // Slime regenerates on its own turn, including misses; native CurrentHitpointsDamageFormula truncates that positive product.
           if(redSlime)targetHP=Math.min(stats.hitpoints,targetHP+Math.floor(targetHP*redSlime.healing));
           if(!hits){if(completionGoal?.type==='CombatEvadeAttacks')progress++;continue;}
+          if(creeperEnsnare&&!vinesTurns&&random()<creeperEnsnare.chance)vinesTurns=creeperEnsnare.turns;
           const hit=damageOf(roll(1,enemyMax),inFactor,pa);
           damageTaken+=Math.min(hp,hit);hp-=hit;
           maxTaken=Math.max(maxTaken,hit);lowest=Math.min(lowest,Math.max(0,hp));
@@ -511,11 +541,12 @@ function combatSimulatorTrip(c) {
       }
       if(hp<=0){deaths++;break;}
     }
+    maxFood=Math.max(maxFood,food-foodStart);
     aliveTime+=time;
     if(goalMet())completions++;
   }
   return {node:target,area,advanced,reward,probability,incoming,matchup,time:completionGoal?aliveTime/trials:tripSeconds,trials,completions,
     kills:kills/trials,deaths:deaths/trials,survival:1-deaths/trials,xpDamage:damage/trials,
     prayerXP:prayerXP/trials,food:food/trials,swings:swings/trials,enemySwings:enemySwings/trials,damageTaken:damageTaken/trials,
-    aliveTime:aliveTime/trials,maxTaken,lowest};
+    aliveTime:aliveTime/trials,maxTaken,lowest,maxFood};
 }

@@ -78,6 +78,26 @@ for(const row of combat){
   const slow=find('TurnCountingEffect','Ensnared');
   assert.equal(slow.Modifiers[0].Value,.1);
   assert.equal(slow.DefaultTurns,1);
+ }else if(enemy.Id==='CreeperVines'){
+  assert.equal(area.Id,'GreenMangroves');
+  assert(!area.Effect);
+  assert.deepEqual(enemy.Passives,[ns+'Ensnare']);
+  const e=find('CombatPassive','Ensnare').Modifiers.CombatEffect;
+  assert.equal(e.length,1);
+  assert.equal(e[0].Chance,.25);
+  assert.equal(e[0].Modifier.Trigger.Data.Type,'OnHit');
+  assert.equal(e[0].Modifier.Effect.Data.Effect,ns+'Ensnared');
+  assert.equal(e[0].Modifier.Effect.Data.Configuration.Turns,2);
+  assert.equal(find('TurnCountingEffect','Ensnared').Modifiers[0].Value,.1);
+  const c=row.extra.creeperStandalone;
+  assert(c && c.foodReserve>0 && c.rawCount>=c.foodReserve);
+  assert.equal(c.fish.$node,'FishingRecipe/'+ns+'PebbleBank');
+  assert.equal(c.cook.$node,'CookingRecipe/'+ns+'Trout');
+  assert.equal(c.trials,64);
+  assert.equal(c.completions,c.trials);
+  assert.equal(c.deaths,0);
+  assert(c.prepSeconds>0&&c.fightSeconds>0);
+  assert(Math.abs(row.seconds-c.prepSeconds-c.fightSeconds)<1e-8);
  }else assert(!enemy.Passives?.length&&!area.Effect);
  assert(!area.Passives?.length&&!area.Darkness&&!stats.ward);
  assert(area.Enemies.includes(ns+enemy.Id));
