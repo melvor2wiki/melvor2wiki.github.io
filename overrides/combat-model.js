@@ -206,7 +206,7 @@ function combatPlannerBuild(input) {
     protection:type=>modifiedRating(base.protection.get(type)||0,'ProtectionRating',type),
     evasion:incoming=>Math.max(1,Math.floor(Math.floor((levelsFor(publicNode('CombatStyle',incoming.CombatStyle).data.EvasionLevels)+9)*
       (64+rating(incoming.EvasionStat)))*(1+v('PercentEvasionRating'))+v('FlatEvasionRating'))),
-    defenceMod:v('PercentDamageTaken'),offenceMod:v('PercentDamageDealt'),
+    doubleWardChance:v('DoubleWardDamageChance'),defenceMod:v('PercentDamageTaken'),offenceMod:v('PercentDamageDealt'),
     critChance:input.simulateCrits?idleClamp(v('FlatCriticalHitChance'),1):0,
     critMultiplier:Math.max(1,1.5+v('FlatCriticalHitMultiplier')),
     visibility:areaDarkness=>input.simulateDarkness?
@@ -354,6 +354,21 @@ function completionCreeperEnsnare(target,area){
   return {chance:e.Chance,turns:e.Modifier.Effect.Data.Configuration.Turns};
 }
 
+function completionNightfang(target,area,stats){
+  const n='MelvorBase:', raw=target?.data, loc=area?.data;
+  if(target?.id!==n+'NightfangFish'||area?.id!==n+'CrescentLake'||stats?.ward!==9||
+    raw.PauseOnSpawn||raw.Passives?.length||loc.Passives?.length||loc.Effect||loc.Darkness||
+    raw.Stances?.length!==1||raw.Stances[0].Stance!==n+'Stab'||raw.Attacks?.length!==1)return null;
+  const r=raw.Attacks[0], a=publicNode('Attack',r.Attack)?.data, h=a?.Hits?.[0], f=h?.Damage?.[0];
+  if(r.Attack!==n+'Nightfang'||r.Chance!==.25||!a?.IsAvoidable||a.DamageType||a.PreHitEffects?.length||a.OnHitEffects?.length||
+    a.Hits.length!==1||h.Count!==1||h.Interval!==0||h.Damage.length!==1||f.Character!=='Attacker'||
+    f.Formula?.Type!==n+'MaxHit'||f.Formula.Data?.Percent!==.75)return null;
+  return {chance:r.Chance,maxScale:f.Formula.Data.Percent,ward:stats.ward};
+}
+function completionNightfangStrike(base,factor,armour,ward,wardMax){
+  return Math.max(1,Math.floor(base*factor*(1-ward/wardMax)-armour));
+}
+
 function combatPlannerFight(target, area, player, trials, seed, tripSeconds=0,policy=null) {
   const stats=payload.monsters.enemies[bare(target.id)], raw=target.data;
   if (!stats?.maxHits?.length || !stats.attackSeconds || player.invalid.length) return null;
@@ -391,9 +406,10 @@ function combatPlannerFight(target, area, player, trials, seed, tripSeconds=0,po
     // The exported project does not override the engine's default 60 physics Hz.
     player={...player,interval:tick(player.interval),ensnaredInterval:tick(player.ensnaredInterval)};
   }
+  const nightfang=policy?.nightfang&&player.style==="Melee"&&!player.doubleWardChance&&completionNightfang(target,area,stats);
   const advanced = [...player.unsupported];
-  if ((raw.Attacks?.length&&!harpyHaste)||(raw.Passives?.length&&!redSlime&&!creeperEnsnare)||area?.data.Passives?.length||(area?.data.Effect&&!redSlime)||
-    (area?.data.Darkness&&!player.input.simulateDarkness)||stats.ward||[...battle.unresolved].some(x=>!(harpyHaste||creeperEnsnare)||!/^percent attack interval changes mid-fight$/i.test(x))) advanced.push('Enemy or area has additional mechanics');
+  if ((raw.Attacks?.length&&!harpyHaste&&!nightfang)||(raw.Passives?.length&&!redSlime&&!creeperEnsnare)||area?.data.Passives?.length||(area?.data.Effect&&!redSlime)||
+    (area?.data.Darkness&&!player.input.simulateDarkness)||(stats.ward&&!nightfang)||[...battle.unresolved].some(x=>!(harpyHaste||creeperEnsnare)||!/^percent attack interval changes mid-fight$/i.test(x))) advanced.push('Enemy or area has additional mechanics');
   const reward=combatPlannerLoot(target);
   const matchup=tripSeconds>0?{playerHP:player.hp,enemyHP:stats.hitpoints,playerStyle:player.style,enemyStyle:bare(enemyStance.CombatStyle),
     playerStance:player.input.stance.name,enemyStance:publicNode('AttackStance',raw.Stances[0]?.Stance)?.name||'',
@@ -419,13 +435,13 @@ function combatPlannerFight(target, area, player, trials, seed, tripSeconds=0,po
       xpDamage:stats.hitpoints,prayerXP:player.prayerXp(expectedHit)*hits};
   }
   if (tripSeconds>0) return combatSimulatorTrip({target,area,player,trials,seed,tripSeconds,stats,probability,chainedChance,incoming,
-    playerMax,playerMin,enemyMax,outFactor,inFactor,critChance,critMultiplier,reward,advanced,matchup,harpyHaste,redSlime,creeperEnsnare,completionGoal:policy?.completionGoal});
+    playerMax,playerMin,enemyMax,outFactor,inFactor,critChance,critMultiplier,reward,advanced,matchup,harpyHaste,redSlime,creeperEnsnare,nightfang,completionGoal:policy?.completionGoal});
   const random=combatRandom(seed), roll=(min,max)=>min+Math.floor(random()*(Math.max(min,max)-min+1));
   const threshold=idleRoundEven(player.hp*player.threshold);
   let seconds=0, deaths=0, kills=0, damage=0, prayerXP=0, food=0, swings=0, enemySwings=0, maxTaken=0, lowest=player.hp;
   for(let trial=0;trial<trials;trial++){
     let hp=player.hp,targetHP=stats.hitpoints,pa=player.armour,ea=stats.armour,nextP=player.interval,nextE=stats.attackSeconds;
-    let time=0, chain=0, vinesTurns=0;
+    let time=0, chain=0, vinesTurns=0, ward=nightfang?.ward||0;
     const damageOf=(n,factor,armour)=>Math.max(1,Math.floor(n*factor-armour));
     for(let turn=0;hp>0&&targetHP>0&&turn<4000;turn++){
       if(nextP<=nextE){
@@ -442,7 +458,7 @@ function combatPlannerFight(target, area, player, trials, seed, tripSeconds=0,po
         if (player.chaining&&!charged) chain+=player.chaining.gain;
         let baseHit=roll(charged?player.minimum(playerMax,player.chaining.min):playerMin,playerMax);
         if(critChance>0&&random()<critChance)baseHit=Math.floor(baseHit*critMultiplier);
-        const hit=damageOf(baseHit,outFactor,ea);
+        const hit=ward?completionNightfangStrike(baseHit,outFactor,ea,ward--,nightfang.ward):damageOf(baseHit,outFactor,ea);
         const effective=Math.min(targetHP,hit);
         damage+=effective;
         prayerXP+=player.prayerXp(effective);
@@ -454,7 +470,7 @@ function combatPlannerFight(target, area, player, trials, seed, tripSeconds=0,po
         enemySwings++;
         if(random()>=incoming) continue;
         if(creeperEnsnare&&!vinesTurns&&random()<creeperEnsnare.chance)vinesTurns=creeperEnsnare.turns;
-        const hit=damageOf(roll(1,enemyMax),inFactor,pa);
+        const hit=damageOf(nightfang&&random()<nightfang.chance?Math.floor(enemyMax*nightfang.maxScale):roll(1,enemyMax),inFactor,pa);
         hp-=hit;
         maxTaken=Math.max(maxTaken,hit);
         lowest=Math.min(lowest,Math.max(0,hp));
@@ -477,7 +493,7 @@ function combatPlannerFight(target, area, player, trials, seed, tripSeconds=0,po
 /* Continuous normal-hit trips, stopping at first death. Legacy per-fight sampling is unchanged. */
 function combatSimulatorTrip(c) {
   const {target,area,player,trials,seed,tripSeconds,stats,probability,chainedChance,incoming,
-    playerMax,playerMin,enemyMax,outFactor,inFactor,critChance,critMultiplier,reward,advanced,matchup,harpyHaste,redSlime,creeperEnsnare,completionGoal=null}=c;
+    playerMax,playerMin,enemyMax,outFactor,inFactor,critChance,critMultiplier,reward,advanced,matchup,harpyHaste,redSlime,creeperEnsnare,nightfang,completionGoal=null}=c;
   const random=combatRandom(seed),roll=(min,max)=>min+Math.floor(random()*(Math.max(min,max)-min+1));
   const threshold=idleRoundEven(player.hp*player.threshold);
   const damageOf=(n,factor,armour)=>Math.max(1,Math.floor(n*factor-armour));
@@ -488,7 +504,7 @@ function combatSimulatorTrip(c) {
     const foodStart=food;
     const goalMet=()=>completionGoal&&progress>=completionGoal.count;
     while(hp>0&&time<tripSeconds&&!goalMet()){
-      let targetHP=stats.hitpoints,pa=player.armour,ea=stats.armour||0,chain=0,hasteTurns=0,ensnaredTurns=0,vinesTurns=0;
+      let targetHP=stats.hitpoints,pa=player.armour,ea=stats.armour||0,chain=0,hasteTurns=0,ensnaredTurns=0,vinesTurns=0,ward=nightfang?.ward||0;
       let nextP=time+player.interval,nextE=time+stats.attackSeconds;
       while(hp>0&&targetHP>0&&!goalMet()){
         const next=Math.min(nextP,nextE);
@@ -508,7 +524,7 @@ function combatSimulatorTrip(c) {
           if(player.chaining&&!charged)chain+=player.chaining.gain;
           let baseHit=roll(charged?player.minimum(playerMax,player.chaining.min):playerMin,playerMax);
           if(critChance>0&&random()<critChance)baseHit=Math.floor(baseHit*critMultiplier);
-          const hit=damageOf(baseHit,outFactor,ea),effective=Math.min(targetHP,hit);
+          const hit=ward?completionNightfangStrike(baseHit,outFactor,ea,ward--,nightfang.ward):damageOf(baseHit,outFactor,ea),effective=Math.min(targetHP,hit);
           damage+=effective;prayerXP+=player.prayerXp(effective);targetHP-=hit;
           if(completionGoal?.type==='CombatDamageEnemy')progress+=effective;
           if(hit>=ea)ea=0;
@@ -524,7 +540,7 @@ function combatSimulatorTrip(c) {
           if(redSlime)targetHP=Math.min(stats.hitpoints,targetHP+Math.floor(targetHP*redSlime.healing));
           if(!hits){if(completionGoal?.type==='CombatEvadeAttacks')progress++;continue;}
           if(creeperEnsnare&&!vinesTurns&&random()<creeperEnsnare.chance)vinesTurns=creeperEnsnare.turns;
-          const hit=damageOf(roll(1,enemyMax),inFactor,pa);
+          const hit=damageOf(nightfang&&random()<nightfang.chance?Math.floor(enemyMax*nightfang.maxScale):roll(1,enemyMax),inFactor,pa);
           damageTaken+=Math.min(hp,hit);hp-=hit;
           maxTaken=Math.max(maxTaken,hit);lowest=Math.min(lowest,Math.max(0,hp));
           if(hit>=pa)pa=0;

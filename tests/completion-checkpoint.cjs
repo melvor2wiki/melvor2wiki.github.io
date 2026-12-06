@@ -61,6 +61,34 @@ for(const row of combat){
   const haste=find('TurnCountingEffect','Haste');
   assert.equal(haste.DefaultTurns,2);
   assert.equal(haste.Modifiers[0].Value,-.15);
+ }else if(enemy.Id==='NightfangFish'){
+  assert.equal(area.Id,'CrescentLake');
+  assert.equal(stats.ward,9);
+  assert(!enemy.Passives?.length&&!area.Effect&&!enemy.PauseOnSpawn);
+  assert.deepEqual(enemy.Attacks,[{Attack:ns+'Nightfang',Chance:.25}]);
+  assert.equal(stances[0].Id,'Stab');
+  const attack=find('Attack','Nightfang');
+  assert(attack.IsAvoidable&&!attack.DamageType&&!attack.PreHitEffects?.length&&!attack.OnHitEffects?.length);
+  assert.equal(attack.Hits.length,1);
+  const hit=attack.Hits[0];
+  assert.equal(hit.Count,1);
+  assert.equal(hit.Interval,0);
+  assert.equal(hit.Damage.length,1);
+  assert.equal(hit.Damage[0].Character,'Attacker');
+  assert.equal(hit.Damage[0].Formula.Type,ns+'MaxHit');
+  assert.equal(hit.Damage[0].Formula.Data.Percent,.75);
+  assert(['AttackTask57','AttackTask58','AttackTask59'].includes(id(row,'guildTask')));
+  assert.equal(d.PlayerCombatStyle,ns+'Melee');
+  const c=row.extra.nightfangStandalone;
+  assert(c && Number.isInteger(c.foodReserve) && Number.isInteger(c.rawCount));
+  assert.equal(c.fish.$node,'FishingRecipe/'+ns+'PebbleBank');
+  assert.equal(c.cook.$node,'CookingRecipe/'+ns+'Trout');
+  assert.equal(c.trials,64);
+  assert.equal(c.completions,c.trials);
+  assert.equal(c.deaths,0);
+  assert(c.foodReserve>0?c.rawCount>=c.foodReserve&&c.prepSeconds>0:c.rawCount===0&&c.prepSeconds===0);
+  assert(c.fightSeconds>0&&c.fightSeconds<=c.horizon);
+  assert(Math.abs(row.seconds-c.prepSeconds-c.fightSeconds)<1e-8);
  }else assert(!enemy.Attacks?.length);
  if(area.Id==='SlimeForest'){
   assert.deepEqual(enemy.Passives,[ns+'Slime']);
@@ -99,7 +127,8 @@ for(const row of combat){
   assert(c.prepSeconds>0&&c.fightSeconds>0);
   assert(Math.abs(row.seconds-c.prepSeconds-c.fightSeconds)<1e-8);
  }else assert(!enemy.Passives?.length&&!area.Effect);
- assert(!area.Passives?.length&&!area.Darkness&&!stats.ward);
+ assert(!area.Passives?.length&&!area.Darkness);
+ if(enemy.Id!=='NightfangFish')assert(!stats.ward);
  assert(area.Enemies.includes(ns+enemy.Id));
  assert(row.seconds>0&&/64 continuous/.test(row.note));
  assert(row.extra.combatGear.some(x=>x.$node===row.extra.combat.weapon.$node));

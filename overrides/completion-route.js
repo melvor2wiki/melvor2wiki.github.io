@@ -2164,14 +2164,19 @@ function* completionRoutePlan(save,profile,done,priority) {
     return features.includes('native-creeper-standalone')&&activeGuild?.data.Goal?.Type===namespaced('CombatKillEnemy')&&
       ['AttackTask87','AttackTask88','AttackTask89'].includes(bare(activeGuild.id));
   }
+  function canSimNightfangInScope(){
+    return features.includes('native-nightfang-standalone')&&activeGuild?.data.Goal?.Type===namespaced('CombatKillEnemy')&&
+      ['AttackTask57','AttackTask58','AttackTask59'].includes(bare(activeGuild.id));
+  }
   function fightWithSetup(enemy,area,player,trials,trip=0,completionGoal=null){
     if(!combatFights.has(player))combatFights.set(player,new Map());
     const redSlime=canSimSlimeInScope()&&Boolean(completionRedSlimeMechanic(enemy,area));
     const creeperEnsnare=canSimCreeperInScope()&&Boolean(completionCreeperEnsnare(enemy,area));
-    const fights=combatFights.get(player), key=JSON.stringify([enemy.id,area?.type,area?.id,trials,trip,completionGoal,redSlime,creeperEnsnare]);
+    const nightfang=canSimNightfangInScope()&&enemy.id===namespaced("NightfangFish");
+    const fights=combatFights.get(player), key=JSON.stringify([enemy.id,area?.type,area?.id,trials,trip,completionGoal,redSlime,creeperEnsnare,nightfang]);
     if(!fights.has(key)){
       if(fights.size>=128)fights.delete(fights.keys().next().value);
-      fights.set(key,combatPlannerFight(enemy,area,player,trials,48172,trip,{completionGoal,harpyHaste:features.includes('trial-harpy-haste'),redSlime,creeperEnsnare}));
+      fights.set(key,combatPlannerFight(enemy,area,player,trials,48172,trip,{completionGoal,harpyHaste:features.includes('trial-harpy-haste'),redSlime,creeperEnsnare,nightfang}));
     }
     return fights.get(key);
   }
@@ -2199,7 +2204,7 @@ function* completionRoutePlan(save,profile,done,priority) {
     const bulkFood=expandHeldFood?foods.slice().sort((a,b)=>
       qty(stock,b.id)*b.data.Capabilities['MelvorBase:Food'].BaseHealing-
       qty(stock,a.id)*a.data.Capabilities['MelvorBase:Food'].BaseHealing).slice(0,8):[];
-    const trout=canSimCreeperInScope()&&enemy.id===namespaced('CreeperVines')?publicNode('Item','Trout'):null;
+    const trout=(canSimCreeperInScope()&&enemy.id===namespaced('CreeperVines')||canSimNightfangInScope()&&enemy.id===namespaced('NightfangFish'))?publicNode('Item','Trout'):null;
     const foodChoices=trout?[trout,null]:gearSearch===true?[...new Set([foods[0],foods.find(n=>!n.data.Capabilities['MelvorBase:Food'].Bonuses),...bulkFood,null])]:[foods[0]];
     const weapons=(equipment.get(namespaced('Weapon'))||[]).filter(n=>n.data.Capabilities?.['MelvorBase:Weapon']);
     const stats=node=>{
@@ -2843,17 +2848,41 @@ function* completionRoutePlan(save,profile,done,priority) {
         const slime=canSimSlimeInScope()&&t==='CombatKillEnemy'&&['GreenSlime','RedSlime','BlueSlime','BlackSlime','RainbowSlime'].includes(bare(enemy.id));
         const vines=canSimCreeperInScope()&&
           t==='CombatKillEnemy'&&enemy.id===namespaced('CreeperVines');
-        if(stances.length!==1||(!harpy&&enemy.data.Attacks?.length)||(!slime&&!vines&&enemy.data.Passives?.length)||stats.ward||
+        const fish=canSimNightfangInScope()&&enemy.id===namespaced("NightfangFish");
+        if(stances.length!==1||(!harpy&&!fish&&enemy.data.Attacks?.length)||(!slime&&!vines&&enemy.data.Passives?.length)||(stats.ward&&!fish)||
           !completionRouteGates(enemy).every(g=>g.some(r=>test(r,enemy))))return [];
         const area=(places.get(enemy.id)||[]).find(n=>n.type==='CombatArea'&&!n.data.Passives?.length&&(!n.data.Effect||slime&&completionRedSlimeMechanic(enemy,n))&&
           !n.data.Darkness&&completionRouteGates(n).every(g=>g.some(r=>test(r,n))));
-        return area&&(!harpy||completionHarpyMechanic(enemy,area))&&(!vines||completionCreeperEnsnare(enemy,area))?[{enemy,area,stats}]:[];
+        return area&&(!harpy||completionHarpyMechanic(enemy,area))&&(!vines||completionCreeperEnsnare(enemy,area))&&(!fish||completionNightfang(enemy,area,stats))?[{enemy,area,stats}]:[];
       }).sort((a,b)=>t==='CombatKillEnemy'?a.stats.hitpoints-b.stats.hitpoints:
         t==='CombatEvadeAttacks'?a.stats.attackSeconds-b.stats.attackSeconds||b.stats.hitpoints-a.stats.hitpoints:
         b.stats.hitpoints-a.stats.hitpoints).slice(0,24);
+      const fundedStandalone=best=>{
+        const reserve=Math.ceil(best.plan.result.maxFood||0);
+        const food=best.plan.player.input.food, trout=publicNode('Item','Trout'), rawFish=publicNode('Item','RawTrout');
+        const stove=publicNode('CookingRecipe','Trout'), spot=publicNode('FishingRecipe','PebbleBank');
+        const unlocked=n=>n&&completionRouteGates(n).every(group=>group.some(req=>test(req,n)));
+        const source=(item,wanted,node,skill)=>{
+          const matches=item&&node?candidatesFor(item.id,skill).filter(x=>x.node===node):[];
+          return matches.length===1?itemOption(item,wanted,skill,new Set(),matches[0]):null;
+        };
+        let funded=null;
+        if(!reserve&&!best.requirements.items.length)funded={seconds:0,rawCount:0};
+        else if(reserve>0&&food===trout&&best.requirements.items.every(x=>x.Item===trout.id)&&
+          unlocked(stove)&&unlocked(spot)&&!inputs(spot).Items?.length&&!inputs(spot).Currencies?.length&&
+          stove?.data.Ingredients?.Items?.length===1&&stove.data.Ingredients.Items[0].Item===rawFish?.id&&
+          stove.data.Ingredients.Items[0].Quantity===1&&!stove.data.Ingredients.Currencies?.length){
+          const cook=source(trout,reserve,stove,'Cooking'),rawCount=Math.ceil(cook?.actions||0);
+          const fish=rawCount?source(rawFish,rawCount,spot,'Fishing'):null;
+          if(cook?.seconds>0&&fish?.seconds>0&&Number.isFinite(cook.seconds+fish.seconds))
+            funded={seconds:cook.seconds+fish.seconds,rawCount};
+        }
+        return {funded,reserve,spot,stove};
+      };
       const optionsFor=(expandHeldFood=false)=>enemies.flatMap(({enemy,area})=>[true,'minimal','offensive'].flatMap(mode=>
         setupFor(enemy,area,style,stance,null,false,0,mode,true,expandHeldFood).flatMap(plan=>{
 
+        const longNightfang=bare(owner.id)==='AttackTask59'&&canSimNightfangInScope()&&enemy.id===namespaced("NightfangFish");
         const result=fightWithSetup(enemy,area,plan.player,64,600);
         if(!result?.trials)return [];
         const perTrip=t==='CombatKillEnemy'?result.kills:t==='CombatDamageEnemy'?result.xpDamage:
@@ -2863,13 +2892,25 @@ function* completionRoutePlan(save,profile,done,priority) {
         const projected=count*result.time/perTrip;
         // For short and medium goals, sample the actual stopping event. Admit
         // only candidates that all reach it alive within the bounded window.
-        const horizon=projected<=(canSimCreeperInScope()&&completionCreeperEnsnare(enemy,area)?24000:5400)?Math.max(600,Math.ceil(projected*1.33/60)*60):0;
+        const horizon=projected<=(canSimNightfangInScope()&&enemy.id===namespaced("NightfangFish")?(longNightfang?120000:80000):canSimCreeperInScope()&&completionCreeperEnsnare(enemy,area)?24000:5400)?Math.max(600,Math.ceil(projected*1.33/60)*60):0;
         const stopped=horizon?fightWithSetup(enemy,area,plan.player,64,horizon,{type:t,count}):null;
         const finished=stopped?.completions===64&&stopped.deaths===0;
+        if(longNightfang&&!finished)return [];
         if(!finished&&(result.deaths>0||(!plan.player.input.food&&result.maxTaken>0)))return [];
-        const batches=finished?1:trips, tested={...plan,result:finished?stopped:result}, requirements=huntSupplies(tested,batches);
+        const batches=finished?1:trips, tested={...plan,result:finished?stopped:result};
+        if(longNightfang){
+          const costs=[...combatInputs(tested,batches)];
+          if(costs.some(([id])=>id!==namespaced('Trout')))return [];
+          // This standalone objective re-quotes its entire independently acquired
+          // trout reserve below; it neither needs nor consumes the route inventory.
+          const requirements={items:costs.map(([Item,Quantity])=>({Item,Quantity})),seconds:0};
+          const quote=fundedStandalone({plan:tested,requirements}).funded;
+          if(!quote)return [];
+          return [{enemy,area,plan:tested,trips:batches,requirements,finished,horizon,duration:tested.result.time+quote.seconds}];
+        }
+        const requirements=huntSupplies(tested,batches);
         if(!requirements||!Number.isFinite(requirements.seconds))return [];
-        if((bare(enemy.id)==='Harpy'||completionRedSlimeMechanic(enemy,area)||completionCreeperEnsnare(enemy,area))&&features.includes('harpy-strict-supplies')){
+        if((bare(enemy.id)==='Harpy'||completionRedSlimeMechanic(enemy,area)||completionCreeperEnsnare(enemy,area)||enemy.id===namespaced("NightfangFish"))&&features.includes('harpy-strict-supplies')){
           // A fast gear setup is invalid for this route if its food/ammo only comes
           // from a shop whose Slayer Coin cost has not been modeled.
           const suppliesReady=requirements.items.every(row=>{
@@ -2890,33 +2931,17 @@ function* completionRoutePlan(save,profile,done,priority) {
       const best=optionsFor()[0]||(
         features.includes('harpy-reserve-food')&&style===namespaced('Magic')&&enemies.length===1&&
         Boolean(completionHarpyMechanic(enemies[0].enemy,enemies[0].area))?optionsFor(true)[0]:null);
-      if(best&&canSimCreeperInScope()&&completionCreeperEnsnare(best.enemy,best.area)){
-        const reserve=Math.ceil(best.plan.result.maxFood||0);
-        const food=best.plan.player.input.food, trout=publicNode('Item','Trout'), rawFish=publicNode('Item','RawTrout');
-        const stove=publicNode('CookingRecipe','Trout'), spot=publicNode('FishingRecipe','PebbleBank');
-        const unlocked=n=>n&&completionRouteGates(n).every(group=>group.some(req=>test(req,n)));
-        const source=(item,wanted,node,skill)=>{
-          const matches=item&&node?candidatesFor(item.id,skill).filter(x=>x.node===node):[];
-          return matches.length===1?itemOption(item,wanted,skill,new Set(),matches[0]):null;
-        };
-        let funded=null;
-        if(!reserve&&!best.requirements.items.length)funded={seconds:0,rawCount:0};
-        else if(reserve>0&&food===trout&&best.requirements.items.every(x=>x.Item===trout.id)&&
-          unlocked(stove)&&unlocked(spot)&&!inputs(spot).Items?.length&&!inputs(spot).Currencies?.length&&
-          stove?.data.Ingredients?.Items?.length===1&&stove.data.Ingredients.Items[0].Item===rawFish?.id&&
-          stove.data.Ingredients.Items[0].Quantity===1&&!stove.data.Ingredients.Currencies?.length){
-          const cook=source(trout,reserve,stove,'Cooking'),rawCount=Math.ceil(cook?.actions||0);
-          const fish=rawCount?source(rawFish,rawCount,spot,'Fishing'):null;
-          if(cook?.seconds>0&&fish?.seconds>0&&Number.isFinite(cook.seconds+fish.seconds))
-            funded={seconds:cook.seconds+fish.seconds,rawCount};
-        }
+      const nightfang=best&&canSimNightfangInScope()&&best.enemy.id===namespaced('NightfangFish');
+      if(nightfang||best&&canSimCreeperInScope()&&completionCreeperEnsnare(best.enemy,best.area)){
+        const {funded,reserve,spot,stove}=fundedStandalone(best);
         if(best.finished&&funded){
           add('Complete objective',best.enemy,{target:owner,seconds:best.plan.result.time+funded.seconds,
             extra:{goal,count,area:best.area,style,stance:publicNode('AttackStance',stance),combat:best.plan.player.input,
-              combatGear:[...best.plan.player.input.slots.values()],creeperStandalone:{horizon:best.horizon,
+              combatGear:[...best.plan.player.input.slots.values()],[nightfang?"nightfangStandalone":"creeperStandalone"]:{horizon:best.horizon,
                 trials:best.plan.result.trials,completions:best.plan.result.completions,deaths:best.plan.result.deaths,
                 fightSeconds:best.plan.result.time,prepSeconds:funded.seconds,foodReserve:reserve,rawCount:funded.rawCount,fish:spot,cook:stove}},
-            note:'All 64 continuous trials completed this exact kill count alive, with Creeper Vines’ on-hit slow. '+
+            note:'All 64 continuous trials completed this exact kill count alive, with '+
+              (nightfang?'the Nightfang special hit and the ward reset on every spawn. ':'Creeper Vines’ on-hit slow. ')+
               (reserve?'Fish for '+funded.rawCount+' raw trout at Pebble Bank and cook at least '+reserve+
                 ' trout before the hunt; the reserve covers the highest use seen in the trials. Check and restock if needed. ':'No replacement supplies were used in those trials. ')+
               'This is a modeled time, not an idle guarantee.'});
