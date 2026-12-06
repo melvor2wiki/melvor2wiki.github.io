@@ -383,6 +383,25 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     assert.match(await raw.locator('main').innerText(),/not a separate hunt/);
     assert.match(await raw.getByRole('row').filter({hasText:/Wild Elk.*Steppes/}).innerText(),/0[,.]62%/);
     assert.equal(await raw.getByRole('link',{name:'Elk',exact:true}).count(),1);
+    // A master page shows the exact static assignment pool even without JavaScript.
+    const expectedPools={kuren:10,allevia:5,satsgar:5,fells:10,galan:5,hans:10,feriken:10,telbran:10,mariabelle:5,zaos:10};
+    for(const [master,count] of Object.entries(expectedPools)){
+      await raw.goto(base+'slayer-master-'+master+'/');
+      const pool=raw.locator('#assignment-pool');
+      assert.equal(await pool.locator('tbody tr').count(),count,master+' assignment count');
+      assert.equal(await pool.locator('tbody tr td:first-child a').count(),count,master+' linked enemies');
+      assert.equal(await raw.locator('#slayer-block-slots tbody tr').count(),3,master+' block slots');
+    }
+    await raw.goto(base+'slayer-master-galan/');
+    const galanPool=raw.locator('#assignment-pool');
+    assert.deepEqual((await galanPool.locator('tbody tr td:first-child a').allTextContents()).map(s=>s.trim()),
+      ['Wolf','Harpy','Dire Wolf','Stone Elemental','Savage Dire Wolf']);
+    assert.equal(await galanPool.locator('.table-shared a').filter({hasText:'Towering Divide'}).count(),1);
+    assert.equal(await raw.locator('#slayer-area-unlocks').count(),0);
+    assert.match(await galanPool.locator('.table-shared').filter({hasText:'Base roll chance'}).innerText(),/20[,.]00%/);
+    await page.goto(base+'slayer-master-hans/');
+    await page.getByRole('heading',{name:'Assignment Pool',exact:true}).waitFor();
+    assert.equal(await page.locator('#slayer-area-unlocks tbody tr').count(),2);
     // Show one tool/rate per chest and keep optional location controls collapsed.
     await raw.goto(base+'training-thieving/');
     const rawChests=raw.locator('#training-chest-comparison tbody tr');

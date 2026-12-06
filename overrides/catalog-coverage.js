@@ -241,8 +241,39 @@ function catalogRecord(node, full = false) {
   });
 }
 
+function catalogSlayerMaster(node) {
+  const d=node.data, pool=idleSlayerPools(idleData().areas).find(row=>row.node.id===node.id);
+  const areas=(d.Areas||[]).map(id=>publicNode('CombatArea',id)).filter(Boolean);
+  const facts=entityV2RecordFacts(node);
+  const cost=value=>value?.Currency&&Number.isFinite(value.Quantity)?
+    entityV2Named('Currency',value.Currency)+' ×'+number(value.Quantity):'—';
+  if(Number.isFinite(d.BaseTaskLength))facts.push(['Base task length',number(d.BaseTaskLength)]);
+  if(d.RerollCost)facts.push(['Reroll cost',cost(d.RerollCost)]);
+  if(d.BlockCost)facts.push(['Block cost',cost(d.BlockCost)]);
+  const rows=(pool?.targets||[]).map(({node:enemy,area,weight})=>{
+    const enemyAreas=areas.filter(a=>a.data.Enemies?.includes(enemy.id));
+    const level=payload.monsters?.enemies?.[bare(enemy.id)]?.combatLevel;
+    return [link(enemy,true),numericCell(level),(enemyAreas.length?enemyAreas:[area]).map(a=>link(a,true)).join('<br>'),
+      pool.missing? '—':lootChanceCell(weight/pool.rolls)];
+  });
+  const gates=areas.filter(entityV2HasRequirements);
+  const sections=[{id:'assignment-pool',title:'Assignment Pool',body:
+    (rows.length?'<p><strong>'+number(rows.length)+' possible enemies</strong> across '+areas.map(a=>link(a,true)).join(' and ')+'.</p>'+
+      '<p class="wiki-note">Base odds assume no enemies are blocked. Enemies can be assigned before you unlock their area.</p>'+
+      table(['Enemy','Combat level','Area','Base roll chance'],rows,true):'<p>No assignment targets are listed in the current game data.</p>')+
+    (pool?.missing?'<p class="wiki-note">Some configured areas could not be matched to enemy data.</p>':'')}];
+  if(gates.length)sections.push({id:'slayer-area-unlocks',title:'Area Unlocks',
+    body:table(['Area','Requirements to enter'],gates.map(a=>[link(a,true),entityV2Requirements(a)]),true)});
+  if(d.BlockSlots?.length)sections.push({id:'slayer-block-slots',title:'Block Slots',
+    body:table(['Slot','Unlock requirements'],d.BlockSlots.map((slot,i)=>[
+      numericCell(i+1),requirements({...node,data:{UnlockRequirements:slot.UnlockRequirements||[]}})
+    ]),false)});
+  entityV2Render(node,facts,sections);
+}
 function catalogDetail(node) {
-  if (node.type === 'Imbuement' || node.type === 'MagicSpell') {
+  if (node.type === 'SlayerMaster') {
+    catalogSlayerMaster(node);
+  } else if (node.type === 'Imbuement' || node.type === 'MagicSpell') {
     catalogMagicPage(node);
   } else if (node.type === 'SpellBook') {
     const spells = (byType.get('MagicSpell') || []).filter(spell=>spell.data.Book===node.id).sort(wikiByLevel);
