@@ -1155,6 +1155,17 @@ function* completionRoutePlan(save,profile,done,priority) {
     if (!remaining) return true;
     if (running.has(key)) return false;
     running.add(key);
+    if(features.includes('early-terra-coal-shatter')&&phase==='Mastery Guild'&&!forceSkill&&/^SmithingTask/.test(bare(activeGuild?.id||''))&&
+      item.id===namespaced('Coal')&&remaining>=5000){
+      const rows=byGroup.get('astrology').filter(row=>row.parent?.id===namespaced('Terra'));
+      const major=rows.find(row=>row.node.id===namespaced('TerraMajor1'));
+      if(major&&!memo('astrology',major)&&[major,...rows.slice(0,4)].every(({node,parent})=>
+        [node,parent].every(n=>completionRouteGates(n).every(group=>group.some(req=>test(req,n)))))){
+        // This mandatory major node is already on the completion route.
+        // Move it before the bulk Coal batches to benefit from its Shatter chance.
+        astrology(major);
+      }
+    }
     let option=itemOption(item,remaining,forceSkill);
     if(features.includes('prefer-verified-spectre-upgrade')&&phase==='Item collection'&&!forceSkill&&
       item.id===namespaced('SpectreBolts')&&option?.node.id===namespaced('CharitableGiftOfCeedyr')){

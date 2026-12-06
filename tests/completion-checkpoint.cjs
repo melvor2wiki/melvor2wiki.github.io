@@ -642,3 +642,9 @@ for(const row of milestones){
  assert(earlier.length>=condition.Value,'The objective cannot be assumed complete before the actual unlocks');
 }
 console.log('PASS local Minor node bonus and no duplicate Astrology milestone work');
+const terra=route.steps.find(row=>row.action==='Unlock major node'&&id(row,'target')==='TerraMajor1');
+const bulkCoal=route.steps.filter(row=>id(row,'node')==='Coal'&&id(row,'target')==='Coal'&&row.amount>=5000&&/^SmithingTask/.test(id(row,'guildTask')||''));
+assert(terra&&terra.seconds>0&&/^SmithingTask/.test(id(terra,'guildTask')||''));
+assert(bulkCoal.length>1&&terra.number<bulkCoal[0].number,'Earn Terra Shatter before the bulk Smithing coal orders');
+assert(bulkCoal.every(row=>row.seconds>0));
+console.log('PASS legal Terra Shatter upgrade before bulk Smithing coal');
