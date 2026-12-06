@@ -289,6 +289,27 @@ function combatBreakableArmourHits(hp,min,max,factor,armour,critChance=0,critMul
   return Math.max(1,untilBreak+Math.max(0,hp-untilBreak*armoured)/exposed);
 }
 
+function completionHarpyMechanic(target,area){
+  const n='MelvorBase:',raw=target?.data,rule=raw?.Attacks?.[0];
+  if(target?.id!==n+'Harpy'||area?.id!==n+'ToweringDivide'||raw.Attacks.length!==1||
+    rule?.Attack!==n+'RapidDive'||rule.Chance!==.2||raw.Passives?.length||raw.PauseOnSpawn||
+    area.data.Passives?.length||area.data.Effect||area.data.Darkness||
+    raw.Stances?.length!==1||raw.Stances[0].Stance!==n+'LongRange')return null;
+  const attack=publicNode('Attack',rule.Attack)?.data, haste=publicNode('TurnCountingEffect',n+'Haste')?.data;
+  const base=publicNode('Attack',n+'Normal')?.data;
+  const sameDamage=(a,interval)=>a?.IsAvoidable&&a.Hits?.length===1&&a.Hits[0].Count===1&&a.Hits[0].Interval===interval&&
+    a.Hits[0].Damage?.length===1&&a.Hits[0].Damage[0].Character==='Attacker'&&
+    a.Hits[0].Damage[0].Formula?.Type===n+'NormalDamage'&&a.Hits[0].Damage[0].Formula.Data.Percent===1&&
+    !a.PreHitEffects?.length&&!a.DamageType;
+  const onHit=attack?.OnHitEffects?.[0], mod=haste?.Modifiers?.[0];
+  if(!sameDamage(attack,0)||!sameDamage(base,1)||base.OnHitEffects?.length||attack.OnHitEffects?.length!==1||
+    onHit.Chance!==1||onHit.AppliesTo!=='Self'||onHit.Effect?.Type!==n+'TurnCounting'||
+    onHit.Effect.Data?.Effect!==n+'Haste'||onHit.Effect.Data.Configuration?.Turns!=null||
+    haste?.DefaultTurns!==2||haste.RemovalEffect||haste.Modifiers?.length!==1||
+    mod.Stat?.Name!=='PercentAttackInterval'||mod.Value!==-.15||mod.Condition||mod.FromContext||mod.Scaling)return null;
+  return {chance:rule.Chance,turns:haste.DefaultTurns,multiplier:1+mod.Value};
+}
+
 function combatPlannerFight(target, area, player, trials, seed, tripSeconds=0,policy=null) {
   const stats=payload.monsters.enemies[bare(target.id)], raw=target.data;
   if (!stats?.maxHits?.length || !stats.attackSeconds || player.invalid.length) return null;
@@ -318,9 +339,10 @@ function combatPlannerFight(target, area, player, trials, seed, tripSeconds=0,po
   const playerMax=player.maximum(elementBonus,forSide('MaxHitCombatTriangle','Player'));
   const playerMin=player.minimum(playerMax);
   const enemyMax=Math.max(1,Math.floor(stats.maxHits[0].maxHit*(1+forSide('MaxHitCombatTriangle','Enemy'))));
+  const harpyHaste=policy?.harpyHaste&&completionHarpyMechanic(target,area);
   const advanced = [...player.unsupported];
-  if (raw.Attacks?.length||raw.Passives?.length||area?.data.Passives?.length||area?.data.Effect||
-    (area?.data.Darkness&&!player.input.simulateDarkness)||stats.ward||battle.unresolved.size) advanced.push('Enemy or area has additional mechanics');
+  if ((raw.Attacks?.length&&!harpyHaste)||raw.Passives?.length||area?.data.Passives?.length||area?.data.Effect||
+    (area?.data.Darkness&&!player.input.simulateDarkness)||stats.ward||[...battle.unresolved].some(x=>!harpyHaste||!/^percent attack interval changes mid-fight$/i.test(x))) advanced.push('Enemy or area has additional mechanics');
   const reward=combatPlannerLoot(target);
   const matchup=tripSeconds>0?{playerHP:player.hp,enemyHP:stats.hitpoints,playerStyle:player.style,enemyStyle:bare(enemyStance.CombatStyle),
     playerStance:player.input.stance.name,enemyStance:publicNode('AttackStance',raw.Stances[0]?.Stance)?.name||'',
@@ -346,7 +368,7 @@ function combatPlannerFight(target, area, player, trials, seed, tripSeconds=0,po
       xpDamage:stats.hitpoints,prayerXP:player.prayerXp(expectedHit)*hits};
   }
   if (tripSeconds>0) return combatSimulatorTrip({target,area,player,trials,seed,tripSeconds,stats,probability,chainedChance,incoming,
-    playerMax,playerMin,enemyMax,outFactor,inFactor,critChance,critMultiplier,reward,advanced,matchup,completionGoal:policy?.completionGoal});
+    playerMax,playerMin,enemyMax,outFactor,inFactor,critChance,critMultiplier,reward,advanced,matchup,harpyHaste,completionGoal:policy?.completionGoal});
   const random=combatRandom(seed), roll=(min,max)=>min+Math.floor(random()*(Math.max(min,max)-min+1));
   const threshold=idleRoundEven(player.hp*player.threshold);
   let seconds=0, deaths=0, kills=0, damage=0, prayerXP=0, food=0, swings=0, enemySwings=0, maxTaken=0, lowest=player.hp;
@@ -402,7 +424,7 @@ function combatPlannerFight(target, area, player, trials, seed, tripSeconds=0,po
 /* Continuous normal-hit trips, stopping at first death. Legacy per-fight sampling is unchanged. */
 function combatSimulatorTrip(c) {
   const {target,area,player,trials,seed,tripSeconds,stats,probability,chainedChance,incoming,
-    playerMax,playerMin,enemyMax,outFactor,inFactor,critChance,critMultiplier,reward,advanced,matchup,completionGoal=null}=c;
+    playerMax,playerMin,enemyMax,outFactor,inFactor,critChance,critMultiplier,reward,advanced,matchup,harpyHaste,completionGoal=null}=c;
   const random=combatRandom(seed),roll=(min,max)=>min+Math.floor(random()*(Math.max(min,max)-min+1));
   const threshold=idleRoundEven(player.hp*player.threshold);
   const damageOf=(n,factor,armour)=>Math.max(1,Math.floor(n*factor-armour));
@@ -412,7 +434,7 @@ function combatSimulatorTrip(c) {
     let hp=player.hp,time=Math.min(tripSeconds,player.spawn),progress=0;
     const goalMet=()=>completionGoal&&progress>=completionGoal.count;
     while(hp>0&&time<tripSeconds&&!goalMet()){
-      let targetHP=stats.hitpoints,pa=player.armour,ea=stats.armour||0,chain=0;
+      let targetHP=stats.hitpoints,pa=player.armour,ea=stats.armour||0,chain=0,hasteTurns=0;
       let nextP=time+player.interval,nextE=time+stats.attackSeconds;
       while(hp>0&&targetHP>0&&!goalMet()){
         const next=Math.min(nextP,nextE);
@@ -431,9 +453,14 @@ function combatSimulatorTrip(c) {
           if(completionGoal?.type==='CombatDamageEnemy')progress+=effective;
           if(hit>=ea)ea=0;
         }else{
-          nextE+=stats.attackSeconds;
           enemySwings++;
-          if(random()>=incoming){if(completionGoal?.type==='CombatEvadeAttacks')progress++;continue;}
+          const canApply=harpyHaste&&random()<harpyHaste.chance, hits=random()<incoming;
+          if(harpyHaste){
+            // Native ReapplyEffect returns false for a live TurnCountingEffect.
+            hasteTurns=hasteTurns>0?hasteTurns-1:canApply&&hits?harpyHaste.turns:0;
+          }
+          nextE+=hasteTurns>0?Math.floor(stats.attackSeconds*1000*harpyHaste.multiplier)/1000:stats.attackSeconds;
+          if(!hits){if(completionGoal?.type==='CombatEvadeAttacks')progress++;continue;}
           const hit=damageOf(roll(1,enemyMax),inFactor,pa);
           damageTaken+=Math.min(hp,hit);hp-=hit;
           maxTaken=Math.max(maxTaken,hit);lowest=Math.min(lowest,Math.max(0,hp));

@@ -50,7 +50,19 @@ for(const row of combat){
  const used=find('AttackStance',row.extra.combat.stance.$node.split('/')[1].replace(ns,''));
  const stats=payload.monsters.enemies[enemy.Id];
  assert.equal(stances.length,1);
- assert(!enemy.Attacks?.length&&!enemy.Passives?.length&&!area.Passives?.length&&!area.Effect&&!area.Darkness&&!stats.ward);
+ if(enemy.Id==='Harpy'){
+  assert.equal(area.Id,'ToweringDivide');
+  assert.deepEqual(enemy.Attacks,[{Attack:ns+'RapidDive',Chance:.2}]);
+  const attack=find('Attack','RapidDive');
+  assert.equal(attack.Hits.length,1);
+  assert.equal(attack.Hits[0].Damage[0].Formula.Data.Percent,1);
+  assert.equal(attack.OnHitEffects[0].Effect.Data.Effect,ns+'Haste');
+  assert.equal(attack.OnHitEffects[0].AppliesTo,'Self');
+  const haste=find('TurnCountingEffect','Haste');
+  assert.equal(haste.DefaultTurns,2);
+  assert.equal(haste.Modifiers[0].Value,-.15);
+ }else assert(!enemy.Attacks?.length);
+ assert(!enemy.Passives?.length&&!area.Passives?.length&&!area.Effect&&!area.Darkness&&!stats.ward);
  assert(area.Enemies.includes(ns+enemy.Id));
  assert(row.seconds>0&&/64 continuous/.test(row.note));
  assert(row.extra.combatGear.some(x=>x.$node===row.extra.combat.weapon.$node));
@@ -655,3 +667,8 @@ assert.equal(id(bootSource,'node'),'Miner');
 assert.equal(find('Item','MinersBoots').Capabilities[ns+'Toolbelt'].FitsInSlot,ns+'MiningBoots');
 assert(miningBoots.number<bulkCoal[0].number,'Equip the valid boots after sourcing them and before Smithing coal');
 console.log('PASS Miner source and equipment payback precede the bulk material step');
+
+const newHarpy=options.filter(row=>id(row,'node')==='Harpy'&&row.action==='Complete objective'&&row.seconds>0&&row.extra?.combatGear);
+assert(newHarpy.length>=6,'Cover a useful verified block of Harpy objectives');
+assert(newHarpy.every(row=>row.extra.goal.Type===ns+'CombatKillEnemy'&&/64 continuous/.test(row.note)));
+console.log('PASS Harpy Haste combat checkpoints with skill, area and supply gates');

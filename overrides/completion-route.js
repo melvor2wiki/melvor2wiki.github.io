@@ -1540,7 +1540,7 @@ function* completionRoutePlan(save,profile,done,priority) {
     const fights=combatFights.get(player), key=JSON.stringify([enemy.id,area?.type,area?.id,trials,trip,completionGoal]);
     if(!fights.has(key)){
       if(fights.size>=128)fights.delete(fights.keys().next().value);
-      fights.set(key,combatPlannerFight(enemy,area,player,trials,48172,trip,{completionGoal}));
+      fights.set(key,combatPlannerFight(enemy,area,player,trials,48172,trip,{completionGoal,harpyHaste:features.includes('trial-harpy-haste')}));
     }
     return fights.get(key);
   }
@@ -2204,11 +2204,12 @@ function* completionRoutePlan(save,profile,done,priority) {
         const stances=(enemy.data.Stances||[]).filter(row=>row.Weight>0).map(row=>publicNode('AttackStance',row.Stance)).filter(Boolean);
         if(expectedStyle&&(!stances.length||!stances.every(n=>n.data.CombatStyle===expectedStyle)))return [];
         if(expectedStance&&(!stances.length||!stances.every(n=>n.id===expectedStance)))return [];
-        if(stances.length!==1||enemy.data.Attacks?.length||enemy.data.Passives?.length||stats.ward||
+        const harpy=features.includes('trial-harpy-haste')&&t==='CombatKillEnemy'&&enemy.id===namespaced('Harpy');
+        if(stances.length!==1||(!harpy&&enemy.data.Attacks?.length)||enemy.data.Passives?.length||stats.ward||
           !completionRouteGates(enemy).every(g=>g.some(r=>test(r,enemy))))return [];
         const area=(places.get(enemy.id)||[]).find(n=>n.type==='CombatArea'&&!n.data.Passives?.length&&!n.data.Effect&&
           !n.data.Darkness&&completionRouteGates(n).every(g=>g.some(r=>test(r,n))));
-        return area?[{enemy,area,stats}]:[];
+        return area&&(!harpy||completionHarpyMechanic(enemy,area))?[{enemy,area,stats}]:[];
       }).sort((a,b)=>t==='CombatKillEnemy'?a.stats.hitpoints-b.stats.hitpoints:
         t==='CombatEvadeAttacks'?a.stats.attackSeconds-b.stats.attackSeconds||b.stats.hitpoints-a.stats.hitpoints:
         b.stats.hitpoints-a.stats.hitpoints).slice(0,24);
@@ -2230,6 +2231,22 @@ function* completionRoutePlan(save,profile,done,priority) {
         if(!finished&&(result.deaths>0||(!plan.player.input.food&&result.maxTaken>0)))return [];
         const batches=finished?1:trips, tested={...plan,result:finished?stopped:result}, requirements=huntSupplies(tested,batches);
         if(!requirements||!Number.isFinite(requirements.seconds))return [];
+        if(enemy.id===namespaced('Harpy')&&features.includes('harpy-strict-supplies')){
+          // A fast gear setup is invalid for this route if its food/ammo only comes
+          // from a shop whose Slayer Coin cost has not been modeled.
+          const suppliesReady=requirements.items.every(row=>{
+            const shortage=Math.max(0,Math.ceil(row.Quantity-qty(stock,row.Item)));
+            if(!shortage)return true;
+            const item=publicNode('Item',row.Item);
+            const from=item&&itemOption(item,shortage);
+            if(!from?.seconds||!from.actions||!['CookingRecipe','ArtisanRecipe'].includes(from.node.type)||
+              !completionRouteGates(from.node).every(group=>group.some(req=>test(req,from.node))))return false;
+            const need=recipeCost(from.node,Math.ceil(from.actions));
+            return (need.cost.Items||[]).every(row=>qty(stock,row.Item)>=Math.ceil(row.Quantity*need.count))&&
+              (need.cost.Currencies||[]).every(row=>qty(wallet,row.Currency)>=Math.ceil(row.Quantity*need.count));
+          });
+          if(!suppliesReady)return [];
+        }
         return [{enemy,area,plan:tested,trips:batches,requirements,finished,horizon,duration:batches*tested.result.time+requirements.seconds}];
       }))).sort((a,b)=>a.duration-b.duration);
       const best=options[0];
