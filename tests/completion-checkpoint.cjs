@@ -139,8 +139,11 @@ console.log('PASS dungeon-only kills target the required boss and never borrow a
 if(route.priority.includes('late-pie-family')){
  const tagged=route.steps.filter(row=>row.phase==='Mastery Guild'&&id(row,'guildTask'));
  const order=[...new Set(tagged.map(row=>id(row,'guildTask')))];
- const thievingEnd=order.findLastIndex(task=>task.startsWith('ThievingTask')&&
-   find('MasteryGuildTask',task)?.Goal?.Type!==ns+'ActionGainItemValue');
+ const thievingEnd=order.findLastIndex(task=>{
+   const data=find('MasteryGuildTask',task);
+   return task.startsWith('ThievingTask')&&data?.Goal?.Type!==ns+'ActionGainItemValue'&&
+     !(route.priority.includes('defer-extra=')&&data?.ConditionGoal?.Type===ns+'Level'&&data.ConditionGoal.Data.Level===99);
+ });
  const pies=Array.from({length:13},(_,i)=>'CookingTask'+(72+i));
  assert(thievingEnd>=0);
  assert.deepEqual(order.filter(task=>pies.includes(task)).sort(),pies);
@@ -153,4 +156,35 @@ if(route.priority.includes('late-pie-family')){
  assert(order.indexOf('CookingTask71')<thievingEnd,'Other Cooking tasks keep their original place');
  assert.equal(tagged.filter(row=>id(row,'guildTask')==='CookingTask6'&&row.action.startsWith('Train Cooking')).length,0);
  console.log('PASS pie family stays linked after Thieving; all other Cooking remains in place');
+}
+if(route.priority.includes('dungeon-whole-wave')){
+ const improved=route.steps.filter(row=>row.extra?.waveComparison);
+ assert(improved.length>0,'Expected at least one full-wave equipment improvement');
+ for(const row of improved){
+   const {original,saved,stance}=row.extra.waveComparison;
+   const count=row.extra.actions??row.amount;
+   assert(row.note.startsWith('Wave-by-wave benchmark.'));
+   assert(count>=3&&saved>0&&saved<original);
+   assert(Math.abs(row.seconds/count-(original-saved))<1e-8);
+   const from=find('AttackStance',id({stance},'stance'));
+   const to=find('AttackStance',id(row.extra.combat,'stance'));
+   assert.equal(from.CombatStyle,to.CombatStyle);
+   if(row.extra.style)assert.equal(to.CombatStyle,row.extra.style);
+ }
+ console.log('PASS',improved.length,'same-style wave benchmarks with preserved dungeon goals');
+}
+if(route.priority.includes('defer-extra=')){
+ const caps=route.priority.split('+').find(f=>f.startsWith('defer-extra=')).slice(12).split(',');
+ for(const cap of caps){
+   const [skill,level]=cap.split(':');
+   const training=route.steps.filter(row=>row.phase==='Pre-Guild training'&&row.action.startsWith('Train '+skill+' '));
+   assert(training.length>0&&training.some(row=>row.action.endsWith(' to '+level)));
+   assert(training.every(row=>Number(row.action.split(' ').at(-1))<=Number(level)));
+   const late=route.steps.filter(row=>row.guildTask&&row.action==='Verify guild progress').find(row=>{
+     const g=find('MasteryGuildTask',id(row,'guildTask'))?.ConditionGoal;
+     return g?.Type===ns+'Level'&&g.Data.Level===99&&g.Data.Component.Entity===ns+skill;
+   });
+   assert(late&&late.phase==='Mastery Guild'&&late.seconds===0);
+ }
+ console.log('PASS the later level-99 milestones reuse the mandatory guild training');
 }

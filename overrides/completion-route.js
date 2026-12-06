@@ -1197,7 +1197,7 @@ function* completionRoutePlan(save,profile,done,priority) {
       .sort((a,b)=>b.data.Capabilities['MelvorBase:Food'].BaseHealing-a.data.Capabilities['MelvorBase:Food'].BaseHealing);
     // Compare currently available high-healing and inexpensive food. Exact legality
     // and supported modifiers are checked by the combat model, not assumed here.
-    const foodChoices=gearSearch?[...new Set([foods[0],foods.find(n=>!n.data.Capabilities['MelvorBase:Food'].Bonuses),null])]:[foods[0]];
+    const foodChoices=gearSearch===true?[...new Set([foods[0],foods.find(n=>!n.data.Capabilities['MelvorBase:Food'].Bonuses),null])]:[foods[0]];
     const weapons=(equipment.get(namespaced('Weapon'))||[]).filter(n=>n.data.Capabilities?.['MelvorBase:Weapon']);
     const stats=node=>{
       const row=combatEquipCap(node).Stats;
@@ -1215,7 +1215,7 @@ function* completionRoutePlan(save,profile,done,priority) {
       },0);
       return direct+power+bonus;
     };
-    const gearScore=normalOnly==='offensive'?n=>stats(n)*0.15+offensive(n):stats;
+    const gearScore=normalOnly==='offensive'||gearSearch==='dungeon-offensive'?n=>stats(n)*0.15+offensive(n):stats;
     const gear=new Map();
     for(const slot of (normalOnly==='minimal'?[]:byType.get('EquipmentSlot')||[])){
       if(['Weapon','Ammo'].includes(bare(slot.id))||!completionRouteGates(slot).every(g=>g.some(req=>test(req,slot))))continue;
@@ -1238,7 +1238,7 @@ function* completionRoutePlan(save,profile,done,priority) {
         if (!ammo) continue;
         slots.set(namespaced('Ammo'),ammo);
       }
-      const ammoVariants=gearSearch&&cap.RequiredAmmoType?[...new Set([slots.get(namespaced('Ammo')),
+      const ammoVariants=gearSearch===true&&cap.RequiredAmmoType?[...new Set([slots.get(namespaced('Ammo')),
         ...(equipment.get(namespaced('Ammo'))||[]).filter(n=>[].concat(cap.RequiredAmmoType).includes(combatEquipCap(n).AmmoType))
         .sort((a,b)=>stats(b)-stats(a)).slice(0,2)])]:[slots.get(namespaced('Ammo'))];
       for(const stanceId of stanceIds){
@@ -1263,6 +1263,11 @@ function* completionRoutePlan(save,profile,done,priority) {
     }
     const score=p=>(p.max+p.min)*Math.sqrt(p.accuracy)*Math.sqrt(p.power)/p.interval;
     candidates.sort((a,b)=>score(b)-score(a));
+    if(typeof gearSearch==='string'&&gearSearch.startsWith('dungeon-')){
+      // Diversify by real weapon and attack profile, not by duplicate consumable slots.
+      return [...Map.groupBy(candidates,p=>[p.input.weapon.id,p.input.stance.id,p.input.spell?.id||''].join('/')).values()]
+        .map(rows=>rows[0]).slice(0,Number(features.find(f=>f.startsWith('dungeon-candidates='))?.split('=')[1])||20);
+    }
     const tested=gearSearch?[...Map.groupBy(candidates,p=>[p.style,p.input.food?.id||'',p.input.slots.get(namespaced('Ammo'))?.id||''].join('/')).values()]
       .flatMap(rows=>rows.slice(0,2)):priority==='rare-first'||armourBenchmark(enemy)?
       [...Map.groupBy(candidates,p=>p.style).values()].flatMap(rows=>rows.slice(0,8)):candidates.slice(0,8);
@@ -1472,9 +1477,61 @@ function* completionRoutePlan(save,profile,done,priority) {
       const eligible=wave.Enemies.filter(row=>row.Weight>0);
       return eligible.length===1&&eligible[0].Enemy===restriction.enemy.id;
     });
-    const first=enemy&&targetGuaranteed&&setupFor(enemy,node,restriction?.style,restriction?.requiredStance);
-    const raw=first&&combatPlannerRun({node,kind:'dungeon'},first.player,new Map(),first.result.trials?64:0);
-    const combined=raw&&(!required||raw.parts.every(({row})=>row.trials||row.probability>=.01))?raw:null;
+    let first=enemy&&targetGuaranteed&&setupFor(enemy,node,restriction?.style,restriction?.requiredStance);
+    const valid=raw=>raw&&(!required||raw.parts.every(({row})=>row.trials||row.probability>=.01));
+    const evaluate=plan=>combatPlannerRun({node,kind:'dungeon'},plan.player,new Map(),plan.result.trials?64:0);
+    const raw=first&&evaluate(first);
+    let combined=valid(raw)?raw:null;
+    const benchmarkOnly=combined?.parts.every(({row})=>!row.trials);
+    let waveComparison=null;
+    if(features.includes('dungeon-whole-wave')&&count>=3&&benchmarkOnly){
+      const modes=features.includes('dungeon-defence-only')?['dungeon-defensive']:['dungeon-defensive','dungeon-offensive'];
+      const playerKey=p=>[...p.input.slots.values()].map(item=>item.id).join('/')+'|'+p.input.stance.id+'|'+p.input.spell?.id;
+      const current=first.player;
+      const resourceKey=p=>JSON.stringify([p.ammo?.id,p.input.food?.id,p.runes]);
+      const allowed=new Set();
+      const bounds=p=>[p.hp,p.armour,p.threshold,p.heal,p.eatLimit];
+      const currentBounds=bounds(current);
+      const comparable=p=>p.style===current.style&&resourceKey(p)===resourceKey(current)&&
+        ![...p.unsupported].some(key=>!current.unsupported.has(key))&&
+        (!features.includes('dungeon-preserve-armour')||bounds(p).every((v,i)=>!Number.isFinite(currentBounds[i])||v>=currentBounds[i]));
+      const attempts=(row,p)=>Math.max(0,(row.time-(p.spawn||0))/p.interval);
+      // A normal-hit comparison is not a survival simulation. Exclude choices
+      // that increase modeled incoming damage across the full clear.
+      const expectedIncoming=(r,p)=>{
+        const stats=payload.monsters.enemies[bare(r.node.id)];
+        if(!(stats?.attackSeconds>0)||!stats.maxHits?.length)return Infinity;
+        const stance=publicNode('AttackStance',r.node.data.Stances?.[0]?.Stance)?.data;
+        const triangle=idleData().data('CombatTriangleBonus',p.style+'Vs'+bare(stance?.CombatStyle));
+        const mod=name=>triangle?.Bonuses?.Component?.find(x=>x.Stat?.Name===name&&bare(x.LocalContext?.Component?.Component)==='Player')?.Value||0;
+        const protection=p.protection(r.node.data.DamageType);
+        const resist=idleClamp(idleClamp(protection/Math.max(1,stats.powerRating+protection)+(p.resistance||0),.7)*(1+mod('ResistanceCombatTriangle')),1);
+        const max=Math.max(1,Math.floor(stats.maxHits[0].maxHit*(1+mod('MaxHitCombatTriangle'))));
+        const round=Math.max(1,(1+max)/2*(1+p.defenceMod)*(1-resist));
+        return r.incoming*Math.max(0,r.time-(p.spawn||0))/stats.attackSeconds*round;
+      };
+      const original=combined;
+      const damageBudget=original.parts.reduce((sum,{row,weight})=>sum+expectedIncoming(row,current)*weight,0);
+      for(const mode of modes)
+        for(const candidate of setupFor(enemy,node,restriction?.style||namespaced(current.style),restriction?.requiredStance,null,false,0,false,mode)){
+          const key=playerKey(candidate);
+          if(allowed.has(key)||!comparable(candidate))continue;
+          allowed.add(key);
+          // Both sides use exactly the same normal-attack benchmark; retain uncertainty.
+          const plan={player:candidate,result:{trials:0}};
+          const next=evaluate(plan);
+          if(!valid(next)||!(next.time<combined.time)||next.parts.length!==original.parts.length||
+            !Number.isFinite(damageBudget)||next.parts.reduce((sum,{row,weight})=>sum+expectedIncoming(row,candidate)*weight,0)>damageBudget+1e-8)continue;
+          if(original.parts.some(({row},i)=>{
+            const other=next.parts[i].row;
+            return !other.benchmark||other.probability<.01||expectedIncoming(other,candidate)>1.1*expectedIncoming(row,current)+1e-8||
+              (current.ammo||current.runes.length)&&attempts(other,candidate)>attempts(row,current)+1e-8;
+          }))continue;
+          waveComparison={original:original.time,saved:original.time-next.time,checked:allowed.size,weapon:current.input.weapon,stance:current.input.stance};
+          combined=next;
+          first=plan;
+        }
+    }
     let estimate=null;
     if(combined?.parts?.length&&combined.parts.every(({row})=>row.trials&&row.deaths===0)){
       const total=key=>combined.parts.reduce((sum,{row,weight})=>sum+weight*row[key],0);
@@ -1482,7 +1539,7 @@ function* completionRoutePlan(save,profile,done,priority) {
     }
     const timed=useCombatModel(estimate,count);
     add(item?'Clear until drop':'Clear dungeon',node,{target:item||restriction?.enemy,amount:item?amount:count,seconds:combined?.time!=null?combined.time*count:null,
-      extra:{method,actions:item?count:null,combat:combined?first.player.input:null,
+      extra:{method,actions:item?count:null,combat:combined?first.player.input:null,waveComparison,
         style:restriction?.style,stance:publicNode('AttackStance',restriction?.requiredStance)},
       note:timed?'64 trials per wave option with this set. Check supplies and worst-case damage before idling.':
         combined?'Wave-by-wave benchmark. Specials and deaths may change this estimate.':required?
@@ -1933,13 +1990,16 @@ function* completionRoutePlan(save,profile,done,priority) {
   const earlyGuild=priority==='balanced'||overlapGuild;
   const earlyLevel=overlapGuild?85:65;
   const deferSkill=features.find(x=>x.startsWith('defer='))?.slice(6).split(':')||[];
+  const moreTraining=features.find(x=>x.startsWith('defer-extra='))?.slice(12).split(',')||[];
+  const deferredTraining=new Map([deferSkill,...moreTraining.map(x=>x.split(':'))]
+    .filter(([id,cap])=>order.includes(id)&&Number(cap)>0&&Number(cap)<99).map(([id,cap])=>[id,Number(cap)]));
   const phases=[
     ['Act 1',storyQuests.get('Act1')?.length||0,7],
     ['Act 2',storyQuests.get('Act2')?.length||0,4],
     ['Side quests',sideQuests.length,4],
-    ...(earlyGuild?[['Level '+earlyLevel,order.length,12]]:[[deferSkill.length?'Pre-Guild training':'Level 99',order.length,23]]),
+    ...(earlyGuild?[['Level '+earlyLevel,order.length,12]]:[[deferredTraining.size?'Pre-Guild training':'Level 99',order.length,23]]),
     ['Mastery Guild',byGroup.get('guild').length,43],
-    ...(earlyGuild?[['Level 99',order.length,11]]:deferSkill.length?[['Level 99',1,2]]:[]),
+    ...(earlyGuild?[['Level 99',order.length,11]]:deferredTraining.size?[['Level 99',deferredTraining.size,2]]:[]),
     ['Item collection',byGroup.get('items').length,13],
     ['Monster collection',byGroup.get('monsters').length,5],
     ['Pet cleanup',byGroup.get('pets').length,1]
@@ -1970,8 +2030,8 @@ function* completionRoutePlan(save,profile,done,priority) {
     yield progress();
   }
   function* finishSkills(target){
-    phase=deferSkill.length&&!earlyGuild?'Pre-Guild training':'Level '+target;
-    for(const id of order){train(id,id===deferSkill[0]?Number(deferSkill[1]):target);completed++;yield progress();}
+    phase=deferredTraining.size&&!earlyGuild?'Pre-Guild training':'Level '+target;
+    for(const id of order){train(id,!earlyGuild?(deferredTraining.get(id)??target):id===deferSkill[0]?Number(deferSkill[1]):target);completed++;yield progress();}
   }
   function rareGuildTasks(rows){
     const scarce=new Set([...sources].filter(([,entry])=>entry.rolls.length&&entry.rolls.every(method=>
@@ -2040,9 +2100,9 @@ function* completionRoutePlan(save,profile,done,priority) {
   const ordinary=standard.filter(row=>!delayed.has(row));
   if(later.length)ordinary.splice(ordinary.findLastIndex(row=>bare(row.skill?.id)==='Thieving')+1,0,...later);
   const lateLevel=features.includes('cooking-level-after-guild')?
-    ordinary.filter(row=>bare(row.skill?.id)==='Cooking'&&!row.node.data.Goal&&!row.node.data.TriggerGoal&&
+    ordinary.filter(row=>(bare(row.skill?.id)==='Cooking'||moreTraining.some(entry=>entry.split(':')[0]===bare(row.skill?.id)))&&!row.node.data.Goal&&!row.node.data.TriggerGoal&&
       bare(row.node.data.ConditionGoal?.Type)==='Level'&&row.node.data.ConditionGoal.Data.Level===99&&
-      bare(row.node.data.ConditionGoal.Data.Component?.Entity)==='Cooking'):[];
+      bare(row.node.data.ConditionGoal.Data.Component?.Entity)===bare(row.skill?.id)):[];
   const deferredGuild=[...ordinary.filter(row=>!lateLevel.includes(row)),...lateLevel,...orderedGuild.filter(isThievingValue)];
   for(const [i,row] of (priority==='rare-first'?rareGuildTasks(guildRows):deferredGuild).entries()){
     guild(row);
@@ -2050,7 +2110,7 @@ function* completionRoutePlan(save,profile,done,priority) {
     if(i%36===0||i===guildRows.length-1)yield progress();
   }
   if(earlyGuild)yield* finishSkills(99);
-  else if(deferSkill.length){phase='Level 99';train(deferSkill[0],99);completed++;yield progress();}
+  else if(deferredTraining.size){phase='Level 99';for(const skill of deferredTraining.keys()){train(skill,99);completed++;yield progress();}}
   phase='Item collection';
   for(const [i,row] of byGroup.get('items').entries()) {
     if(!memo('items',row)&&!found.has(row.node.id)){
