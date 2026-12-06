@@ -1873,7 +1873,10 @@ function* completionRoutePlan(save,profile,done,priority) {
           }
           const stats=actionStats(n), ingredients=inputs(n).Items||[];
           if(!(stats.seconds>0))return null;
-          if(features.includes('griffin-batch-quote')&&id==='Beastcrafting'&&bare(d.Subcategory)==='BeastcraftingGriffinWeapons'){
+          if(id==='Beastcrafting'&&(
+              features.includes('griffin-batch-quote')&&bare(d.Subcategory)==='BeastcraftingGriffinWeapons'||
+              features.includes('beast-matched-quotes')&&t==='ArtisanCompleteStep'&&
+              ['BeastcraftingShields','BeastcraftingWildebeastWeapons'].includes(bare(d.Subcategory||'')))){
             const scale=scaleFor(n);
             if(!(scale>0))return null;
             const repetitions=Math.ceil(count/scale), batch=recipeCost(n,repetitions);

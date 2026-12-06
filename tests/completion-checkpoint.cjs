@@ -239,6 +239,22 @@ if(route.priority.includes('griffin-batch-quote')){
  console.log('PASS all four Griffin weapon goals retain priced, category-matched recipe batches');
 }
 
+if(route.priority.includes('beast-matched-quotes')){
+ for(const [suffix,sub] of [[72,'BeastcraftingShields'],[82,'BeastcraftingWildebeastWeapons'],
+   [83,'BeastcraftingWildebeastWeapons'],[84,'BeastcraftingWildebeastWeapons']]){
+   const task='BeastcraftingTask'+suffix;
+   const rows=route.steps.filter(row=>id(row,'guildTask')===task);
+   const completed=rows.find(row=>row.action==='Complete objective'&&id(row,'target')===task);
+   assert(completed?.seconds>0);
+   const recipe=find('ArtisanRecipe',id(completed,'node'));
+   assert.equal(recipe.Subcategory,ns+sub);
+   assert.equal(completed.extra.goal.Type,ns+'ArtisanCompleteStep');
+   assert.equal(completed.amount,Math.ceil(completed.extra.count/recipe.Steps));
+   assert(rows.filter(row=>row.action==='Obtain').every(row=>row.seconds>0&&row.number<completed.number));
+ }
+ console.log('PASS four Beastcrafting tasks retain priced, category-matched recipe batches');
+}
+
 if(route.priority.includes('early-gem-heads')){
  const purchases=route.steps.filter(row=>row.action==='Buy upgrade'&&id(row,'node')?.endsWith('PickaxeHead'));
  for(const row of purchases){

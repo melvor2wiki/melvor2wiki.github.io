@@ -112,12 +112,13 @@ function completionGuideRoutePriority(published,hasSave) {
   if(!published.split('+').includes('griffin-batch-quote'))return published;
   // Deferring Beastcrafting also changes other skill inventories. The tested
   // fresh order has full coverage; keep the conservative order for saves.
+  const deferHerblore=published.split('+').includes('beast-matched-quotes');
   return published.split('+').flatMap(flag=>{
-    if(flag==='griffin-batch-quote')return [];
+    if(flag==='griffin-batch-quote'||flag==='beast-matched-quotes')return [];
     if(!flag.startsWith('defer-extra='))return [flag];
     // Keep the later Runecrafting cap on imported saves: the earlier cap
     // only improved the fresh route in the paired benchmark.
-    const remaining=flag.slice(12).split(',').filter(rule=>!rule.startsWith('Beastcrafting:'))
+    const remaining=flag.slice(12).split(',').filter(rule=>!rule.startsWith('Beastcrafting:')&&!(deferHerblore&&rule.startsWith('Herblore:')))
       .map(rule=>rule==='Runecrafting:87'?'Runecrafting:91':rule);
     return remaining.length?['defer-extra='+remaining.join(',')]:[];
   }).join('+');
