@@ -1165,6 +1165,28 @@ function* completionRoutePlan(save,profile,done,priority) {
         // Move it before the bulk Coal batches to benefit from its Shatter chance.
         astrology(major);
       }
+      if(features.includes('early-miners-boots')){
+        const boots=publicNode('Item','MinersBoots');
+        const miner=publicNode('ThievingRecipe','Miner');
+        const cap=boots?.data.Capabilities?.[namespaced('Toolbelt')];
+        const unlocked=n=>n&&completionRouteGates(n).every(group=>group.some(req=>test(req,n)));
+        const vacant=(game.EntityConfig[namespaced('Mining')]?.ToolbeltSlots||[])
+          .map(({Id})=>publicNode('ToolbeltSlot',Id))
+          .some(slot=>slot?.data.FitsType===cap?.FitsInSlot&&unlocked(slot)&&
+            (!toolSlots.has('Mining/'+slot.id)||toolSlots.get('Mining/'+slot.id)===namespaced('WarmBoots')));
+        if(boots&&cap&&vacant&&!equipped.has(boots.id)&&unlocked(boots)&&(cap.Requirements||[]).every(r=>test(r,boots))){
+          if(features.includes('train-miners-boots')&&level('Thieving')<61&&!qty(stock,boots.id)&&
+             completionRouteGates(miner).every(group=>group.some(req=>test(req,miner)||
+               bare(req.Type)==='Level'&&req.Data.Component?.Entity===namespaced('Thieving')&&req.Data.Level===61))){
+            train('Thieving',61);
+          }
+          const route=unlocked(miner)&&itemOption(boots,1,'Thieving');
+          if(qty(stock,boots.id)>=1||route?.node===miner&&route.seconds>0&&obtain(boots,1,'Thieving')){
+            add('Equip in toolbelt',boots,{seconds:1,note:'Equip the Mining boots before collecting the bulk Smithing materials.'});
+            equipModeled(boots,'Mining');
+          }
+        }
+      }
     }
     let option=itemOption(item,remaining,forceSkill);
     if(features.includes('prefer-verified-spectre-upgrade')&&phase==='Item collection'&&!forceSkill&&
