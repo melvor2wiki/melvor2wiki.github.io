@@ -3096,6 +3096,65 @@ function* completionRoutePlan(save,profile,done,priority) {
         note:t==='CookRecipe'&&outputGoal?'Expected attempt count accounts for failed cooks. Stop at the actual output target.':''});
       return seconds!=null;
     }
+    if(features.includes('native-snare-standalone')&&activeGuild===owner&&
+       ['HuntingTask92','HuntingTask93','HuntingTask94','HuntingTask95','HuntingTask96','HuntingTask97'].includes(bare(owner.id))&&t==='HuntingTrapAnimal'&&
+       d.WithoutFail&&!d.UsingBait&&!d.Species&&!d.Conditions?.length&&id==='Hunting'&&
+       bare(d.Component?.Component)==='Action'&&['BushlandRabbit','WildBoar'].includes(bare(d.Animal))&&
+       Number.isSafeInteger(count)&&count>0&&count<=400){
+      const animal=publicNode('HuntingAnimal',d.Animal), cfg=animal?.data;
+      const location=cfg&&publicNode('HuntingLocation',cfg.Location);
+      const tool=cfg&&publicNode('HuntingTool',cfg.Tool);
+      const trap=publicNode('Item','BasicSnare'), cap=trap?.data.Capabilities?.[namespaced('HuntingTrap')];
+      const trapRecipe=publicNode('ArtisanRecipe','BasicSnare'), string=publicNode('ArtisanRecipe','String');
+      const opened=node=>node&&completionRouteGates(node).every(group=>group.some(req=>{
+        const q=req.Data||{}, skill=bare(q.Component?.Entity);
+        return bare(req.Type)==='Level'&&bare(q.Component?.Component)==='Experience'&&
+          (save?.skills.get(skill)||0)+qty(modeledXP,skill)>=trainingXP(q.Level);
+      }));
+      const ingredient=(node,rows)=>!node.data.Ingredients?.Currencies?.length&&
+        (node.data.Ingredients?.Items||[]).length===rows.length&&
+        rows.every(([item,q])=>node.data.Ingredients.Items.some(x=>x.Item===namespaced(item)&&x.Quantity===q));
+      const product=(node,item,q)=>node.data.Products?.length===1&&node.data.Products[0].Item===namespaced(item)
+        &&node.data.Products[0].Quantity===q&&node.data.Products[0].Chance===1;
+      const advance=cap?.FailBonuses?.[0];
+      if([animal,location,tool,trap,trapRecipe,string].every(opened)&&cfg.BaseTrapSuccessChance===.4&&
+         cfg.BaseTrackSuccessChance===.5&&!cfg.IsScarySpider&&cap?.TrapType===cfg.TrapType&&
+         !cap.TrapBonuses?.length&&cap.FailBonuses?.length===1&&advance.Stat?.Name==='FlatTrappingSuccessChance'&&
+         advance.Value===.02&&!advance.Scaling&&!advance.Condition&&!advance.FromContext&&
+         ingredient(trapRecipe,[['Stick',2],['String',3],['Stone',1]])&&product(trapRecipe,'BasicSnare',1)&&
+         ingredient(string,[['Flax',1]])&&product(string,'String',3)&&trapRecipe.data.Steps===1&&string.data.Steps===1){
+        const p=cfg.BaseTrapSuccessChance;
+        const expectedCatches=count/p,horizon=Math.ceil(expectedCatches+Math.sqrt(199*count*(1-p)/(p*p)));
+        const reserve=Math.ceil(horizon/p+Math.sqrt(199*horizon*(1-p)/(p*p)));
+        const rows=[['Stick',2*reserve,'WoodcuttingRecipe','SpikemossShrub'],['Flax',reserve,'WoodcuttingRecipe','FlaxBush'],
+          ['Stone',reserve,'MiningRecipe','Stone']].map(([key,q,type,source])=>{
+          const item=publicNode('Item',key), node=publicNode(type,source);
+          if(!item||!opened(node)||inputs(node).Items?.length||inputs(node).Currencies?.length)return null;
+          const matches=candidatesFor(item.id,skillFor(node)).filter(row=>row.node===node&&row.method?.low===1&&row.method?.high===1&&row.method?.p>0);
+          if(matches.length!==1)return null;
+          const timing=itemOption(item,q,skillFor(node),new Set(),matches[0]);
+          return timing?.node===node&&timing.seconds>0&&Number.isFinite(timing.seconds)?{item,node,q,seconds:timing.seconds}:null;
+        });
+        if(rows.every(Boolean)&&[trapRecipe,string].every(n=>n.data.BaseInterval>0)){
+          const track=(cfg.BaseMinTrackInterval+cfg.BaseMaxTrackInterval)/2000;
+          const initial=(cfg.BaseMinTrackingSteps+cfg.BaseMaxTrackingSteps)/2,q=1-cfg.BaseTrackSuccessChance;
+          const trapTime=(cfg.BaseMinTrapInterval+cfg.BaseMaxTrapInterval)/2000;
+          let attempts=0,tail=1;
+          for(let k=0;k<=Math.ceil((1-p)/.02)+1&&tail>0;k++){attempts+=tail;tail*=1-Math.min(1,p+k*.02);}
+          const mean=location.data.BaseSurveyInterval*(1+q+q*q)/1000+initial*track+trapTime*attempts+
+            (attempts-1)*cfg.BaseMinTrackingSteps*track;
+          const seconds=expectedCatches*mean+Math.max(0,4*cfg.BaseMaxTrackingSteps-initial)*track;
+          const supply=rows.reduce((sum,r)=>sum+r.seconds,0)+reserve*(trapRecipe.data.BaseInterval+string.data.BaseInterval)/1000;
+          add('Complete Hunting objective',animal,{target:owner,amount:count,seconds:seconds+supply,
+            extra:{goal,count,snareStandalone:{reserve,supply,seconds,rows,trapRecipe,string}},
+            note:'Use '+tool.name+' and Basic Snares. Stock up to '+reserve+
+              ' snares from '+2*reserve+' sticks, '+reserve+' flax (craft into string), and '+reserve+
+              ' stones. This timed reserve assumes no supplies and covers at least 99% of modeled runs. Restock only if needed. Only first-attempt catches count; use the in-game counter.'});
+          // Keep the existing route's downstream inventory, levels and Guild credit unchanged.
+          return false;
+        }
+      }
+    }
     add('Complete objective',owner,{extra:{goal,count},note:'Follow the exact trigger and targets shown here.'});
   }
   function shopPurchase(node,count=node.data.DefaultBuyLimit||1,payback=null) {
