@@ -128,6 +128,11 @@ function combatPlannerBuild(input) {
       if (scope.AttackStance && scope.AttackStance!==input.stance.id) continue;
       const entity=bare(scope.Component?.Entity||''), component=bare(scope.Component?.Component||'');
       const combatSkills=['Attack','Strength','Defence','Hitpoints','Ranged','Magic','Prayer','Slayer'];
+      // Model keeps charging the full base rune cost. An unconditional
+      // negative flat rune cost cannot increase the supply needed.
+      if(input.conservativeRuneCost&&name==='FlatRuneCost'&&m.Value<0&&scope.Rune&&
+        entity==='Combat'&&component==='MagicSpells'&&!m.Condition&&!m.Scaling&&!m.FromContext&&
+        Object.entries(scope).every(([key,value])=>value==null||['Component','Spell','Element','Rune'].includes(key)))continue;
       if (other.has(name)) continue;
       if (name==='AttackDamageNegationChance' && m.Value>=0) continue;
       if (name==='PercentXPGained' && component==='Experience') {

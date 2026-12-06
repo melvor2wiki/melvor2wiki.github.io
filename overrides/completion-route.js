@@ -1194,7 +1194,7 @@ function* completionRoutePlan(save,profile,done,priority) {
       weapon.id,stance.id,spell?.id,food?.id,tier,breakableArmourBenchmark]);
     if(!combatBuilds.has(key)){
       if(combatBuilds.size>=256)combatBuilds.delete(combatBuilds.keys().next().value);
-      combatBuilds.set(key,combatPlannerBuild({levels,equipment:[...slots.values()],slots,weapon,stance,spell,food,tier,breakableArmourBenchmark}));
+      combatBuilds.set(key,combatPlannerBuild({levels,equipment:[...slots.values()],slots,weapon,stance,spell,food,tier,breakableArmourBenchmark,conservativeRuneCost:features.includes('conservative-rune-discount')}));
     }
     return combatBuilds.get(key);
   }

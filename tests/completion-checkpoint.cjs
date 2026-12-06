@@ -204,6 +204,22 @@ if(route.priority.includes('defer-extra=')){
  console.log('PASS the later level-99 milestones reuse the mandatory guild training');
 }
 
+if(route.priority.includes('conservative-rune-discount')){
+ for(let suffix=77;suffix<=89;suffix++){
+  const g='DefenceTask'+suffix, source=find('MasteryGuildTask',g);
+  const row=route.steps.find(s=>id(s,'guildTask')===g&&s.action==='Complete objective');
+  assert(row?.seconds>0&&row.note.includes('64 continuous'));
+  const weapon=id(row.extra.combat,'weapon'), spell=id(row.extra.combat,'spell');
+  assert(weapon&&spell);
+  assert.equal(id(row.extra.combat,'stance'),'Defensive');
+  assert.equal(row.extra.style,ns+'Magic');
+  const level=payload.monsters.enemies[id(row,'node')].combatLevel;
+  const limit=source.Goal.Data.Conditions.find(c=>c.Type===ns+'EnemyCombatLevelCondition').Data;
+  assert(level>=limit.MinCombatLevel&&level<=limit.MaxCombatLevel);
+ }
+ console.log('PASS thirteen Focused magic objectives use legal level bands and keep rune charges');
+}
+
 if(route.priority.includes('native-heist-milestones')){
  const vault=find('ThievingRecipe','PalaceVault');
  const bonus=find('ThievingHeistBonus','PalaceVault1');
