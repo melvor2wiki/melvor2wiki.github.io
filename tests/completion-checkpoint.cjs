@@ -218,6 +218,30 @@ if(route.priority.includes('native-astral-offerings')){
  }
  console.log('PASS six Astral Offerings estimates use recipe tier and nominal step odds');
 }
+if(route.priority.includes('native-guild-technique-batches')){
+ const targets=['Rappelling|0|33','Balancing|0|25','Balancing|25|40','Evading|20|25','Evading|25|35','Evading|35|40'];
+ const levels=Array.from({length:40},(_,i)=>{
+   const l=i+1,x=Math.pow(2,1/3.25);
+   return Math.floor((l*l-l+600*(Math.pow(2,l/3.25)-x)/(x-1))/6);
+ });
+ for(const spec of targets){
+   const [tech,from,to]=spec.split('|');
+   const rows=route.steps.filter(row=>row.extra?.technique===tech&&row.extra.targetLevel===Number(to));
+   assert(rows.length>=2);
+   const count=rows.reduce((sum,row)=>{
+     const course=find('AgilityCourse',id(row,'node')), path=find('AgilityCoursePath',id(row,'target'));
+     assert(row.seconds>0&&course.GivesTechniqueXP&&course.Paths.includes(ns+path.Id));
+     assert(path.Obstacles.every(x=>find('AgilityObstacle',x.slice(ns.length)).Technique===ns+tech));
+     return sum+row.amount*path.BaseTechniqueExperience;
+   },0);
+   assert(count+(levels[from-1]||0)>=levels[to-1]);
+   if(tech!=='Evading'||to!=='40'){
+     const first=rows[0]; const food=route.steps[first.number-2];
+     assert(food.action==='Reserve healing food'&&food.seconds>0);
+   }
+ }
+ console.log('PASS six advanced technique phases have exact path XP and separate healing supplies');
+}
 if(route.priority.includes('native-mq14-techniques')){
  const rows=route.steps.filter(row=>id(row.context||{},'quest')==='MQ14'&&row.context.step===1&&row.context.task===1);
  const training=rows.filter(row=>/^Train (Climbing|Jumping|Evading) on Simple Path$/.test(row.action));
