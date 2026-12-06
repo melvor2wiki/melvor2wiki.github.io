@@ -594,14 +594,19 @@ for(const row of route.steps){
  if(!data)continue;
  const old=studyCounts.get(key)||0;
  if(/^Train Astrology /.test(row.action)||row.action==='Study constellation'){
-  const gained=row.amount*data.BaseKnowledge;
+  const priorMinor=minorCounts.get(key)||0;
+  const bonus=data.PerMinorNodeBonuses.Component.find(mod=>mod.Stat.Name==='PercentKnowledge').Value;
+  const rate=data.BaseKnowledge*(1+bonus*priorMinor);
+  const studyCount=row.action==='Study constellation'?row.extra.studyCount:row.amount;
+  const gained=studyCount*rate;
   assert(gained>0&&row.seconds>0&&Number.isFinite(gained));
+  if(row.action==='Study constellation')assert.equal(row.extra.knowledgeRate,rate);
   studyCounts.set(key,old+gained);
  }
  if(row.action==='Unlock minor node'){
   const index=minorCounts.get(key)||0;
   assert(data.MinorNodes.includes(ns+id(row,'target')));
-  assert(index<data.MinorNodeUnlockKnowledge.length&&old>=data.MinorNodeUnlockKnowledge[index],
+  assert(index<data.MinorNodeUnlockKnowledge.length&&old+1e-8>=data.MinorNodeUnlockKnowledge[index],
    'A minor node must spend an unused choice on the same constellation');
   minorCounts.set(key,index+1);
  }
@@ -625,3 +630,15 @@ for(const row of mqObservation){
  assert(node.Events.includes(ns+ev.Id)&&ev.Chance===.005&&row.seconds>0);
 }
 console.log('PASS Astrology knowledge by constellation and exact MQ14 event rates');
+
+const milestoneIds=new Set(Array.from({length:12},(_,i)=>'AstrologyTask'+(i+7)));
+const milestones=route.steps.filter(row=>milestoneIds.has(id(row,'guildTask'))&&row.action==='Verify guild progress');
+assert.equal(milestones.length,12,'The twelve cumulative milestones are counted when the required nodes are already active');
+for(const row of milestones){
+ assert.equal(row.seconds,0,'Completed node-count checkpoints must not request repeat work');
+ const condition=find('MasteryGuildTask',id(row,'guildTask')).ConditionGoal.Data;
+ const isMajor=condition.Statistic===ns+'AstrologyTotalMajorNodesUnlocked';
+ const earlier=route.steps.filter(r=>r.number<row.number&&r.action==='Unlock '+(isMajor?'major':'minor')+' node');
+ assert(earlier.length>=condition.Value,'The objective cannot be assumed complete before the actual unlocks');
+}
+console.log('PASS local Minor node bonus and no duplicate Astrology milestone work');

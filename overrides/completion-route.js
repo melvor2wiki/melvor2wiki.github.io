@@ -130,9 +130,17 @@ function* completionRoutePlan(save,profile,done,priority) {
   };
   let activeGoalId=null;
   const stat=(map,statistic,key,id)=>qty(map,id)+(profile?.statistic({Statistic:namespaced(statistic),[key]:id})||0);
+  const totalNodeKind=d=>d?.Statistic===namespaced('AstrologyTotalMajorNodesUnlocked')?'Major':
+    d?.Statistic===namespaced('AstrologyTotalMinorNodesUnlocked')?'Minor':null;
   function test(req,n) {
     const d=req.Data||{}, t=bare(req.Type);
     if (t==='Level') return level(d.Component?.Entity)>=(d.Level||1);
+    if(t==='ValueStatistic'&&features.includes('credit-astrology-node-totals')&&totalNodeKind(d)){
+      const kind=totalNodeKind(d), count=(byGroup.get('astrology')||[]).filter(row=>row.node.data.NodeType===kind&&
+        (finished.has(row.node.key)||profile?.nodes.has(row.node.id))).length;
+      return count>=d.Value||Boolean(profile?.test(req,n));
+    }
+
     if (t==='QuestComplete'||t==='QuestCompleted') return finished.has('Quest/'+d.Quest)||save?.quests.get(d.Quest)?.status===3;
     if(t==='QuestTaskGoalActive'&&features.includes('native-quest-display-goal')&&activeQuest?.id===d.Quest&&
       Number(d.Step)===activeStep&&Number(d.Task)===activeTask&&
@@ -882,7 +890,16 @@ function* completionRoutePlan(save,profile,done,priority) {
   function knowledgePerStudy(n) {
     // The verified build only defines nonnegative Knowledge modifiers.
     // Use the guaranteed base quantity; ignore optional bonuses until fully modelled.
-    return n.data.BaseKnowledge||0;
+    const base=n.data.BaseKnowledge||0;
+    if(!features.includes('native-astrology-minor-knowledge'))return base;
+    const unlocked=n.data.MinorNodes.filter(id=>finished.has('AstrologyNode/'+id)||profile?.nodes.has(id)).length;
+    const amount=(n.data.PerMinorNodeBonuses?.Component||[]).filter(mod=>{
+      const c=mod.LocalContext||{};
+      return mod.Stat?.Name==='PercentKnowledge'&&mod.Value>0&&!mod.Condition&&!mod.Scaling&&!mod.FromContext&&
+        c.Component?.Entity===namespaced('Astrology')&&c.Component?.Component==='Action'&&c.Constellation===n.id&&!c.Event;
+    }).reduce((sum,m)=>sum+m.Value,0);
+    // Each activated minor node adds this constellation's local bonus, not a global one.
+    return base*(1+unlocked*amount);
   }
   function recordAction(node,count,estimate=true,trackLoot=true) {
     recordCookingWorth(node,count);
@@ -2442,11 +2459,12 @@ function* completionRoutePlan(save,profile,done,priority) {
     const threshold=parent.data.MinorNodeUnlockKnowledge?.[index];
     const current=study.has(parent.id)?study.get(parent.id):save?.astrology.get(parent.id)?.knowledge||0;
     if (!major && threshold>current) {
-      const studies=parent.data.BaseKnowledge>0?Math.ceil((threshold-current)/parent.data.BaseKnowledge):null;
+      const known=features.includes('native-astrology-study-reuse')?knowledgePerStudy(parent):parent.data.BaseKnowledge;
+      const studies=known>0?Math.ceil((threshold-current)/known):null;
       const a=actionStats(parent);
       const share=features.includes('native-astrology-study-reuse')&&studies>0&&a.seconds>0&&a.earned>0&&
         completionRouteGates(parent).every(group=>group.some(req=>test(req,parent)));
-      add('Study constellation',parent,{amount:threshold-current,target:node,extra:{knowledge:true},
+      add('Study constellation',parent,{amount:Math.ceil(threshold-current),target:node,extra:{knowledge:true,studyCount:studies,knowledgeRate:known},
         seconds:share?studies*a.seconds:(studies>0&&parent.data.BaseInterval>0)?studies*parent.data.BaseInterval/1000:null,
         note:'Continue until the constellation has '+number(threshold)+' Knowledge.'+
           (share?' Earlier training on this constellation counts toward the threshold.':'')});
@@ -2693,7 +2711,12 @@ function* completionRoutePlan(save,profile,done,priority) {
     bare(publicNode('Pet',row.node.data.ConditionGoal.Data.Pet)?.data.Trigger?.Type)==='ChancePerExperience';
   const optimizedGuild=features.includes('late-guild-pets')?
     [...deferredGuild.filter(row=>!waitForPet(row)),...deferredGuild.filter(waitForPet)]:deferredGuild;
-  for(const [i,row] of (priority==='rare-first'?rareGuildTasks(guildRows):optimizedGuild).entries()){
+  const nodeTotalGuild=row=>features.includes('credit-astrology-node-totals')&&
+    bare(row.skill?.id)==='Astrology'&&!row.node.data.Goal&&!row.node.data.TriggerGoal&&!row.node.data.LinkedTask&&
+    bare(row.node.data.ConditionGoal?.Type)==='ValueStatistic'&&Boolean(totalNodeKind(row.node.data.ConditionGoal?.Data));
+  const guildOrder=priority==='rare-first'?rareGuildTasks(guildRows):optimizedGuild;
+  const withNodeTotals=[...guildOrder.filter(row=>!nodeTotalGuild(row)),...guildOrder.filter(nodeTotalGuild)];
+  for(const [i,row] of withNodeTotals.entries()){
     guild(row);
     completed++;
     if(i%36===0||i===guildRows.length-1)yield progress();
