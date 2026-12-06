@@ -221,7 +221,7 @@ if(route.priority.includes('native-astral-offerings')){
 if(route.priority.includes('beast-batches-scope-safe')){
  const active=[27,28,29,30,31,32,33,34,35,56,57,60,76,77,78,79,80,81,85,86,87,88,89,90,94,95,96,97,98,103,104,105,106];
  for(const i of active){
-   const step=route.steps.find(row=>id(row,'guildTask')==='BeastcraftingTask'+i&&row.action==='Complete objective');
+   const step=route.steps.find(row=>id(row,'guildTask')==='BeastcraftingTask'+i&&/^Complete objective(?: with Astral Offerings)?$/.test(row.action));
    assert(step?.seconds>0&&step.extra.goal.Type===ns+'ArtisanCompleteStep');
    const recipe=find('ArtisanRecipe',id(step,'node')), data=step.extra.goal.Data;
    assert.equal(recipe.Subcategory,data.Subcategory);
@@ -250,8 +250,35 @@ if(route.priority.includes('credit-rock=Diamond')){
  assert(before.reduce((sum,row)=>sum+(row.extra.actions||0),0)>=10000);
  console.log('PASS the Diamond milestones reuse only earlier break cycles of the matching rock');
 }
+if(route.priority.includes('astral-guild-overlap')){
+ const steps=route.steps.filter(row=>row.extra?.astralGuild);
+ assert.equal(steps.length,7);
+ const unlock=route.steps.find(row=>id(row,'target')==='CeedyrMajor4'&&row.action==='Unlock major node');
+ assert(unlock&&unlock.number<steps[0].number);
+ const used=route.steps.slice(0,unlock.number-1).filter(row=>id(row,'node')==='Ceedyr'&&row.action==='Unlock major node').length;
+ const minors=route.steps.slice(0,unlock.number-1).filter(row=>id(row,'node')==='Ceedyr'&&row.action==='Unlock minor node').length;
+ assert(minors>=4*(used+1));
+ for(const row of steps){
+   const recipe=find('ArtisanRecipe',id(row,'node')), data=row.extra.goal.Data;
+   assert.equal(recipe.Subcategory,data.Subcategory);
+   assert(row.amount*recipe.Steps>=row.extra.count);
+   assert(Math.abs(row.extra.astralGuild.chance-(1-.99**recipe.Steps))<1e-12);
+ }
+ const firsts=route.steps.filter(row=>row.action==='Check before collecting gifts'&&['CeedyrKnife','CeedyrGloves'].includes(id(row,'node')));
+ assert.equal(firsts.length,2);
+ for(const row of firsts){
+   const gift=id(row,'target'), item=id(row,'node');
+   const group=steps.filter(s=>id(s.extra.astralGuild,'gift')===gift);
+   const count=group.reduce((sum,s)=>sum+s.amount,0);
+   const opening=route.steps.find(s=>s.number>row.number&&id(s,'node')===gift&&id(s,'target')===item);
+   const drop=opening.extra.method.p;
+   const predicted=(1-group[0].extra.astralGuild.chance*drop)**count;
+   assert(Math.abs(opening.extra.conditionalLoot.remainingChance-predicted)<1e-12);
+ }
+ console.log('PASS the early Ceedyr choice and legal Guild batch reuse');
+}
 if(route.priority.includes('shared-ceedyr-gifts')){
- const checks=route.steps.filter(row=>row.action==='Check before collecting gifts');
+ const checks=route.steps.filter(row=>row.action==='Check before collecting gifts'&&['CeedyrCape','CeedyrHat'].includes(id(row,'node')));
  assert.equal(checks.length,2);
  for(const check of checks){
    const later=id(check,'node'), earlier=id(check,'target');
@@ -261,7 +288,13 @@ if(route.priority.includes('shared-ceedyr-gifts')){
    const opening=route.steps.find(row=>row.number>check.number&&id(row,'node')===gift&&id(row,'target')===later);
    const pending=route.steps.slice(check.number,opening.number-1);
    assert(pending.length&&pending.some(row=>row.extra?.astral)&&pending.every(row=>row.note.includes('Quantities are route averages')&&!row.note.includes('undefined')));
-   assert(Math.abs(opening.extra.conditionalLoot.remainingChance-probability)<1e-12);
+   if(route.priority.includes('astral-guild-overlap')){
+     const group=route.steps.filter(s=>id(s.extra?.astralGuild||{},'gift')===gift);
+     const n=group.reduce((sum,row)=>sum+row.amount,0), q=group[0].extra.astralGuild.chance;
+     const p2=opening.extra.method.p, p1=before.extra.method.p;
+     const actual=(1-q*p2)**n-(1-q*(p1+p2))**n*p2/(p1+p2);
+     assert(Math.abs(opening.extra.conditionalLoot.remainingChance-actual)<1e-12);
+   }else assert(Math.abs(opening.extra.conditionalLoot.remainingChance-probability)<1e-12);
    assert(opening.note.includes('Average gifts if missing: '+count)&&opening.note.includes('Stop at the first copy'));
  }
  console.log('PASS gifts are reused only for exact tables and the entire later branch is clearly optional');

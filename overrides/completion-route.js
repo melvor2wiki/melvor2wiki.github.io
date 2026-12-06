@@ -928,6 +928,7 @@ function* completionRoutePlan(save,profile,done,priority) {
     return changed;
   }
   const ceedyrFirstDrops=new Set();
+  const ceedyrGuildBatches=new Map();
   function obtain(item,count=1,forceSkill=null) {
     if (!item||count<=0) return true;
     const key='item/'+item.id;
@@ -1044,8 +1045,12 @@ function* completionRoutePlan(save,profile,done,priority) {
         const exact=weights[at]/total;
         if(Math.abs(option.per-exact)<1e-12&&Math.abs(option.actions-1/exact)<1e-10){
           if(at===0)rememberGift=gift;
-          if(at===1&&ceedyrFirstDrops.has(gift)&&Number.isFinite(option.seconds)){
-            const chance=weights[0]/(weights[0]+weights[1]), prev=publicNode('Item',ids[0]);
+          const prior=ceedyrGuildBatches.get(gift);
+          if((prior||at===1&&ceedyrFirstDrops.has(gift))&&Number.isFinite(option.seconds)){
+            const miss=weights.map(w=>prior?Math.pow(1-prior.chance*w/total,prior.actions):1);
+            const both=prior?Math.pow(1-prior.chance*(weights[0]+weights[1])/total,prior.actions):1;
+            const chance=at===0?miss[0]:miss[1]-(ceedyrFirstDrops.has(gift)?both*weights[1]/(weights[0]+weights[1]):0);
+            const prev=at===1?publicNode('Item',ids[0]):prior?node:null;
             sharedGift={fullSeconds:option.seconds,remainingChance:chance};
             add('Check before collecting gifts',item,{target:prev,seconds:0,
               note:'Check the bank first. If you already got this item, skip the gift preparation and opening steps below.'});
@@ -1972,6 +1977,60 @@ function* completionRoutePlan(save,profile,done,priority) {
     }
     const dungeon=publicNode('Dungeon',d.Dungeon);
     if (t==='CompleteDungeon'&&dungeon&&!d.Conditions?.length) return clear(dungeon,Math.ceil(count));
+    if(features.includes('astral-guild-overlap')&&t==='ArtisanCompleteStep'&&
+      !activeGuild?.data.TriggerGoal&&!d.Conditions?.length&&id==='Beastcrafting'){
+      const offered=[
+        {start:85,last:87,recipe:'RaptorCrossbow',gift:'SimpleGiftOfCeedyr',target:'CeedyrKnife'},
+        {start:91,last:94,recipe:'ScabjawBeastMallet',gift:'CharitableGiftOfCeedyr',target:'CeedyrGloves'}
+      ].find(q=>{
+        const current=Number(/BeastcraftingTask(\d+)$/.exec(activeGuild?.id||'')?.[1]);
+        return current>=q.start&&current<=q.last;
+      });
+      if(offered){
+        const mode=publicNode('AstralOfferingsRewardMode','AstralOfferings');
+        const recipe=publicNode('ArtisanRecipe',offered.recipe);
+        const unlock={Type:namespaced('AstrologyMajorNodeUnlocked'),Data:{MajorNode:namespaced('CeedyrMajor4')}};
+        if(!test(unlock,owner)){
+          const rows=byGroup.get('astrology').filter(row=>row.parent?.id===namespaced('Ceedyr'));
+          const minors=rows.filter(row=>row.node.data.NodeType!=='Major');
+          const majors=rows.filter(row=>row.node.data.NodeType==='Major');
+          const already=row=>Boolean(memo('astrology',row)||finished.has(row.node.key));
+          const used=majors.filter(already).length, cost=rows[0]?.parent?.data.MinorNodesPerMajorNode||4;
+          const missing=Math.max(0,(used+1)*cost-minors.filter(already).length);
+          if(cost>0&&missing<=minors.filter(row=>!already(row)).length){
+            for(const row of minors.filter(row=>!already(row)).slice(0,missing))astrology(row);
+            condition(unlock,owner);
+          }
+        }
+        const req=recipe?.data.Requirements?.find(row=>bare(row.Type)==='Level'&&!row.Data.IsOr&&
+          row.Data.Component?.Entity===namespaced('Beastcrafting')&&bare(row.Data.Component.Component)==='Experience')?.Data.Level;
+        const gift=publicNode('Item',offered.gift), a=recipe&&actionStats(recipe);
+        if(recipe&&gift&&test(unlock,owner)&&guildMatchesCraft(goal,recipe)&&recipe.data.Steps>0&&a.seconds>0&&
+          mode?.data.AllowedCategories?.includes(recipe.data.Category)&&!mode.data.DisallowedCategories?.includes(recipe.data.Category)&&
+          mode.data.Rewards?.some(row=>row.Item===gift.id&&row.Quantity===1&&req>=row.MinLevel&&req<=row.MaxLevel)&&
+          completionRouteGates(recipe).every(g=>g.some(r=>test(r,recipe)))){
+          const repeats=Math.ceil(count/recipe.data.Steps), batch=recipeCost(recipe,repeats);
+          const qualified=!batch.cost.Currencies?.length&&(batch.cost.Items||[]).every(row=>{
+            const deficit=Math.max(0,Math.ceil(batch.count*row.Quantity)-qty(stock,row.Item));
+            if(!deficit)return true;
+            const source=itemOption(publicNode('Item',row.Item),deficit,null,new Set([recipe.key,gift.key]));
+            return source?.seconds!=null&&Number.isFinite(source.weight)&&completionRouteGates(source.node).every(g=>g.some(r=>test(r,source.node)));
+          });
+          if(qualified){
+            supplies(batch.cost,batch.count);
+            const chance=1-.99**recipe.data.Steps;
+            const previous=ceedyrGuildBatches.get(offered.gift)||{actions:0,chance};
+            if(previous.chance!==chance)throw Error('Mismatched shared gift recipe');
+            ceedyrGuildBatches.set(offered.gift,{actions:previous.actions+repeats,chance});
+            grant(id,a.earned*repeats);
+            add('Complete objective with Astral Offerings',recipe,{target:owner,amount:repeats,seconds:a.seconds*repeats,
+              extra:{goal,count,astralGuild:{gift,chance}},
+              note:'Enable Astral Offerings. Each completed recipe counts all its nominal steps. Open these gifts and keep both unique items; their later farming is optional.'});
+            return true;
+          }
+        }
+      }
+    }
     const direct={
       WoodcuttingCutTree:'WoodcuttingRecipe', MiningMineRock:'MiningRecipe', FiremakingBurnRecipe:'FiremakingRecipe',
       ArtisanCreateRecipe:'ArtisanRecipe', CookRecipe:'CookingRecipe', FarmingPlantRecipe:'FarmingRecipe',
@@ -2517,6 +2576,7 @@ function completionRouteStep(step,named) {
     goal,
     options.method?.p<1&&options.method.p>0?publicChanceDisplay(options.method.p)+' '+escape(options.method.name):'',
     options.actions!=null&&options.method?.p!==1?(options.conditionalLoot?'Average across all runs: ':'Plan for about ')+number(options.actions)+' '+(options.method?.name?.replace(/^per /,'')||'action')+' rolls':'',
+    options.astralGuild?publicChanceDisplay(options.astralGuild.chance)+' gift chance per completed recipe · '+named(options.astralGuild.gift):'',
     options.astral?publicChanceDisplay(options.astral.chance)+' gift chance per completed recipe · '+
       number(options.astral.quantity)+' gifts needed':'',
     options.preservation?publicChanceDisplay(options.preservation.chance)+' preservation chance · '+
