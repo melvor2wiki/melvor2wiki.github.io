@@ -1246,6 +1246,65 @@ function* completionRoutePlan(save,profile,done,priority) {
         }
       }
     }
+    if(features.includes('early-ameria-firemaking')&&!forceSkill&&
+      (!option||option.node.type==='FiremakingEvent')&&phase==='Pre-Guild training'){
+      const early=(byType.get('FiremakingEvent')||[]).find(n=>n.data.Reward?.Item===item.id&&
+        ['MeteorShower','Starfall','GoldenStarfall'].includes(bare(n.id)));
+      const req=early?.data.Requirements;
+      if(req?.length===1&&req[0].Type===namespaced('AstrologyMajorNodeUnlocked')&&
+        req[0].Data.MajorNode===namespaced('AmeriaMajor3')){
+        const row=byGroup.get('astrology').find(r=>r.node.id===req[0].Data.MajorNode);
+        if(row?.parent.id===namespaced('Ameria')&&row.parent.data.MajorNodes.includes(row.node.id)&&
+          !row.node.data.UnlockRequirements?.length&&features.includes('native-astrology-study-reuse')){
+          if(!test(req[0],early))astrology(row);
+          if(test(req[0],early))option={node:early};
+        }
+      }
+    }
+    if(features.includes('native-firemaking-events')&&!forceSkill&&option?.node.type==='FiremakingEvent'&&
+      ['Fireflies','MeteorShower','Starfall','GoldenStarfall'].includes(bare(option.node.id))&&option.node.data.Reward?.Item===item.id&&
+      completionRouteGates(option.node).every(group=>group.some(req=>test(req,option.node)))){
+      const event=option.node, e=event.data;
+      // The game loops over all events on each finished recipe; Fireflies is
+      // independent and restricted to Logs. A successful proc adds its fixed
+      // base reward times the actual action interval in seconds, truncated.
+      const options=(byType.get('FiremakingRecipe')||[]).flatMap(node=>{
+        if((e.Category&&node.data.Category!==e.Category)||node.data.Category!==namespaced('Logs')||!completionRouteGates(node).every(group=>group.some(req=>test(req,node))))return [];
+        const mods=bonusesFor(node,'Firemaking');
+        const timerMs=Math.floor((node.data.BaseInterval+(mods.FlatInterval||0)+(mods.GlobalFlatActionInterval||0))*
+          (1+(mods.PercentInterval||0)+(mods.GlobalPercentActionInterval||0)));
+        if(!(timerMs>0&&e.Chance>0&&e.Chance<=1&&e.Reward.Quantity>0))return [];
+        const reward=Math.max(1,Math.trunc(e.Reward.Quantity*(timerMs/1000)));
+        const occurrences=Math.ceil(remaining/reward), meanActions=occurrences/e.Chance;
+        const batch=recipeCost(node,meanActions);
+        if(batch.cost.Currencies?.some(c=>qty(wallet,c.Currency)<c.Quantity*batch.count))return [];
+        let supplyTime=0;
+        for(const row of batch.cost.Items||[]){
+          const required=Math.ceil(batch.count*row.Quantity), deficit=required-qty(stock,row.Item);
+          if(deficit<=0)continue;
+          const ref=publicNode('Item',row.Item);
+          const source=ref&&itemOption(ref,deficit,null,new Set([node.key,item.key,event.key]));
+          if(!(source?.seconds>0&&source?.weight>0&&source.node.type==='WoodcuttingRecipe'&&
+            !inputs(source.node).Items?.length&&!inputs(source.node).Currencies?.length&&
+            completionRouteGates(source.node).every(group=>group.some(req=>test(req,source.node)))))return [];
+          supplyTime+=source.weight;
+        }
+        const burnTime=meanActions*timerMs/1000;
+        return [{node,timerMs,reward,occurrences,meanActions,batch,burnTime,score:supplyTime+burnTime}];
+      }).sort((a,b)=>a.score-b.score);
+      const best=options[0];
+      if(best){
+        supplies(best.batch.cost,best.batch.count);
+        add('Repeat until obtained',best.node,{target:item,amount:remaining,seconds:best.burnTime,
+          extra:{firemakingEvent:{event,chance:e.Chance,intervalMs:best.timerMs,reward:best.reward,
+            meanActions:best.meanActions,successfulEvents:best.occurrences}},note:'Burn this log with the linked Ameria node unlocked. Attempts and log supplies are averages. Stop when you have the required quantity.'});
+        // Each successful event grants the same integral stack; once the target
+        // is met its overshoot is real, not an expected byproduct.
+        addStock(item.id,best.occurrences*best.reward);
+        running.delete(key);
+        return true;
+      }
+    }
     if (!option) {
       const fallback=candidatesFor(item.id,forceSkill)[0]?.node;
       add('Find item',item,{amount:remaining,target:fallback,note:'Verify the listed source and unlocks. Timing unavailable for this item in the current build.'});
@@ -2926,6 +2985,8 @@ function completionRouteStep(step,named) {
     options.method?.p<1&&options.method.p>0?publicChanceDisplay(options.method.p)+' '+escape(options.method.name):'',
     options.actions!=null&&options.method?.p!==1?(options.conditionalLoot?'Average across all runs: ':'Plan for about ')+number(options.actions)+' '+(options.method?.name?.replace(/^per /,'')||'action')+' rolls':'',
     options.questObservation?named(options.questObservation)+' · '+publicChanceDisplay(options.questObservationChance)+' base chance per study':'',
+    options.firemakingEvent?named(options.firemakingEvent.event)+' · '+publicChanceDisplay(options.firemakingEvent.chance)+
+      ' per burn · '+number(options.firemakingEvent.reward)+' items per success · about '+number(options.firemakingEvent.meanActions)+' burns':'',
     options.astralGuild?publicChanceDisplay(options.astralGuild.chance)+' gift chance per completed recipe · '+named(options.astralGuild.gift):'',
     options.astral?publicChanceDisplay(options.astral.chance)+' gift chance per completed recipe · '+
       number(options.astral.quantity)+' gifts needed':'',

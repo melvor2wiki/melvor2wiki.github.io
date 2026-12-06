@@ -694,3 +694,20 @@ const newSlimes=options.filter(row=>row.extra?.area?.$node==='CombatArea/'+ns+'S
 assert.equal(newSlimes.length,6,'Six Attack objectives must use legal Slime Forest estimates');
 assert(newSlimes.every(row=>/^AttackTask/.test(id(row,'guildTask'))&&row.extra.goal.Type===ns+'CombatKillEnemy'&&/64 continuous/.test(row.note)));
 console.log('PASS Slime Forest regeneration, Ensnared and all six gated Attack objectives');
+
+const timedFireEvents=route.steps.filter(row=>row.extra?.firemakingEvent);
+assert(timedFireEvents.length>0,'Expected verified Firemaking event rows');
+for(const row of timedFireEvents){
+ const extra=row.extra.firemakingEvent, recipe=find('FiremakingRecipe',id(row,'node'));
+ const event=find('FiremakingEvent',id(extra,'event'));
+ assert(recipe&&event&&(!event.Category||event.Category===recipe.Category));
+ assert.equal(event.Reward.Item,ns+id(row,'target'));
+ assert.equal(extra.chance,event.Chance);
+ assert.equal(extra.reward,Math.max(1,Math.trunc(event.Reward.Quantity*(extra.intervalMs/1000))));
+ assert.equal(extra.successfulEvents,Math.ceil(row.amount/extra.reward));
+ assert.equal(extra.meanActions,extra.successfulEvents/extra.chance);
+ assert.equal(row.seconds,extra.meanActions*extra.intervalMs/1000);
+ assert(event.Requirements.every(req=>route.steps.some(before=>before.number<row.number&&
+   before.action==='Unlock major node'&&ns+id(before,'target')===req.Data.MajorNode)));
+}
+console.log('PASS native Firemaking event rates, scaled reward and legal Astrology gates');
