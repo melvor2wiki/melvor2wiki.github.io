@@ -3387,7 +3387,34 @@ function* completionRoutePlan(save,profile,done,priority) {
       }
       if(!Number.isSafeInteger(n)||n<=0)return false;
       const mu=n/p, variance=n*(1-p)/(p*p);
-      const reserve=Math.ceil(mu+Math.sqrt(199*variance));
+      // Exact per-catch failure ladder, with worst-case starting p from
+      // its minimum attained animal level. Chernoff bounds consumption
+      // without crediting preservation or tracking journal XP.
+      const nativeBonuses=(byType.get('HuntingJournalBonus')||[]).flatMap(r=>(r.data.JournalModifierTemplate||[])
+        .filter(m=>m.Stat?.Name==='FlatTrappingSuccessChance'&&m.Value>0&&!m.Condition&&!m.FromContext&&!m.Scaling)
+        .map(m=>({at:r.data.UnlockLevel,bonus:m.Value})));
+      const xpAt=l=>l<=1?0:Math.floor((l*l-l+100*(2**(l/3.5)-2**(1/7))/(2**(1/7)-1))/12);
+      const batches=[];
+      let countLeft=n,xp=journal.startingXP;
+      for(let l=1;l<=25&&countLeft>0;l++){
+        if(l<25&&xp>=xpAt(l+1))continue;
+        const levelCount=l<25?Math.min(countLeft,Math.ceil((xpAt(l+1)-xp)/journal.minAnimalXP)):countLeft;
+        const low=Math.min(1,p+nativeBonuses.filter(x=>x.at<=l).reduce((sum,x)=>sum+x.bonus,0));
+        const mass=[]; let residue=1;
+        for(let f=0;f<=Math.ceil((1-low)/.02)+1&&residue>0;f++){
+          const hit=Math.min(1,low+f*.02);
+          mass.push(residue*hit);
+          residue*=1-hit;
+        }
+        batches.push({levelCount,mass});
+        xp+=levelCount*journal.minAnimalXP;
+        countLeft-=levelCount;
+      }
+      if(countLeft>0||batches.some(b=>Math.abs(b.mass.reduce((sum,v)=>sum+v,0)-1)>1e-10))return false;
+      const bound=t=>Math.ceil((batches.reduce((sum,b)=>sum+b.levelCount*Math.log(b.mass.reduce((subtotal,v,k)=>subtotal+v*Math.exp(t*(k+1)),0)),0)-Math.log(.005))/t)+1;
+      const candidates=[Math.ceil(mu+Math.sqrt(199*variance)),...Array.from({length:80},(_,i)=>bound(.0005*1.12**i))
+        .filter(Number.isSafeInteger)];
+      const reserve=Math.min(...candidates);
       const lacking=Math.max(0,reserve-qty(stock,trap.id));
       if(lacking){
         const quoted=itemOption(trap,lacking,null);
