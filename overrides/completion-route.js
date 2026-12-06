@@ -128,11 +128,15 @@ function* completionRoutePlan(save,profile,done,priority) {
       context:activeQuest?{quest:activeQuest,step:activeStep+1,task:activeTask+1}:null});
     if (seconds===null) unknown++;
   };
+  let activeGoalId=null;
   const stat=(map,statistic,key,id)=>qty(map,id)+(profile?.statistic({Statistic:namespaced(statistic),[key]:id})||0);
   function test(req,n) {
     const d=req.Data||{}, t=bare(req.Type);
     if (t==='Level') return level(d.Component?.Entity)>=(d.Level||1);
     if (t==='QuestComplete'||t==='QuestCompleted') return finished.has('Quest/'+d.Quest)||save?.quests.get(d.Quest)?.status===3;
+    if(t==='QuestTaskGoalActive'&&features.includes('native-quest-display-goal')&&activeQuest?.id===d.Quest&&
+      Number(d.Step)===activeStep&&Number(d.Task)===activeTask&&
+      activeGoalId===JSON.stringify([d.Quest,activeStep,activeTask,String(d.GoalId)]))return true;
     if (t==='QuestStepActive') return activeQuest?.id===d.Quest?Number(d.Step)===activeStep&&(d.Task==null||Number(d.Task)===activeTask):
       Boolean(profile?.test(req,n));
     if (t==='ShopPurchase') return qty(purchased,d.ShopPurchase)>=(d.Amount??1);
@@ -606,6 +610,28 @@ function* completionRoutePlan(save,profile,done,priority) {
         const base=earned/rate, seconds=(base+aggregate.FlatInterval/1000)*(1+aggregate.PercentInterval);
         const boosted=(earned+(mods.FlatXPGained||0))*(1+(mods.PercentXPGained||0)+(mods.GlobalPercentXpGained||0));
         if(seconds>0&&boosted>0)return {skill,earned:boosted,seconds};
+      }
+    }
+    if(features.includes('native-quest-display-goal')&&
+      (node.type==='MiningRecipe'&&node.id===namespaced('StoneDebris')||
+       node.type==='WoodcuttingRecipe'&&node.id===namespaced('WoodDebris'))){
+      // These quest-only actions are intentionally absent from general leveling rankings.
+      // MineRockGoal accepts only WasBroken events, not individual mining hits.
+      const mods=bonusesFor(node,skill);
+      const common={PercentInterval:(mods.PercentInterval||0)+(mods.GlobalPercentActionInterval||0),
+        FlatInterval:(mods.FlatInterval||0)+(mods.GlobalFlatActionInterval||0),
+        PercentXPGained:(mods.PercentXPGained||0)+(mods.GlobalPercentXPGained||0),FlatXPGained:mods.FlatXPGained||0};
+      if(skill==='Mining'){
+        const cycle=miningCycle(node,{...mods,...common});
+        return {skill,earned:cycle?.xp||0,seconds:cycle?.active??null};
+      }
+      if(skill==='Woodcutting'){
+        const values={...common};
+        for(const name of ['FlatMaxHealth','PercentMaxHealth','DoubleDamageChance','WeakSpotChance','InstantCutChance'])
+          values[name]=mods[name]||0;
+        const cut=readerBoostedRate({id:node.id,type:node.type,xp:d.BaseExperience},level(skill),skill,
+          Object.entries(values).filter(([,Value])=>Value).map(([Name,Value])=>({Stat:{Name},Value})),true);
+        return {skill,earned:cut?.xp||0,seconds:cut?.seconds??null};
       }
     }
     if (['ShopPurchase','ItemUpgrade'].includes(node.type))return {skill,earned:0,seconds:1};
@@ -1886,7 +1912,13 @@ function* completionRoutePlan(save,profile,done,priority) {
         for(const req of t.ConditionGoals||[]) condition(req,node);
         for (const goal of t.Goals||[]) {
           const stored=savedTask?.goals.get(String(goal.Data?.Id));
-          if(!stored?.complete) objective(node,goal,Math.max(0,(goal.Data?.MaxProgress??1)-(stored?.progress||0)));
+          if(!stored?.complete){
+            const priorGoalId=activeGoalId;
+            activeGoalId=goal.Data?.Id==null?null:JSON.stringify([node.id,i,j,String(goal.Data.Id)]);
+            try{objective(node,goal,Math.max(0,(goal.Data?.MaxProgress??1)-(stored?.progress||0)));}
+            finally{activeGoalId=priorGoalId;}
+          }
+
         }
         if (t.Costs?.Items?.length||t.Costs?.Currencies?.length) {
           supplies(t.Costs);

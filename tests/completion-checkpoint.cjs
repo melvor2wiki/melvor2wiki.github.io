@@ -573,3 +573,17 @@ if(route.priority.includes('wurm-armour-sea')){
  }
  console.log('PASS Sea of Sand benchmark accounts for Wurm armour without claiming a full simulation');
 }
+const debris=options.filter(row=>id(row,'target')==='MQ3'&&['WoodDebris','StoneDebris'].includes(id(row,'node')));
+assert.equal(debris.length,2,'Boarish Bonfire resolves both exact debut objectives');
+for(const row of debris){
+ const rock=id(row,'node')==='StoneDebris', type=rock?'MiningRecipe':'WoodcuttingRecipe';
+ const recipe=find(type,id(row,'node')), gate=recipe.DisplayRequirements.find(g=>g.Type===ns+'QuestTaskGoalActive');
+ assert.equal(row.context.quest.$node,'Quest/'+gate.Data.Quest);
+ assert.equal(row.context.step,gate.Data.Step+1);
+ assert.equal(row.context.task,gate.Data.Task+1);
+ assert.equal(row.extra.goal.Data.Id,gate.Data.GoalId);
+ assert.equal(row.extra.goal.Data.Recipe,ns+recipe.Id);
+ assert.equal(row.amount,1);
+ assert(row.seconds>0&&(!rock||row.seconds>recipe.BaseInterval/1000),'MineRockGoal requires a rock break, not one swing');
+}
+console.log('PASS quest display goals and whole rock break');
