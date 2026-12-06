@@ -193,7 +193,7 @@ if(route.priority.includes('defer-extra=')){
      const g=find('MasteryGuildTask',id(row,'guildTask'))?.ConditionGoal;
      return g?.Type===ns+'Level'&&g.Data.Level===99&&g.Data.Component.Entity===ns+skill&&
        (row.action==='Verify guild progress'&&row.seconds===0||
-         skill==='Beastcrafting'&&row.action==='Train Beastcrafting 97 to 99'&&row.seconds>0);
+         skill==='Beastcrafting'&&/^Train Beastcrafting (?:97|98) to 99$/.test(row.action)&&row.seconds>0);
    });
    assert(late&&late.phase==='Mastery Guild');
    if(skill==='Beastcrafting'){
@@ -218,7 +218,19 @@ if(route.priority.includes('native-astral-offerings')){
  }
  console.log('PASS six Astral Offerings estimates use recipe tier and nominal step odds');
 }
-if(route.priority.includes('beast-batch-early-hide')){
+if(route.priority.includes('beast-batches-scope-safe')){
+ const active=[27,28,29,30,31,32,33,34,35,56,57,60,76,77,78,79,80,81,85,86,87,88,89,90,94,95,96,97,98,103,104,105,106];
+ for(const i of active){
+   const step=route.steps.find(row=>id(row,'guildTask')==='BeastcraftingTask'+i&&row.action==='Complete objective');
+   assert(step?.seconds>0&&step.extra.goal.Type===ns+'ArtisanCompleteStep');
+   const recipe=find('ArtisanRecipe',id(step,'node')), data=step.extra.goal.Data;
+   assert.equal(recipe.Subcategory,data.Subcategory);
+   assert(step.amount*recipe.Steps>=step.extra.count);
+   assert((step.amount-1)*recipe.Steps<step.extra.count);
+ }
+ console.log('PASS 33 additional Beastcrafting objectives use exact matched recipes and nominal recipe steps');
+}
+if(route.priority.includes('beast-batch-early-hide')||route.priority.includes('beast-batches-scope-safe')){
  for(let i=36;i<=48;i++){
    const step=route.steps.find(row=>id(row,'guildTask')==='BeastcraftingTask'+i&&row.action==='Complete objective');
    assert(step?.seconds>0&&step.extra.goal.Type===ns+'ArtisanCompleteStep');
