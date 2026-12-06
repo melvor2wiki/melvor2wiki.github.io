@@ -443,6 +443,8 @@ initial_render = 'window.addEventListener("hashchange", render);\nrender();'
 assert app.count(initial_render) == 1, 'Unexpected initial render'
 app = app.replace(initial_render, 'window.addEventListener("hashchange", render);', 1)
 app += '\nrender();\n'
+guide_icons_version=hashlib.sha256((out / 'guide-icons.js').read_bytes()).hexdigest()[:12]
+app=app.replace("import('./guide-icons.js')","import('./guide-icons.js?v="+guide_icons_version+"')")
 app_path.write_text(app,encoding='utf-8')
 style=out/'style.css'
 style.write_text(style.read_text(encoding='utf-8')+'\n'+(root/'overrides/suggest.css').read_text(encoding='utf-8-sig'),encoding='utf-8')
