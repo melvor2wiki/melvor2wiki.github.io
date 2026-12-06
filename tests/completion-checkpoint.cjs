@@ -204,6 +204,24 @@ if(route.priority.includes('defer-extra=')){
  console.log('PASS the later level-99 milestones reuse the mandatory guild training');
 }
 
+if(route.priority.includes('native-heist-milestones')){
+ const vault=find('ThievingRecipe','PalaceVault');
+ const bonus=find('ThievingHeistBonus','PalaceVault1');
+ assert.equal(vault.Stages,25);
+ assert(vault.HeistBonuses.includes(ns+'PalaceVault1'));
+ assert.equal(bonus.Requirements[0].Data.Component.Entity,ns+'Agility');
+ assert.equal(bonus.Requirements[0].Data.Level,92);
+ assert.equal(bonus.Bonuses[0].Value,-2);
+ const med=route.steps.find(row=>id(row,'node')==='PalaceVault'&&id(row,'target')==='AphirosMedallion'&&row.seconds>0);
+ assert(med&&med.extra.actions===1001);
+ // This fixture already meets Agility 92, but neither the two techniques
+ // nor the silver-key requirement is credited for this first Medallion.
+ const odds=(100+123)/(100+3580);
+ const seconds=1001*23*(4+(1-odds)*2)/odds;
+ assert(Math.abs(med.seconds-seconds)<1e-6);
+ console.log('PASS Palace Vault prices only the unlocked heist stage reduction');
+}
+
 if(route.priority.includes('credit-matched-trees')){
  for(const [suffix,tree] of [[24,'MagicTree'],[87,'RedwoodTree']]){
    const task='WoodcuttingTask'+suffix;

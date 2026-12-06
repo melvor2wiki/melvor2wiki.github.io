@@ -360,6 +360,21 @@ function* completionRoutePlan(save,profile,done,priority) {
         if(key)totals[key]=(totals[key]||0)+mod.Value*rank;
       }
     }
+    if(features.includes('native-heist-milestones')&&node.type==='ThievingRecipe'&&id==='Thieving'){
+      for(const rule of node.data.HeistBonuses||[]){
+        const bonus=publicNode('ThievingHeistBonus',rule);
+        const requirements=bonus?.data.Requirements||[];
+        if(!requirements.length||requirements.some(req=>!['Level','AgilityTechniqueLevel'].includes(bare(req.Type))||!test(req,node)))continue;
+        // The native recipe replaces the recipe placeholder with the selected recipe.
+        for(const m of bonus.data.Bonuses||[]){
+          const sc=m.LocalContext||{};
+          if(m.Stat?.Name!=='FlatStages'||m.Condition||m.Scaling||m.FromContext||
+            bare(sc.Component?.Entity)!=='Thieving'||sc.Recipe!=='Placeholder:Placeholder'||
+            Object.entries(sc).some(([k,v])=>v&&!['Component','Recipe'].includes(k)))continue;
+          totals.FlatStages=(totals.FlatStages||0)+m.Value;
+        }
+      }
+    }
     const tools=[...toolSlots].filter(([slot])=>slot.startsWith(id+'/')).map(([,item])=>item);
     const active=[...new Set(tools.concat([...combatSlots.values()]))].map(item=>publicNode('Item',item)).filter(Boolean);
     const records=active.map(x=>x.data.Capabilities?.['MelvorBase:Toolbelt']||x.data.Capabilities?.['MelvorBase:Equipment'])
