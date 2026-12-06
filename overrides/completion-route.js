@@ -1535,12 +1535,20 @@ function* completionRoutePlan(save,profile,done,priority) {
     }
     return combatBuilds.get(key);
   }
+  function canSimSlimeInScope(){
+    const id=bare(activeGuild?.id||'');
+    return features.includes('trial-redslime-effects')&&
+      (!features.includes('slimes-exclude-magic')||!/^MagicTask/.test(id))&&
+      (!features.includes('slimes-only-attack')||/^AttackTask/.test(id))&&
+      ["AttackTask11", "AttackTask12", "AttackTask13", "AttackTask14", "AttackTask83", "AttackTask84", "RangedTask11", "RangedTask12", "RangedTask47", "RangedTask48", "RangedTask49", "RangedTask50", "MagicTask47", "MagicTask48", "MagicTask83", "MagicTask84", "MagicTask85", "MagicTask86"].includes(id);
+  }
   function fightWithSetup(enemy,area,player,trials,trip=0,completionGoal=null){
     if(!combatFights.has(player))combatFights.set(player,new Map());
-    const fights=combatFights.get(player), key=JSON.stringify([enemy.id,area?.type,area?.id,trials,trip,completionGoal]);
+    const redSlime=canSimSlimeInScope()&&Boolean(completionRedSlimeMechanic(enemy,area));
+    const fights=combatFights.get(player), key=JSON.stringify([enemy.id,area?.type,area?.id,trials,trip,completionGoal,redSlime]);
     if(!fights.has(key)){
       if(fights.size>=128)fights.delete(fights.keys().next().value);
-      fights.set(key,combatPlannerFight(enemy,area,player,trials,48172,trip,{completionGoal,harpyHaste:features.includes('trial-harpy-haste')}));
+      fights.set(key,combatPlannerFight(enemy,area,player,trials,48172,trip,{completionGoal,harpyHaste:features.includes('trial-harpy-haste'),redSlime}));
     }
     return fights.get(key);
   }
@@ -1770,12 +1778,12 @@ function* completionRoutePlan(save,profile,done,priority) {
     for(const rune of player.runes)increment(rune.Item,result.swings*rune.Quantity);
     return required;
   }
-  function useCombatModel(model,count) {
+  function useCombatModel(model,count,creditXP=true) {
     if(!model?.result.trials&&!model?.result.aggregate)return false;
     const required=combatInputs(model,count);
     if([...required].some(([id,need])=>qty(stock,id)<need))return false;
     for(const [id,need] of required)stock.set(id,qty(stock,id)-need);
-    for(const [skill,rate] of Object.entries(model.player.xp))grant(skill,rate*model.result.xpDamage*count);
+    if(creditXP)for(const [skill,rate] of Object.entries(model.player.xp))grant(skill,rate*model.result.xpDamage*count);
     return true;
   }
   let earlierWurmLureProbability=0;
@@ -2205,9 +2213,10 @@ function* completionRoutePlan(save,profile,done,priority) {
         if(expectedStyle&&(!stances.length||!stances.every(n=>n.data.CombatStyle===expectedStyle)))return [];
         if(expectedStance&&(!stances.length||!stances.every(n=>n.id===expectedStance)))return [];
         const harpy=features.includes('trial-harpy-haste')&&t==='CombatKillEnemy'&&enemy.id===namespaced('Harpy');
-        if(stances.length!==1||(!harpy&&enemy.data.Attacks?.length)||enemy.data.Passives?.length||stats.ward||
+        const slime=canSimSlimeInScope()&&t==='CombatKillEnemy'&&['GreenSlime','RedSlime','BlueSlime','BlackSlime','RainbowSlime'].includes(bare(enemy.id));
+        if(stances.length!==1||(!harpy&&enemy.data.Attacks?.length)||(!slime&&enemy.data.Passives?.length)||stats.ward||
           !completionRouteGates(enemy).every(g=>g.some(r=>test(r,enemy))))return [];
-        const area=(places.get(enemy.id)||[]).find(n=>n.type==='CombatArea'&&!n.data.Passives?.length&&!n.data.Effect&&
+        const area=(places.get(enemy.id)||[]).find(n=>n.type==='CombatArea'&&!n.data.Passives?.length&&(!n.data.Effect||slime&&completionRedSlimeMechanic(enemy,n))&&
           !n.data.Darkness&&completionRouteGates(n).every(g=>g.some(r=>test(r,n))));
         return area&&(!harpy||completionHarpyMechanic(enemy,area))?[{enemy,area,stats}]:[];
       }).sort((a,b)=>t==='CombatKillEnemy'?a.stats.hitpoints-b.stats.hitpoints:
@@ -2231,7 +2240,7 @@ function* completionRoutePlan(save,profile,done,priority) {
         if(!finished&&(result.deaths>0||(!plan.player.input.food&&result.maxTaken>0)))return [];
         const batches=finished?1:trips, tested={...plan,result:finished?stopped:result}, requirements=huntSupplies(tested,batches);
         if(!requirements||!Number.isFinite(requirements.seconds))return [];
-        if(enemy.id===namespaced('Harpy')&&features.includes('harpy-strict-supplies')){
+        if((bare(enemy.id)==='Harpy'||completionRedSlimeMechanic(enemy,area))&&features.includes('harpy-strict-supplies')){
           // A fast gear setup is invalid for this route if its food/ammo only comes
           // from a shop whose Slayer Coin cost has not been modeled.
           const suppliesReady=requirements.items.every(row=>{
@@ -2252,8 +2261,9 @@ function* completionRoutePlan(save,profile,done,priority) {
       const best=options[0];
       if(best){
         for(const row of best.requirements.items)obtain(publicNode('Item',row.Item),row.Quantity);
-        if(useCombatModel(best.plan,best.trips)){
-          kills.set(best.enemy.id,qty(kills,best.enemy.id)+Math.floor(best.trips*best.plan.result.kills));
+        const cautious=features.includes('trial-redslime-effects')&&Boolean(completionRedSlimeMechanic(best.enemy,best.area));
+        if(useCombatModel(best.plan,best.trips,!cautious)){
+          if(!cautious)kills.set(best.enemy.id,qty(kills,best.enemy.id)+Math.floor(best.trips*best.plan.result.kills));
           add('Complete objective',best.enemy,{target:owner,seconds:best.plan.result.time*best.trips,
             extra:{goal,count,area:best.area,style,stance:publicNode('AttackStance',stance),combat:best.plan.player.input,
               combatGear:[...best.plan.player.input.slots.values()]},

@@ -62,7 +62,24 @@ for(const row of combat){
   assert.equal(haste.DefaultTurns,2);
   assert.equal(haste.Modifiers[0].Value,-.15);
  }else assert(!enemy.Attacks?.length);
- assert(!enemy.Passives?.length&&!area.Passives?.length&&!area.Effect&&!area.Darkness&&!stats.ward);
+ if(area.Id==='SlimeForest'){
+  assert.deepEqual(enemy.Passives,[ns+'Slime']);
+  const passive=find('CombatPassive','Slime').Modifiers.CombatEffect;
+  assert.equal(passive.length,1);
+  assert.equal(passive[0].Modifier.Effect.Data.Effect,ns+'Rejuvenate');
+  const healing=find('EndOfTurnHealingEffect','Rejuvenate').HealingPerTurn.Formula;
+  assert.equal(healing.Type,ns+'CurrentHitpoints');
+  assert.equal(healing.Data.Percent,.05);
+  const effect=area.Effect.Modifiers.CombatEffect;
+  assert.equal(effect.length,1);
+  assert.equal(effect[0].Chance,.5);
+  assert.equal(effect[0].Modifier.Trigger.Data.Type,'OnAttack');
+  assert.equal(effect[0].Modifier.Effect.Data.Effect,ns+'Ensnared');
+  const slow=find('TurnCountingEffect','Ensnared');
+  assert.equal(slow.Modifiers[0].Value,.1);
+  assert.equal(slow.DefaultTurns,1);
+ }else assert(!enemy.Passives?.length&&!area.Effect);
+ assert(!area.Passives?.length&&!area.Darkness&&!stats.ward);
  assert(area.Enemies.includes(ns+enemy.Id));
  assert(row.seconds>0&&/64 continuous/.test(row.note));
  assert(row.extra.combatGear.some(x=>x.$node===row.extra.combat.weapon.$node));
@@ -672,3 +689,8 @@ const newHarpy=options.filter(row=>id(row,'node')==='Harpy'&&row.action==='Compl
 assert(newHarpy.length>=6,'Cover a useful verified block of Harpy objectives');
 assert(newHarpy.every(row=>row.extra.goal.Type===ns+'CombatKillEnemy'&&/64 continuous/.test(row.note)));
 console.log('PASS Harpy Haste combat checkpoints with skill, area and supply gates');
+
+const newSlimes=options.filter(row=>row.extra?.area?.$node==='CombatArea/'+ns+'SlimeForest'&&row.action==='Complete objective'&&row.seconds>0&&row.extra?.combatGear);
+assert.equal(newSlimes.length,6,'Six Attack objectives must use legal Slime Forest estimates');
+assert(newSlimes.every(row=>/^AttackTask/.test(id(row,'guildTask'))&&row.extra.goal.Type===ns+'CombatKillEnemy'&&/64 continuous/.test(row.note)));
+console.log('PASS Slime Forest regeneration, Ensnared and all six gated Attack objectives');
