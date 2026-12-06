@@ -1101,6 +1101,16 @@ function* completionRoutePlan(save,profile,done,priority) {
         (inputs(r.node).Items||[]).every(row=>qty(stock,row.Item)>=row.Quantity*r.actions||rateModel().paths.has(row.Item)));
     ranked.sort((a,b)=>(preferMeasured?Number(a.unquotedCombat)-Number(b.unquotedCombat):0)||
       a.weight-b.weight||Number(b.fixed)-Number(a.fixed));
+    if(features.includes('harpy-craft-decay-rune')&&!only&&!skill&&item.id===namespaced('DecayRune')&&
+      /^MagicTask9[345]$/.test(bare(activeGuild?.id||''))){
+      const direct=ranked.find(r=>r.node.type==='ArtisanRecipe'&&r.node.id===item.id&&r.fixed&&r.actions>0&&r.seconds>0&&
+        completionRouteGates(r.node).every(group=>group.some(req=>test(req,r.node))));
+      if(direct){
+        const need=recipeCost(direct.node,Math.ceil(direct.actions));
+        if((need.cost.Items||[]).every(row=>qty(stock,row.Item)>=Math.ceil(row.Quantity*need.count))&&
+          (need.cost.Currencies||[]).every(row=>qty(wallet,row.Currency)>=Math.ceil(row.Quantity*need.count)))return direct;
+      }
+    }
     return ranked[0];
   }
   function saveByproducts(node,target,method,actions,focus=0){
@@ -1611,7 +1621,7 @@ function* completionRoutePlan(save,profile,done,priority) {
     }
     return fights.get(key);
   }
-  function setupFor(enemy,area,style,requiredStance,extraWeapon=null,previewOnly=false,supplyCount=0,normalOnly=false,gearSearch=false) {
+  function setupFor(enemy,area,style,requiredStance,extraWeapon=null,previewOnly=false,supplyCount=0,normalOnly=false,gearSearch=false,expandHeldFood=false) {
     const stored=[...new Set([...stock.keys(),...equipped])].filter(id=>qty(stock,id)>0||equipped.has(id))
       .map(id=>publicNode('Item',id)).filter(Boolean);
     if(extraWeapon)stored.push(extraWeapon);
@@ -1632,7 +1642,10 @@ function* completionRoutePlan(save,profile,done,priority) {
       .sort((a,b)=>b.data.Capabilities['MelvorBase:Food'].BaseHealing-a.data.Capabilities['MelvorBase:Food'].BaseHealing);
     // Compare currently available high-healing and inexpensive food. Exact legality
     // and supported modifiers are checked by the combat model, not assumed here.
-    const foodChoices=gearSearch===true?[...new Set([foods[0],foods.find(n=>!n.data.Capabilities['MelvorBase:Food'].Bonuses),null])]:[foods[0]];
+    const bulkFood=expandHeldFood?foods.slice().sort((a,b)=>
+      qty(stock,b.id)*b.data.Capabilities['MelvorBase:Food'].BaseHealing-
+      qty(stock,a.id)*a.data.Capabilities['MelvorBase:Food'].BaseHealing).slice(0,8):[];
+    const foodChoices=gearSearch===true?[...new Set([foods[0],foods.find(n=>!n.data.Capabilities['MelvorBase:Food'].Bonuses),...bulkFood,null])]:[foods[0]];
     const weapons=(equipment.get(namespaced('Weapon'))||[]).filter(n=>n.data.Capabilities?.['MelvorBase:Weapon']);
     const stats=node=>{
       const row=combatEquipCap(node).Stats;
@@ -2281,8 +2294,8 @@ function* completionRoutePlan(save,profile,done,priority) {
       }).sort((a,b)=>t==='CombatKillEnemy'?a.stats.hitpoints-b.stats.hitpoints:
         t==='CombatEvadeAttacks'?a.stats.attackSeconds-b.stats.attackSeconds||b.stats.hitpoints-a.stats.hitpoints:
         b.stats.hitpoints-a.stats.hitpoints).slice(0,24);
-      const options=enemies.flatMap(({enemy,area})=>[true,'minimal','offensive'].flatMap(mode=>
-        setupFor(enemy,area,style,stance,null,false,0,mode,true).flatMap(plan=>{
+      const optionsFor=(expandHeldFood=false)=>enemies.flatMap(({enemy,area})=>[true,'minimal','offensive'].flatMap(mode=>
+        setupFor(enemy,area,style,stance,null,false,0,mode,true,expandHeldFood).flatMap(plan=>{
 
         const result=fightWithSetup(enemy,area,plan.player,64,600);
         if(!result?.trials)return [];
@@ -2317,7 +2330,9 @@ function* completionRoutePlan(save,profile,done,priority) {
         }
         return [{enemy,area,plan:tested,trips:batches,requirements,finished,horizon,duration:batches*tested.result.time+requirements.seconds}];
       }))).sort((a,b)=>a.duration-b.duration);
-      const best=options[0];
+      const best=optionsFor()[0]||(
+        features.includes('harpy-reserve-food')&&style===namespaced('Magic')&&enemies.length===1&&
+        Boolean(completionHarpyMechanic(enemies[0].enemy,enemies[0].area))?optionsFor(true)[0]:null);
       if(best){
         for(const row of best.requirements.items)obtain(publicNode('Item',row.Item),row.Quantity);
         const cautious=features.includes('trial-redslime-effects')&&Boolean(completionRedSlimeMechanic(best.enemy,best.area));

@@ -691,9 +691,18 @@ assert(newHarpy.every(row=>row.extra.goal.Type===ns+'CombatKillEnemy'&&/64 conti
 console.log('PASS Harpy Haste combat checkpoints with skill, area and supply gates');
 
 const newSlimes=options.filter(row=>row.extra?.area?.$node==='CombatArea/'+ns+'SlimeForest'&&row.action==='Complete objective'&&row.seconds>0&&row.extra?.combatGear);
-assert.equal(newSlimes.length,6,'Six Attack objectives must use legal Slime Forest estimates');
-assert(newSlimes.every(row=>/^AttackTask/.test(id(row,'guildTask'))&&row.extra.goal.Type===ns+'CombatKillEnemy'&&/64 continuous/.test(row.note)));
+assert.equal(newSlimes.filter(row=>/^AttackTask/.test(id(row,'guildTask'))).length,6,'Six Attack objectives must use legal Slime Forest estimates');
+assert(newSlimes.every(row=>/^(Attack|Ranged)Task/.test(id(row,'guildTask'))&&row.extra.goal.Type===ns+'CombatKillEnemy'&&/64 continuous/.test(row.note)));
 console.log('PASS Slime Forest regeneration, Ensnared and all six gated Attack objectives');
+
+const timedGuilds=new Set(options.filter(row=>row.seconds>0&&row.action==='Complete objective').map(row=>id(row,'guildTask')));
+for(const key of ['MagicTask93','MagicTask94','MagicTask95','DefenceTask90','DefenceTask91',
+ 'RangedTask11','RangedTask12','RangedTask47','RangedTask48','RangedTask49','RangedTask50']){
+ assert(timedGuilds.has(key),key+' must have a verified combat estimate');
+}
+assert(route.steps.some(row=>id(row,'target')==='DecayRune'&&id(row,'node')==='DecayRune'&&
+ id(row,'guildTask')==='MagicTask95'&&row.seconds>0&&row.amount>0),'Replace the late Harpy runes from an unlocked recipe');
+console.log('PASS Ranged Slime targets and maintained Harpy estimates with legal Decay Rune inputs');
 
 const timedFireEvents=route.steps.filter(row=>row.extra?.firemakingEvent);
 assert(timedFireEvents.length>0,'Expected verified Firemaking event rows');
