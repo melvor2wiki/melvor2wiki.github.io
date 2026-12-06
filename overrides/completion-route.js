@@ -2241,6 +2241,22 @@ function* completionRoutePlan(save,profile,done,priority) {
         .map(n=>{
           const missing=missingGates(n).map(group=>brewUnlock(n,group));
           if(missing.some(x=>!x))return null;
+          if(type==='HerbloreRecipe'&&features.includes('native-herblore-batch-groups')&&
+              ['SuperFarmingPotion','SuperCookingPotion','SuperHuntingPotion','SuperBeastcraftingPotion'].includes(bare(d.PotionGroup||''))){
+            const stats=actionStats(n), scale=scaleFor(n);
+            if(!(scale>0&&stats.seconds>0))return null;
+            const repetitions=Math.ceil(count/scale), batch=recipeCost(n,repetitions);
+            let prep=0;
+            for(const i of batch.cost.Items||[]){
+              const shortage=Math.max(0,Math.ceil(batch.count*i.Quantity)-qty(stock,i.Item));
+              if(!shortage)continue;
+              const item=publicNode('Item',i.Item), source=item&&itemOption(item,shortage,null,new Set([n.key]));
+              if(source?.seconds==null||!Number.isFinite(source.weight)||missingGates(source.node).length)return null;
+              prep+=source.weight;
+            }
+            if(batch.cost.Currencies?.some(c=>qty(wallet,c.Currency)<c.Quantity*batch.count))return null;
+            return {n,time:prep+repetitions*stats.seconds+missing.reduce((total,x)=>total+x.work,0)};
+          }
           if(type==='CookingRecipe'&&features.includes('late-pie-family')&&bare(d.Subcategory)==='CookingPies'){
             const stats=actionStats(n), scale=scaleFor(n);
             if(!(scale>0&&stats.seconds>0))return null;

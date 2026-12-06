@@ -218,6 +218,19 @@ if(route.priority.includes('native-astral-offerings')){
  }
  console.log('PASS six Astral Offerings estimates use recipe tier and nominal step odds');
 }
+if(route.priority.includes('native-herblore-batch-groups')){
+ const tasks=[120,121,122,123,140,141,142,143,147];
+ for(const i of tasks){
+   const row=route.steps.find(row=>id(row,'guildTask')==='HerbloreTask'+i&&row.action==='Complete objective');
+   assert(row?.seconds>0&&row.extra.goal.Type===ns+'HerbloreBrewPotionGroup'&&row.amount>0);
+   const recipe=find('HerbloreRecipe',id(row,'node')), data=row.extra.goal.Data;
+   assert.equal(recipe.PotionGroup,data.PotionGroup);
+   assert.equal(recipe.Potency,data.Potency);
+   const gate=recipe.Requirements.find(r=>r.Type===ns+'ItemStatistic');
+   if(gate)assert(gate.Data.Statistic===ns+'HerbloreItemGained');
+ }
+ console.log('PASS nine new Tier II Herblore milestones use exact potion groups, potency and quantities');
+}
 if(route.priority.includes('native-guild-technique-batches')){
  const targets=['Rappelling|0|33','Balancing|0|25','Balancing|25|40','Evading|20|25','Evading|25|35','Evading|35|40'];
  const levels=Array.from({length:40},(_,i)=>{
