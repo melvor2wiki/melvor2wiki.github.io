@@ -218,6 +218,17 @@ if(route.priority.includes('native-astral-offerings')){
  }
  console.log('PASS six Astral Offerings estimates use recipe tier and nominal step odds');
 }
+if(route.priority.includes('beast-batch-early-hide')){
+ for(let i=36;i<=48;i++){
+   const step=route.steps.find(row=>id(row,'guildTask')==='BeastcraftingTask'+i&&row.action==='Complete objective');
+   assert(step?.seconds>0&&step.extra.goal.Type===ns+'ArtisanCompleteStep');
+   const recipe=find('ArtisanRecipe',id(step,'node')), data=step.extra.goal.Data;
+   assert.equal(recipe.Subcategory,data.Subcategory);
+   assert(step.amount*recipe.Steps>=step.extra.count);
+   assert((step.amount-1)*recipe.Steps<step.extra.count);
+ }
+ console.log('PASS 13 Dragonhide objectives use the exact armour family and nominal recipe steps');
+}
 if(route.priority.includes('credit-rock=Diamond')){
  const milestones=route.steps.filter(row=>row.extra?.goal?.Type===ns+'MiningMineRock'&&row.extra.goal.Data.Recipe===ns+'Diamond');
  assert.equal(milestones.length,4);

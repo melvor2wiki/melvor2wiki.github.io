@@ -2042,6 +2042,7 @@ function* completionRoutePlan(save,profile,done,priority) {
           const stats=actionStats(n), ingredients=inputs(n).Items||[];
           if(!(stats.seconds>0))return null;
           if(id==='Beastcrafting'&&(
+              features.includes('beast-batch-early-hide')&&t==='ArtisanCompleteStep'&&([36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48]).includes(Number(/BeastcraftingTask(\d+)$/.exec(activeGuild?.id||'')?.[1]))||
               features.includes('griffin-batch-quote')&&bare(d.Subcategory)==='BeastcraftingGriffinWeapons'||
               features.includes('beast-matched-quotes')&&t==='ArtisanCompleteStep'&&
               ['BeastcraftingShields','BeastcraftingWildebeastWeapons'].includes(bare(d.Subcategory||'')))){
