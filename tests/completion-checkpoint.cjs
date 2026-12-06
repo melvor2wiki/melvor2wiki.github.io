@@ -270,3 +270,25 @@ if(route.priority.includes('late-guild-pets')){
   }
   console.log('PASS chance-based pet cleanup reuses mandatory XP without counting pets twice');
 }
+
+if(route.priority.includes('shared-chest-cleanup')){
+ const cleanup=route.steps.filter(row=>row.extra?.conditionalLoot&&row.extra.chestCleanup);
+ assert.equal(cleanup.length,2);
+ for(const [dungeon,chest,first,item] of [
+   ['WurmHunt','WurmChest','WurmCoat','WurmDagger'],
+   ['ShiftsandRuins','ShiftsandChest','ShiftingSandsAmulet','SandsofTime'],
+ ]){
+   const later=cleanup.find(row=>id(row,'node')===dungeon);
+   assert(later&&later.phase==='Item collection'&&id(later,'target')===chest&&id(later.extra,'chestCleanup')===item);
+   const one=route.steps.find(row=>row.number<later.number&&id(row,'node')===chest&&id(row,'target')===first);
+   assert(one&&/Open each chest/.test(one.note));
+   const two=route.steps[later.number];
+   assert(two&&id(two,'node')===chest&&id(two,'target')===item&&/Skip if this item dropped/.test(two.note));
+   const table=find('Item',chest).Capabilities[ns+'Openable'].DropTable;
+   const a=table.find(x=>x.Item===ns+first),b=table.find(x=>x.Item===ns+item);
+   assert(a?.Weight>0&&b?.Weight>0&&a.Weight===b.Weight&&a.MinQuantity===1&&b.MinQuantity===1);
+   assert.equal(later.extra.conditionalLoot.remainingChance,0.5);
+   assert.equal(later.seconds,later.extra.conditionalLoot.fullSeconds/2);
+ }
+ console.log('PASS conditional chest cleanup follows confirmed single-table sources');
+}

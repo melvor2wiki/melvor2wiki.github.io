@@ -1498,7 +1498,7 @@ function* completionRoutePlan(save,profile,done,priority) {
     activeStyle=previousStyle;
     return Boolean(model);
   }
-  function clear(node,count,item,amount,method,restriction=null) {
+  function clear(node,count,item,amount,method,restriction=null,chestCleanup=null) {
     if (!count||running.has(node.key))return;
     running.add(node.key);
     gates(node);
@@ -1569,15 +1569,19 @@ function* completionRoutePlan(save,profile,done,priority) {
       const total=key=>combined.parts.reduce((sum,{row,weight})=>sum+weight*row[key],0);
       estimate={player:first.player,result:{...combined,food:total('food'),swings:total('swings')}};
     }
-    const timed=useCombatModel(estimate,count);
-    add(item?'Clear until drop':'Clear dungeon',node,{target:item||restriction?.enemy,amount:item?amount:count,seconds:combined?.time!=null?combined.time*count:null,
+    if(chestCleanup&&(!combined?.time||!benchmarkOnly)) {running.delete(node.key);return false;}
+    const timed=!chestCleanup&&useCombatModel(estimate,count);
+    const fullSeconds=combined?.time!=null?combined.time*count:null;
+    add(item?'Clear until drop':'Clear dungeon',node,{target:item||restriction?.enemy,amount:item?amount:count,
+      seconds:fullSeconds===null?null:fullSeconds*(chestCleanup?.chance??1),
       extra:{method,actions:item?count:null,combat:combined?first.player.input:null,waveComparison,
+        ...(chestCleanup?{chestCleanup:chestCleanup.item,conditionalLoot:{fullSeconds,remainingChance:chestCleanup.chance}}:{}),
         style:restriction?.style,stance:publicNode('AttackStance',restriction?.requiredStance)},
-      note:timed?'64 trials per wave option with this set. Check supplies and worst-case damage before idling.':
+      note:chestCleanup?'Wave-by-wave benchmark. Skip this dungeon batch if the second item already dropped. Otherwise open each chest as you get it; stop as soon as the item drops.':timed?'64 trials per wave option with this set. Check supplies and worst-case damage before idling.':
         combined?'Wave-by-wave benchmark. Specials and deaths may change this estimate.':required?
           'Use the required combat style or stance. No matching dungeon setup could be timed.':
           'Check all waves against your setup in Can I Idle or fight manually.' });
-    if (combined?.time>0||(!item&&!required)) {
+    if (!chestCleanup&&(combined?.time>0||(!item&&!required))) {
       const credited=Math.floor(count);
       dungeonClears.set(node.id,qty(dungeonClears,node.id)+credited);
       for(const wave of node.data.Enemies||[]) {
@@ -2193,11 +2197,68 @@ function* completionRoutePlan(save,profile,done,priority) {
   if(earlyGuild)yield* finishSkills(99);
   else if(deferredTraining.size){phase='Level 99';for(const skill of deferredTraining.keys()){train(skill,99);completed++;yield progress();}}
   phase='Item collection';
+  const chestPairs=features.includes('shared-chest-cleanup')?[
+    ['WurmHunt','WurmChest','WurmCoat','WurmDagger'],
+    ['ShiftsandRuins','ShiftsandChest','ShiftingSandsAmulet','SandsofTime'],
+  ].map(([d,c,a,b])=>{
+    const dungeon=publicNode('Dungeon',d),chest=publicNode('Item',c);
+    const first=publicNode('Item',a), second=publicNode('Item',b);
+    const content=chest?.data.Capabilities?.[namespaced('Openable')];
+    const table=content?.DropTable, reward=dungeon?.data.Rewards?.ItemTables?.[0];
+    const single=item=>table?.filter(x=>x.Item===item?.id&&x.MinQuantity===1&&x.MaxQuantity===1&&x.Weight>0).length===1
+      &&table.filter(x=>x.Item===item?.id).length===1;
+    if(!dungeon||!chest||!first||!second||!single(first)||!single(second)||content.Requirements?.length||
+      content.AlwaysDrops?.some(x=>x.Item===first.id||x.Item===second.id)||
+      dungeon.data.EntryCost?.Items?.length||dungeon.data.EntryCost?.Currencies?.length||
+      reward?.Chance!==1||reward.Table?.length!==1||reward.Table[0].Item!==chest.id||
+      reward.Table[0].MinQuantity!==1||reward.Table[0].MaxQuantity!==1)return null;
+    const weight=item=>table.find(x=>x.Item===item.id).Weight;
+    return {dungeon,chest,first,second,weight,firstStep:null};
+  }).filter(Boolean):[];
+  const matched=(pair,item,opt)=>opt?.node===pair.chest&&opt.method?.roll==='random'&&
+    Math.abs(opt.per-pair.weight(item)/pair.chest.data.Capabilities[namespaced('Openable')].DropTable
+      .reduce((n,x)=>n+x.Weight,0))<1e-10;
+  function collectSharedChest(pair,item){
+    if(!pair.firstStep||qty(stock,pair.chest.id)>0||
+      !completionRouteGates(pair.dungeon).every(g=>g.some(r=>test(r,pair.dungeon)))||
+      !pair.dungeon.data.Enemies?.every(wave=>wave.Enemies.filter(x=>x.Weight>0).length===1&&
+        wave.Enemies.filter(x=>x.Weight>0).every(x=>stat(kills,'CombatEnemyKilled','Enemy',x.Enemy)>0)))return false;
+    const option=itemOption(item,1);
+    if(!matched(pair,item,option)||!(option.seconds>=0)||!Number.isFinite(option.seconds))return false;
+    const count=Math.ceil(option.actions), farming=itemOption(pair.chest,count);
+    if(farming?.node!==pair.dungeon||farming.method?.roll!=='Rewards/ItemTables/0'||farming.per!==1||farming.actions!==count)return false;
+    const chance=pair.weight(pair.first)/(pair.weight(pair.first)+pair.weight(item));
+    if(!clear(pair.dungeon,count,pair.chest,count,farming.method,null,{item,chance}))return false;
+    pair.firstStep.note='Open each chest as you get it. Stop once this item drops; keep any other unique drops and skip their later cleanup.';
+    pair.firstClears.forEach(s=>s.note+=' Open each chest after clearing; stop the batch when the first target drops.');
+    add('Repeat until obtained',pair.chest,{target:item,amount:1,seconds:option.seconds*chance,
+      extra:{method:{...option.method,p:option.per},actions:option.actions,chestCleanup:item},
+      note:'Skip if this item dropped while collecting the first item from this chest.'});
+    // The target is found either in the first batch or after cleanup. Do not
+    // grant other drops, XP or kill counters from the optional clear.
+    addStock(item.id,1);
+    return true;
+  }
   for(const [i,row] of byGroup.get('items').entries()) {
     if(!memo('items',row)&&!found.has(row.node.id)){
       if(qty(stock,row.node.id)>0){
         add('Check item collection',row.node,{seconds:1,note:'Expected from an earlier loot batch. If missing, open Item Sources and finish the drop.'});
-      }else obtain(row.node);
+      }else{
+        const pair=chestPairs.find(pair=>pair.first===row.node||pair.second===row.node);
+        const first=steps.length;
+        if(!pair||pair.second!==row.node||!collectSharedChest(pair,row.node)){
+          obtain(row.node);
+          if(pair?.first===row.node){
+            const newSteps=steps.slice(first);
+            const opened=newSteps.find(s=>s.node===pair.chest&&s.target===row.node&&s.action==='Repeat until obtained');
+            const clears=newSteps.filter(s=>s.node===pair.dungeon&&s.target===pair.chest&&s.seconds>0&&s.extra?.method?.roll==='Rewards/ItemTables/0');
+            if(opened&&opened.seconds!==null&&matched(pair,row.node,{node:opened.node,per:opened.extra?.method?.p,method:opened.extra?.method})&&clears.length){
+              pair.firstStep=opened;
+              pair.firstClears=clears;
+            }
+          }
+        }
+      }
     }
     completed++;
     if(i%30===0)yield progress();
@@ -2276,6 +2337,7 @@ function completionRouteStep(step,named) {
     options.combatPayback?'About '+completionTime(options.combatPayback.prep)+' to craft and equip · '+completionTime(options.combatPayback.saved)+' saved on the planned fights':'',
     options.payback?'About '+completionTime(options.payback.prep)+' to acquire · '+completionTime(options.payback.saved)+' estimated savings '+(options.payback.level?'by level '+number(options.payback.level):'before the next unlock'):'',
     options.reward?wikiCosts({Items:options.reward.Items,Currencies:options.reward.Currency},node):'',
+    options.chestCleanup&&options.chestCleanup!==target?'Only if missing: '+named(options.chestCleanup):'',
     options.conditionalLoot?'If missing: '+completionTime(options.conditionalLoot.fullSeconds)+
       ' on average · '+number(options.conditionalLoot.remainingChance*100)+'% chance of needing this step':'',
     options.petAction?'Train on '+named(options.petAction):'',
