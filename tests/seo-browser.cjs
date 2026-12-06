@@ -505,11 +505,15 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     assert.equal(await cold.locator('[name=locationBonus][value$=":GoldRingsonaString"]').isChecked(),true);
     assert.equal(await cold.locator('[name=locationBonus][value$=":RareFind"]').isChecked(),false);
     await cold.locator('#training-plan-result').getByRole('link',{name:'Bank Chest Key'}).waitFor();
-    // Read equipped skill sets from the serialized toolbelt, not the bank or combat gear.
+    // Exercise every skill icon shown in the personalized next-level table.
+    const iconSkills=['Fletching','Crafting','Cooking','Runecrafting','Smithing','Woodcutting','Mining','Astrology','Fishing','Firemaking'];
+    const iconXP=Buffer.alloc(8); iconXP.writeDoubleLE(273742);
+    const iconExperience=saveRegion(Buffer.concat([saveI32(1),saveName('Experience'),saveRegion(iconXP)]));
     const completionSave=require('node:zlib').brotliCompressSync(Buffer.concat([
       saveI32(33),Buffer.alloc(16),saveName('Completion Test'),saveName('MelvorBase:Standard'),Buffer.alloc(8),
-      Buffer.alloc(4),saveI32(1),Buffer.alloc(17),saveI32(2),
+      Buffer.alloc(4),saveI32(1),Buffer.alloc(17),saveI32(2+iconSkills.length),
       saveName('MelvorBase:Thieving'),saveRegion(Buffer.concat([saveI32(1),saveName('Experience'),saveRegion(thievingXP)])),
+      ...iconSkills.flatMap(skill=>[saveName('MelvorBase:'+skill),iconExperience]),
       saveName('MelvorBase:Quests'),saveRegion(Buffer.concat([saveI32(1),saveName('Quests'),
         saveRegion(Buffer.concat([saveI32(1),saveName('MelvorBase:MQ9'),
           saveRegion(Buffer.concat([saveI32(1),saveI32(0)]))]))])),
@@ -532,6 +536,14 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     await completionTab.evaluate(bytes=>wikiSaveCache('write',new File([new Uint8Array(bytes)],'completion.sav')),Array.from(completionSave));
     await completionTab.goto(base+'completion-guide/');
     await completionTab.locator('.completion-active-quests').getByRole('link',{name:'Sand in the Wind'}).waitFor();
+    const completionSkills=await completionTab.locator('#completion-next tbody tr td:first-child').evaluateAll(async cells=>
+      Promise.all(cells.map(async cell=>{
+        const image=cell.querySelector('img.icon');
+        if (image) await image.decode();
+        return [cell.textContent.trim(),Boolean(image?.getAttribute('src')?.startsWith('data:image/webp;base64,') && image.naturalWidth)];
+      })));
+    assert.deepEqual(completionSkills.map(([label])=>label).sort(),[...iconSkills,'Thieving'].sort());
+    assert.deepEqual(completionSkills.filter(([,ok])=>!ok),[],'Every recommended skill renders its bundled game icon without a per-skill image request');
     assert.equal(await completionTab.locator('#completion-simple').isVisible(),false);
     assert.equal(await completionTab.locator('#completion-walkthrough').isVisible(),false);
     for(const width of [1241,390]){

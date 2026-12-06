@@ -101,6 +101,18 @@ with zipfile.ZipFile(io.BytesIO(guide_icon_bytes)) as icons:
     guide_icons = json.loads(guide_module.removeprefix('export default ').strip().removesuffix(';'))
     # Load a fixed bundle, never individual images selected by the user's save.
     guide_icons.update(mini_icons)
+    # Private recommendations only render inline art from fixed bundles.
+    # Include every skill, so creating the table never requests save-selected assets.
+    for skill in payload['game']['Objects'].get('LegacySkillNavigationOption', []):
+        key = skill.get('Icon')
+        if not key or key in guide_icons:
+            continue
+        art = payload['images'].get(key.removeprefix('res://'))
+        if not art:
+            continue
+        if art.startswith('assets/'):
+            art = base64.b64encode((out / art).read_bytes()).decode('ascii')
+        guide_icons[key] = 'data:image/webp;base64,' + art
     (out / 'guide-icons.js').write_text('export default '+json.dumps(guide_icons,separators=(',',':'))+';\n',encoding='utf-8')
 
 # Reader-facing form changes are maintained separately from the large game-data release.
