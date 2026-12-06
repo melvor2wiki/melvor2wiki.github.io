@@ -791,3 +791,20 @@ assert(pigAge.length>0&&pigAge.every(r=>r.extra.herdSize===18&&r.seconds%60===0)
 assert(pigAge.reduce((sum,row)=>sum+row.extra.animalHours,0)>=16500);
 assert(pigAge.reduce((sum,row)=>sum+row.seconds,0)/86400<39);
 console.log('PASS funded Ranching rates, valid land, and explicit pig-hour coverage');
+
+const terminalHunts=route.steps.filter(row=>row.extra?.tameHunt?.animal&&row.extra.tameHunt.journal);
+assert.equal(terminalHunts.length,8,'Expect eight source-verified trapless collectible estimates');
+for(const row of terminalHunts){
+  const info=row.extra.tameHunt, animal=find('HuntingAnimal',id(info,'animal'));
+  const wild=find('HuntingAnimalSpecies',id(row,'node'));
+  const rare=animal.RareSpecies.find(x=>x.Species===ns+wild.Id);
+  const output=wild.ExtraProducts.find(x=>x.Item===ns+id(row,'target'));
+  assert(animal.EnableTrapless&&animal.TraplessRequirements.length);
+  assert.equal(animal.Location,ns+id(info,'location'));
+  assert.equal(rare.Species,ns+id(row,'node'));
+  assert(Math.abs(info.chance-animal.BaseRareSpeciesChance*rare.Weight/animal.RareSpecies.reduce((a,x)=>a+x.Weight,0)*output.Chance)<1e-12);
+  assert.equal(info.journal.minAnimalXP,animal.BaseJournalTrappingExperience);
+  assert(info.journal.baseSeconds>row.seconds&&row.seconds>0&&info.journal.catches>0);
+  assert.equal(row.amount,1);
+}
+console.log('PASS trapless collectible timings use native rare weights, output odds and journal XP');

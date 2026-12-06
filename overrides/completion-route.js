@@ -3224,6 +3224,89 @@ function* completionRoutePlan(save,profile,done,priority) {
     addStock(item.id,1);
     return true;
   }
+  function collectTraplessSpeciesItem(item){
+    if(!features.includes('native-terminal-journal'))return false;
+    const eligible=new Set(["MelvorBase:GoldenEggCollectable", "MelvorBase:ChoccyMilkCollectable", "MelvorBase:EmeraldGreentailFeatherCollectable", "MelvorBase:ObsidianLizardSpikeCollectable", "MelvorBase:EmeraldButterflyWingCollectable", "MelvorBase:SapphireBluetailFeatherCollectable", "MelvorBase:IronBoarTuskCollectable", "MelvorBase:TopazYellowtailFeatherCollectable", "MelvorBase:EmberfangCollectable", "MelvorBase:OnyxBlacktailFeatherCollectable", "MelvorBase:AbyssalSpiderFangCollectable", "MelvorBase:StarhornAntlerCollectable", "MelvorBase:SteppeAlphaTrophyCollectable", "MelvorBase:DireAlphaWolfTrophyCollectable", "MelvorBase:AshfeatherCollectable", "MelvorBase:NightsripeAlphaTrophyCollectable", "MelvorBase:IronjawBeastHornCollectable", "MelvorBase:CrimsonBeastHornCollectable", "MelvorBase:GraveglowWingCollectable", "MelvorBase:AirStrandCollectable", "MelvorBase:WaterStrandCollectable", "MelvorBase:EarthStrandCollectable", "MelvorBase:SpiritStrandCollectable", "MelvorBase:PrimevalRaptorTrophyCollectable", "MelvorBase:AshwingHawkFeatherCollectable", "MelvorBase:AncientGriffinTrophyCollectable", "MelvorBase:AlphaGarToragTrophyCollectable", "MelvorBase:AlphaFinToragTrophyCollectable", "MelvorBase:AlphaCulTorgagTrophyCollectable", "MelvorBase:AlphaBelraToragTrophyCollectable", "MelvorBase:FrostcrownAntlerCollectable", "MelvorBase:GlowingCrescentButterflyinaJarCollectable", "MelvorBase:WhiteRavenFeatherCollectable", "MelvorBase:SilverscaleCollectable", "MelvorBase:TwilightFoxTailCollectable"]);
+    if(!eligible.has(item.id))return false;
+    const methods=candidatesFor(item.id,'Hunting').filter(r=>r.species&&r.node.data.EnableTrapless);
+    if(methods.length!==1)return false;
+    const {node:animal,species}=methods[0], d=animal.data, location=publicNode('HuntingLocation',d.Location);
+    if(!location||d.BaseRareSpeciesChance!==.01||
+       ![animal,location,species].every(n=>completionRouteGates(n).every(group=>group.some(req=>test(req,n))))||
+       !d.TraplessRequirements?.length||!d.TraplessRequirements.every(req=>test(req,animal)))return false;
+    const slots=d.RareSpecies, row=slots.find(x=>x.Species===species.id);
+    const outputs=species.data.ExtraProducts.filter(x=>x.Item===item.id);
+    const modifiers=d.TraplessBonuses||[];
+    if(!row||slots.some(x=>!(x.Weight>0))||outputs.length!==1||outputs[0].Quantity!==1||
+       !(outputs[0].Chance>0&&outputs[0].Chance<=1)||modifiers.length!==1)return false;
+    const mod=modifiers[0];
+    if(mod.Stat?.Name!=='FlatTrappingSuccessChance'||mod.Value!==.15||mod.Condition||mod.FromContext||mod.Scaling)return false;
+    const chance=d.BaseRareSpeciesChance*row.Weight/slots.reduce((sum,x)=>sum+x.Weight,0)*outputs[0].Chance;
+    const p=d.BaseTrapSuccessChance+.15,q=1-d.BaseTrackSuccessChance;
+    const scouting=location.data.BaseSurveyInterval*(1+q+q*q)/1000;
+    const trackStep=(d.BaseMinTrackInterval+d.BaseMaxTrackInterval)/2000;
+    const trackSteps=(d.BaseMinTrackingSteps+d.BaseMaxTrackingSteps)/2;
+    const trap=(d.BaseMinTrapInterval+d.BaseMaxTrapInterval)/2000;
+    const expectedCatch=scouting+trackSteps*trackStep+trap/p+(1/p-1)*d.BaseMinTrackingSteps*trackStep;
+    const firstDiscoveryExtra=Math.max(0,4*d.BaseMaxTrackingSteps-trackSteps)*trackStep;
+    let seconds=expectedCatch/chance+firstDiscoveryExtra;
+    let journal=null;
+    if(d.LogToJournal&&d.BaseJournalTrappingExperience>0){
+      const timeStats=new Set(['FlatMaxTrackingInterval','FlatTrackingSteps','PercentTrappingInterval','FlatTrappingSuccessChance']);
+      const allJournal=(byType.get('HuntingJournalBonus')||[]).flatMap(n=>(n.data.JournalModifierTemplate||[])
+        .filter(row=>Number.isFinite(row.Value)&&!row.Condition&&!row.FromContext&&!row.Scaling)
+        .map(row=>({at:n.data.UnlockLevel,kind:row.Stat?.Name,bonus:row.Value})));
+      const journalBonuses=allJournal.filter(x=>x.kind==='IncreasedRareSpeciesChance'&&x.bonus>0);
+      const selected=allJournal.filter(x=>timeStats.has(x.kind));
+      const valid=selected.length>0&&selected.every(x=>x.kind==='FlatTrappingSuccessChance'?x.bonus>=0:x.bonus<=0);
+      const cycle=l=>{
+        const bonus=kind=>selected.filter(x=>x.at<=l&&x.kind===kind).reduce((sum,x)=>sum+x.bonus,0);
+        const tmin=d.BaseMinTrackInterval,tmax=Math.max(tmin,d.BaseMaxTrackInterval+bonus('FlatMaxTrackingInterval'));
+        const ts=bonus('FlatTrackingSteps'),smin=d.BaseMinTrackingSteps+ts,smax=d.BaseMaxTrackingSteps+ts;
+        const mult=1+bonus('PercentTrappingInterval');
+        const t=(Math.floor(d.BaseMinTrapInterval*mult)+Math.floor(d.BaseMaxTrapInterval*mult))/2000;
+        const success=Math.min(1,p+bonus('FlatTrappingSuccessChance'));
+        if(!(valid&&tmin>0&&tmax>=tmin&&smin>0&&smax>=smin&&t>0&&success>0))return expectedCatch;
+        const step=(tmin+tmax)/2000;
+        const thisCycle=scouting+(smin+smax)*step/2+t/success+(1/success-1)*smin*step;
+        return Math.min(expectedCatch,thisCycle);
+      };
+      // Derive the journal's own animal-XP thresholds, not the skill XP curve.
+      const threshold=l=>l<=1?0:Math.floor((l*l-l+100*(2**(l/3.5)-2**(1/7))/(2**(1/7)-1))/12);
+      const saved=save?.hunting?.get(animal.id);
+      if(journalBonuses.length===5&&journalBonuses.map(x=>x.at).sort().join(',')==='21,22,23,24,25'){
+        const startingXP=saved?.discovered&&Number.isFinite(saved.xp)?Math.max(0,saved.xp):0;
+        let xp=startingXP, remaining=1, catches=0, time=0;
+        for(let l=1;l<25;l++){
+          if(xp>=threshold(l+1))continue;
+          const additional=journalBonuses.filter(x=>x.at<=l).reduce((sum,x)=>sum+x.bonus,0);
+          const hazard=Math.min(1,d.BaseRareSpeciesChance*(1+additional))*row.Weight/slots.reduce((sum,x)=>sum+x.Weight,0)*outputs[0].Chance;
+          // Even without any tracking XP, each successful trap adds raw journal XP.
+          const n=Math.ceil((threshold(l+1)-xp)/d.BaseJournalTrappingExperience);
+          const failed=Math.exp(n*Math.log1p(-hazard));
+          const expectedInStage=remaining*(1-failed)/hazard;
+          catches+=expectedInStage;
+          time+=expectedInStage*cycle(l);
+          remaining*=failed;
+          xp+=n*d.BaseJournalTrappingExperience;
+        }
+        const top=journalBonuses.reduce((sum,x)=>sum+x.bonus,0);
+        const topHazard=Math.min(1,d.BaseRareSpeciesChance*(1+top))*row.Weight/slots.reduce((sum,x)=>sum+x.Weight,0)*outputs[0].Chance;
+        catches+=remaining/topHazard;
+        time+=remaining/topHazard*cycle(25);
+        const candidate=time+firstDiscoveryExtra;
+        if(candidate>0&&candidate<seconds){
+          journal={startingXP,catches,baseSeconds:seconds,topHazard,minAnimalXP:d.BaseJournalTrappingExperience,cycle25:cycle(25)};
+          seconds=candidate;
+        }
+      }
+    }
+    if(!(p>0&&p<=1&&q>=0&&q<1&&chance>0&&Number.isFinite(seconds)))return false;
+    add('Repeat until obtained',species,{target:item,amount:1,seconds,extra:{tameHunt:{location,animal,chance,catchSeconds:expectedCatch,firstDiscoveryExtra,trapless:true,journal}},
+      note:'Enable trapless hunting with no bait and stop when this exact collectible drops. The rare variant is decided when trapping starts; counts journal bonuses from caught animals only, without assuming tracking XP or gear.'});
+    addStock(item.id,1);
+    return true;
+  }
   for(const [i,row] of byGroup.get('items').entries()) {
     if(!memo('items',row)&&!found.has(row.node.id)){
       if(qty(stock,row.node.id)>0){
@@ -3231,7 +3314,7 @@ function* completionRoutePlan(save,profile,done,priority) {
       }else{
         const pair=chestPairs.find(pair=>pair.first===row.node||pair.second===row.node);
         const first=steps.length;
-        if(!pair||pair.second!==row.node||!collectSharedChest(pair,row.node)){
+        if(!collectTraplessSpeciesItem(row.node)&&(!pair||pair.second!==row.node||!collectSharedChest(pair,row.node))){
           obtain(row.node);
           if(pair?.first===row.node){
             const newSteps=steps.slice(first);
@@ -3324,6 +3407,8 @@ function completionRouteStep(step,named) {
     step.action==='Buy ranching land'&&options.forAnimal?
       'Example plot. Reuse an existing compatible pen or choose a free plot; do not remove an occupied pen.':'',
     options.ranchProduction?number(options.ranchProduction.count)+' animals · runs alongside other skills':'',
+    options.tameHunt?.animal?'Trapless '+named(options.tameHunt.animal)+' · '+named(options.tameHunt.location)+
+      (options.tameHunt.journal?' · around '+number(Math.ceil(options.tameHunt.journal.catches))+' successful catches on average':''):'',
     options.grainMill?number(options.grainMill.quantity)+' per cycle · '+number(options.grainMill.cycles)+
       ' cycles at '+completionTime(options.grainMill.interval)+' each. Uses the shared mill queue.':'',
     options.firemakingEvent?named(options.firemakingEvent.event)+' · '+publicChanceDisplay(options.firemakingEvent.chance)+
