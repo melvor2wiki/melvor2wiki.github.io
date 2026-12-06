@@ -218,6 +218,15 @@ if(route.priority.includes('native-astral-offerings')){
  }
  console.log('PASS six Astral Offerings estimates use recipe tier and nominal step odds');
 }
+if(route.priority.includes('credit-rock=Diamond')){
+ const milestones=route.steps.filter(row=>row.extra?.goal?.Type===ns+'MiningMineRock'&&row.extra.goal.Data.Recipe===ns+'Diamond');
+ assert.equal(milestones.length,4);
+ assert(milestones.every(row=>row.seconds===0&&row.action==='Verify guild progress'));
+ const before=route.steps.filter(row=>row.number<milestones[0].number&&id(row,'node')==='Diamond'&&
+   row.node.$node.startsWith('MiningRecipe/')&&row.seconds>0&&row.extra?.method?.p===1);
+ assert(before.reduce((sum,row)=>sum+(row.extra.actions||0),0)>=10000);
+ console.log('PASS the Diamond milestones reuse only earlier break cycles of the matching rock');
+}
 if(route.priority.includes('shared-ceedyr-gifts')){
  const checks=route.steps.filter(row=>row.action==='Check before collecting gifts');
  assert.equal(checks.length,2);

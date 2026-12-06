@@ -1817,10 +1817,9 @@ function* completionRoutePlan(save,profile,done,priority) {
       const tree=publicNode('WoodcuttingRecipe',d.Recipe);
       if(tree&&(!d.Category||d.Category===tree.data.Category))return Math.floor(qty(goalProgress,tree.key));
     }
-    // This untriggered chain counts all completed Jadestone rocks, including
-    // material gathering before the Guild block. Each goal tracks its own cap.
-    if(features.includes('credit-jadestone')&&type==='MiningMineRock'&&
-      bare(d.Recipe)==='Jadestone'&&bare(d.Component?.Entity)==='Mining'&&bare(d.Component?.Component)==='Action'){
+    if(type==='MiningMineRock'&&d.Recipe&&
+      (features.includes('credit-matched-rocks')||features.includes('credit-rock='+bare(d.Recipe))||features.includes('credit-jadestone')&&bare(d.Recipe)==='Jadestone')&&
+      bare(d.Component?.Entity)==='Mining'&&bare(d.Component?.Component)==='Action'){
       const rock=publicNode('MiningRecipe',d.Recipe);
       if(rock&&(!d.Category||d.Category===rock.data.Category))return Math.floor(qty(goalProgress,rock.key));
     }
