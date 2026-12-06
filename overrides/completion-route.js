@@ -128,6 +128,10 @@ function* completionRoutePlan(save,profile,done,priority) {
       context:activeQuest?{quest:activeQuest,step:activeStep+1,task:activeTask+1}:null});
     if (seconds===null) unknown++;
   };
+  const toragMapId=namespaced('MapToToragGrounds'), toragTrailId=namespaced('ToragGroundsTrail');
+  let toragMapProven=Boolean(profile?.statistic({Statistic:namespaced('BankItemFound'),Item:toragMapId})||
+    qty(profile?.stock||new Map(),toragMapId));
+  const fundedTorag=new Set(), toragMarkChances=[];
   const tameSpecies=new Set();
   let activeGoalId=null;
   const stat=(map,statistic,key,id)=>qty(map,id)+(profile?.statistic({Statistic:namespaced(statistic),[key]:id})||0);
@@ -163,6 +167,11 @@ function* completionRoutePlan(save,profile,done,priority) {
     if(t==='HuntingAnimalSpecies'&&bare(d.Statistic)==='HuntingAnimalSpeciesTrapped'&&d.Value===1&&tameSpecies.has(d.Species))return true;
     if(t==='RanchingSameAnimalCount')return qty(herd,d.Animal)>=(d.MinimumCount??1)||Boolean(profile?.test(req,n));
     if(t==='RanchingAnimalStatistic'&&/TimeSpentAliveStatistic$/.test(d.Statistic||''))return qty(animalTime,d.Animal)+(profile?.statistic(d)||0)>=d.Value;
+    if(features.includes('native-torag-trail')&&t==='ItemStatistic'&&d.Item===toragMapId&&
+      bare(d.Statistic)==='BankItemFound'&&d.Value===1)return toragMapProven;
+    if(features.includes('native-torag-trail')&&t==='AgilityCourseStatistic'&&d.Course===toragTrailId&&
+      bare(d.Statistic)==='AgilityCourseCompleted')
+      return qty(goalProgress,'AgilityCourse/'+d.Course)+(profile?.statistic(d)||0)>=d.Value;
     if(t==='ItemStatistic'&&/ItemGained$/.test(d.Statistic||''))return (qty(itemGains,d.Statistic+'/'+d.Item)+
       (profile?.statistic(d)||0))>=d.Value;
     if(t==='CharacterUsingCombatStyle')return activeStyle===bare(d.Style);
@@ -277,6 +286,16 @@ function* completionRoutePlan(save,profile,done,priority) {
       const skill=bare(d.Statistic).replace(/ItemGained$/,'');
       const item=publicNode('Item',d.Item), count=Math.max(0,d.Value-qty(itemGains,d.Statistic+'/'+d.Item)-(profile?.statistic(d)||0));
       if(item&&obtain(item,count,skill))return;
+    }
+    if(features.includes('native-torag-trail')&&t==='ItemStatistic'&&d.Item===toragMapId&&
+      bare(d.Statistic)==='BankItemFound'&&d.Value===1&&proveToragMap())return;
+    if(features.includes('native-torag-trail')&&t==='AgilityCourseStatistic'&&d.Course===toragTrailId&&
+      bare(d.Statistic)==='AgilityCourseCompleted'){
+      const course=publicNode('AgilityCourse',d.Course);
+      const count=Math.ceil(Math.max(0,d.Value-qty(goalProgress,course.key)-(profile?.statistic(d)||0)));
+      if(!count||fundToragTrail(course,count))return;
+      add('Meet requirement',course,{extra:{condition:req},note:'Acquire the historical map and verify combat HP, food and the advanced course before counting runs.'});
+      return;
     }
     if(t==='AgilityCourseStatistic'&&/CourseCompleted$/.test(d.Statistic||'')){
       const course=publicNode('AgilityCourse',d.Course);
@@ -1391,6 +1410,248 @@ function* completionRoutePlan(save,profile,done,priority) {
   }
   const ceedyrFirstDrops=new Set();
   const ceedyrGuildBatches=new Map();
+  function toragFood(expectedFailures,maxDamage,label){
+    if(!(expectedFailures>=0&&maxDamage>0&&level('Hitpoints')*10>maxDamage))return null;
+    const prepIndex=steps.length;
+    const choices=['Trout','Salmon','Mackerel','Lobster','Crab','ChickenSandwich','StrawberryCake'].flatMap(id=>{
+      const item=publicNode('Item',id),hp=item?.data.Capabilities?.[namespaced('Food')]?.BaseHealing;
+      if(!(hp>0))return [];
+      const perFail=Math.ceil(maxDamage/hp);
+      const amount=Math.max(1,Math.ceil(expectedFailures*perFail)), shortage=Math.max(0,amount-qty(stock,item.id));
+      const candidate=shortage?itemOption(item,shortage,null):null;
+      if(shortage&&(!candidate||!Number.isFinite(candidate.seconds)||!Number.isFinite(candidate.weight)||
+        !['FishingRecipe','CookingRecipe','ShopPurchase'].includes(candidate.node.type)||
+        !completionRouteGates(candidate.node).every(g=>g.some(r=>test(r,candidate.node)))))return [];
+      return [{item,hp,perFail,amount,cost:(candidate?.weight||0)+amount*2}];
+    }).sort((a,b)=>a.cost-b.cost);
+    const food=choices[0];
+    if(!food||!obtain(food.item,food.amount)||qty(stock,food.item.id)<food.amount||
+       steps.slice(prepIndex).some(s=>s.seconds==null))return null;
+    stock.set(food.item.id,qty(stock,food.item.id)-food.amount);
+    add('Reserve healing food',food.item,{amount:food.amount,seconds:food.amount*2,extra:{maxDamage,expectedFailures},
+      note:label+' This is an expected supply budget at maximum damage per failure, not a guarantee. Work in short batches and refill. Start at full HP, heal to full after each failure, and never idle.'});
+    return food;
+  }
+  function proveToragMap(){
+    if(toragMapProven)return true;
+    if(fundedTorag.has('map'))return false;
+    fundedTorag.add('map');
+    const chest=publicNode('ThievingRecipe','LockedBeastChest'), map=publicNode('Item',toragMapId);
+    const access=chest?.data.AccessRequirements||[];
+    const pick=publicNode('Item','Lockpick'), key=publicNode('Item','BeastChestKey');
+    const raw=chest?.data, loot=raw?.RareDropTable||[];
+    const source=loot.filter(r=>r.Item===map?.id);
+    if(!chest||!map||!key||!pick||raw?.Stages!==1||raw?.Damage!==315||raw.BaseRareLootChance!==.01||
+       source.length!==1||source[0].Weight!==15||source[0].MinQuantity!==1||source[0].MaxQuantity!==1||
+       !access.some(r=>r.Data.Item===pick.id)||!access.some(r=>r.Data.Item===key.id)||
+       level('Hitpoints')*10<=raw.Damage)return false;
+    const gatesStart=steps.length;
+    const location=publicNode('ThievingLocation',raw.Category);
+    if(location?.id!==namespaced('GolCamp')||
+      !location.data.Requirements?.some(r=>r.Type===namespaced('Level')&&
+        r.Data.Component?.Entity===namespaced('Hunting')&&r.Data.Level===80))return false;
+    if(level('Thieving')<90)train('Thieving',90);
+    if(level('Hunting')<80)train('Hunting',80);
+    if(level('Thieving')<90||level('Hunting')<80||steps.slice(gatesStart).some(s=>s.seconds==null)||
+      !completionRouteGates(location).every(group=>group.some(r=>test(r,location)))||
+      !completionRouteGates(chest).every(group=>group.some(r=>test(r,chest)||
+        access.includes(r)&&[pick.id,key.id].includes(r.Data.Item))))return false;
+    if(!equipped.has(key.id)&&qty(stock,key.id)>0)equipThievingTool(key,true);
+    const knownKey=equipped.has(key.id);
+    // Conservative unboosted one-stage route; existing buffs may help.
+    // The matching key can be used without relying on its stealth bonus.
+    const roll=raw.BaseRareLootChance*source[0].Weight/loot.reduce((sum,row)=>sum+row.Weight,0);
+    const keyModifiers=(key.data.Capabilities?.[namespaced('Toolbelt')]?.Bonuses.Component||[]);
+    const effect=keyModifiers.find(m=>m.Stat?.Name==='FlatStealth'&&m.Value===500&&
+      m.LocalContext?.Recipe===chest.id&&!m.Condition&&!m.FromContext&&!m.Scaling);
+    const base=thievingTiming(chest,90,knownKey&&effect?{FlatStealth:effect.Value}:{}), attempts=base.attempts/roll, failures=(base.attempts-1)/roll;
+    const previousRare=target=>steps.find(step=>step.node===chest&&step.target?.id===namespaced(target)&&
+      step.action==='Repeat until obtained'&&step.amount===1&&Number.isFinite(step.seconds)&&
+      step.extra?.method?.node===chest&&step.extra?.method?.roll==='RareDropTable'&&
+      step.extra?.method?.trigger==='stage'&&step.extra?.method?.low===1&&step.extra?.method?.high===1);
+    const half=knownKey&&features.includes('native-torag-shared-map')&&previousRare('BeastChestKeyHalfB');
+    const knife=half&&previousRare('BeastcraftersKnife');
+    let conditional=1;
+    if(half&&knife&&half.number<knife.number){
+      const extraKnives=steps.find(s=>s.number>knife.number&&s.node===chest&&s.target===knife.target&&s.amount>1&&
+        s.action==='Repeat until obtained'&&Number.isFinite(s.seconds)&&s.extra?.method?.node===chest&&
+        s.extra?.method?.trigger==='stage'&&s.extra?.method?.roll==='RareDropTable');
+      // Credit only one additional rare draw even if the late task wants
+      // several knives; stack and double modifiers can produce multiples.
+      const ids=['BeastChestKeyHalfB','BeastcraftersKnife',...(extraKnives?['BeastcraftersKnife']:[])];
+      const weights=ids.map(id=>loot.filter(row=>row.Item===namespaced(id)&&row.MinQuantity===1&&row.MaxQuantity===1));
+      if(weights.every(w=>w.length===1&&w[0].Weight>0)){
+        conditional=weights.reduce((p,w)=>p*w[0].Weight/(w[0].Weight+source[0].Weight),1);
+      }
+    }
+    if(conditional<1)add('Check for the Torag map',map,{target:chest,seconds:0,
+      note:'Check the bank discovery log after the mandatory Beast Chest drops. If the map has already appeared, skip the conditional food and map cleanup; prior drops never guarantee it.'});
+    const prepIndex=steps.length;
+    if(!knownKey){
+      const cap=pick.data.Capabilities?.[namespaced('Toolbelt')];
+      const slot=(game.EntityConfig[namespaced('Thieving')]?.ToolbeltSlots||[]).map(row=>publicNode('ToolbeltSlot',row.Id))
+        .find(n=>n?.data.FitsType===cap?.FitsInSlot&&completionRouteGates(n).every(group=>group.some(r=>test(r,n))));
+      const required=Math.ceil(attempts), missing=Math.max(0,required-qty(stock,pick.id));
+      const quote=missing?itemOption(pick,missing,null):null;
+      if(!slot||!(cap.Requirements||[]).every(r=>test(r,pick))||
+        missing&&(!quote||!Number.isFinite(quote.seconds))||
+        !obtain(pick,required)||qty(stock,pick.id)<required||steps.slice(prepIndex).some(s=>s.seconds==null))return false;
+      stock.set(pick.id,qty(stock,pick.id)-required);
+      add('Prepare chest supplies',chest,{target:pick,amount:required,seconds:1,
+        note:'Put Lockpicks in the Thieving toolbelt. This is the expected spend, including failures; replenish until you find the map.'});
+    }
+    let food=null, quotedConditionalFood=false;
+    if(conditional<1&&level('Hitpoints')*10>raw.Damage){
+      const options=['Trout','Salmon','Mackerel','Lobster','Crab'].flatMap(id=>{
+        const item=publicNode('Item',id),hp=item?.data.Capabilities?.[namespaced('Food')]?.BaseHealing;
+        if(!hp)return [];
+        const amount=Math.ceil(failures*Math.ceil(raw.Damage/hp));
+        const source=itemOption(item,amount,'Fishing');
+        const cost=source?.node&&inputs(source.node);
+        if(!Number.isFinite(source?.seconds)||source.seconds<=0||source.node?.type!=='FishingRecipe'||
+          cost.Items?.length||cost.Currencies?.length||
+          !completionRouteGates(source.node).every(group=>group.some(r=>test(r,source.node))))return [];
+        return [{item,source:source.node,amount,cost:source.seconds+amount*2}];
+      }).sort((a,b)=>a.cost-b.cost);
+      food=options[0];
+      if(food){
+        quotedConditionalFood=true;
+        add('Prepare map cleanup food if needed',food.source,{target:food.item,amount:food.amount,seconds:conditional*food.cost,
+          extra:{optionalToragFood:{fullSeconds:food.cost,chance:conditional,amount:food.amount}},
+          note:'Only if the map is missing. This step averages over both branches; the full food and active-healing budget is '+completionTime(food.cost)+'. Catch or bring the complete amount if needed, refill regularly, and heal to full after each failure. No food, XP or loot from this optional branch is credited elsewhere.'});
+      }
+    }
+    if(!food)food=toragFood(failures,raw.Damage,'For active Locked Beast Chest attempts.');
+    if(!food||steps.slice(prepIndex).some(s=>s.seconds==null))return false;
+    add('Find Torag Grounds map',chest,{target:map,amount:1,seconds:conditional*base.seconds/roll,
+      extra:{mapSource:{roll,attempts,failures,knownKey,conditional,quotedConditionalFood,fullSeconds:base.seconds/roll}}, 
+      note:(conditional<1?'Only if still missing: use the equipped Beast Chest Key and target the map. A full cleanup averages '+completionTime(base.seconds/roll)+'. The row is weighted by the chance of needing it; the full supplies are shown above. ':'')+'Open the Locked Beast Chest until the map actually drops. Stop at the actual discovery, not the estimated time.'});
+    addStock(toragMapId,1);
+    toragMapProven=true;
+    state++;
+    return true;
+  }
+  function fundToragTrail(course,count){
+    const path=publicNode('AgilityCoursePath','ToragGroundsTrailAdvancedPath');
+    const ob=path?.data.Obstacles.map(id=>publicNode('AgilityObstacle',id)?.data)||[];
+    if(!course||course.data.EntryCost||course.data.GivesTechniqueXP||
+       course.data.Paths?.length!==1||course.data.Paths[0]!==path?.id||ob.length!==10||
+       ob.filter(o=>o?.IsTrap).length!==3||
+       ob.some(o=>!o||o.Damage!==269||o.ShortcutCosts||!(o.BaseInterval>0)||!o.IsTrap&&!o.Technique))return false;
+    if(level('Agility')<85){
+      const before=steps.length;train('Agility',85);
+      if(steps.slice(before).some(s=>s.seconds==null))return false;
+    }
+    if(!proveToragMap()||!completionRouteGates(course).every(group=>group.some(r=>test(r,course))))return false;
+    // Count only completed, timed native techniques batches. The
+    // legacy techniqueLevel map may include requirements with no rate.
+    const rawXP=new Map(save?.techniques||[]);
+    for(const step of steps){
+      if(!/^Train .+ on Simple Path$/.test(step.action)||!Number.isFinite(step.seconds)||
+        step.node?.type!=='AgilityCourse'||!step.node.data.GivesTechniqueXP||
+        step.target?.type!=='AgilityCoursePath'||!step.node.data.Paths?.includes(step.target.id)||
+        !(step.amount>0&&step.target.data.BaseTechniqueExperience>0))continue;
+      const acts=step.target.data.Obstacles.map(id=>publicNode('AgilityObstacle',id)?.data);
+      const tech=acts[0]?.Technique;
+      if(!tech||acts.some(o=>o?.Technique!==tech||o.IsTrap))continue;
+      rawXP.set(tech,qty(rawXP,tech)+step.amount*step.target.data.BaseTechniqueExperience);
+    }
+    const bounds=Array.from({length:40},(_,i)=>{
+      const l=i+1,x=Math.pow(2,1/3.25);
+      return Math.floor((l*l-l+600*(Math.pow(2,l/3.25)-x)/(x-1))/6);
+    });
+    const tiers=Object.fromEntries([...new Set(ob.map(o=>o.Technique).filter(Boolean))].map(tech=>
+      [tech,Math.max(1,bounds.filter(v=>v<=qty(rawXP,tech)).length)]));
+    let success=1,time=0,passedPrefixes=0;
+    for(const o of ob){
+      time+=success*o.BaseInterval/1000;
+      success*=o.IsTrap?.8:.95**(Math.max(0,o.Difficulty-tiers[o.Technique]+1)/2);
+      passedPrefixes+=success;
+    }
+    const failures=count*(1/success-1), food=toragFood(failures,269,'For active Torag Grounds Trail attempts.');
+    if(!food)return false;
+    const previous=qty(goalProgress,course.key)+(profile?.statistic({Course:course.id,Statistic:namespaced('AgilityCourseCompleted')})||0);
+    const toUnlock=previous<50?Math.min(count,50-previous):count;
+    let current=previous;
+    for(const n of [toUnlock,count-toUnlock].filter(n=>n>0)){
+      current+=n;
+      add('Complete Torag Grounds Trail',course,{target:path,amount:n,seconds:n*time/success,
+        extra:{toragTrail:{success,meanAttemptSeconds:time,failures:n*(1/success-1),food:food.amount,tiers,after:current}},
+        note:'Count successful Advanced Path runs only. A failed obstacle can restart the path and hit for up to 269. Stay active and heal between failures.'+
+          (current===50?' This batch unlocks Torag Grounds Hunting.':'')});
+    }
+    goalProgress.set(course.key,qty(goalProgress,course.key)+count);
+    grant('Agility',count*path.data.BaseExperience);
+    if(features.includes('native-torag-mark-reserve')){
+      const marks=publicNode('Item','AgilityMark'), roll=path.data.RandomObstacleProducts;
+      if(marks&&roll?.length===1&&roll[0].Item===marks.id&&roll[0].Quantity===17&&roll[0].Chance===.8){
+        const p=roll[0].Chance*passedPrefixes/ob.length;
+        const segments=1+Number(count>toUnlock);
+        if(Number.isFinite(p)&&p>0&&p<1&&count>segments)toragMarkChances.push({p,n:count-segments});
+        if(current>=920)toragMarkReserve(course,path,marks,p,time/success,tiers);
+      }
+    }
+    state++;
+    return true;
+  }
+  function toragMarkReserve(course,path,mark,p,seconds,tiers){
+    if(fundedTorag.has('mark-reserve')||!(p>0&&p<1&&seconds>0))return false;
+    const batches=toragMarkChances, cycles=batches.reduce((a,b)=>a+b.n,0);
+    if(cycles<50||cycles>920)return false;
+    // Exact discrete convolution: each post-completion reroll is a new
+    // package opportunity; failed first attempts can lose that package.
+    // Unknown initial packages are excluded, one per scheduled tranche.
+    const probabilities=Array(cycles+1).fill(0);
+    probabilities[0]=1;
+    let used=0, mean=0;
+    for(const batch of batches){
+      mean+=batch.n*batch.p;
+      for(let j=0;j<batch.n;j++){
+        used++;
+        for(let i=used;i>0;i--)probabilities[i]=probabilities[i]*(1-batch.p)+probabilities[i-1]*batch.p;
+        probabilities[0]*=1-batch.p;
+      }
+    }
+    let packages=0,shortChance=0;
+    while(packages<used&&shortChance+probabilities[packages]<=.001){
+      shortChance+=probabilities[packages];
+      packages++;
+    }
+    if(!packages)return false;
+    const reserve=17*packages;
+    if(!(reserve>0&&shortChance<=.001))return false;
+    const safe=(byType.get('AgilityCourse')||[]).flatMap(candidate=>{
+      if(candidate.data.EntryCost||!completionRouteGates(candidate).every(group=>group.some(r=>test(r,candidate))))return [];
+      return (candidate.data.Paths||[]).flatMap(id=>{
+        const route=publicNode('AgilityCoursePath',id), reward=route?.data.RandomObstacleProducts;
+        if(!route||reward?.length!==1||reward[0].Item!==mark.id||
+          !(reward[0].Chance>0&&reward[0].Chance<=1&&reward[0].Quantity>=1))return [];
+        const obstacles=route.data.Obstacles.map(id=>publicNode('AgilityObstacle',id)?.data);
+        if(!obstacles.length||obstacles.some(o=>!o||o.IsTrap||!o.Technique||
+          !(o.BaseInterval>0&&tiers[o.Technique]>=o.Difficulty+1)))return [];
+        const duration=obstacles.reduce((sum,o)=>sum+o.BaseInterval,0)/1000;
+        const topUp=deficit=>deficit>0?duration*(1+Math.ceil(deficit/reward[0].Quantity)/reward[0].Chance):0;
+        const fullSeconds=topUp(reserve), expected=probabilities.slice(0,packages)
+          .reduce((sum,pr,i)=>sum+pr*topUp(17*(packages-i)),0);
+        return [{candidate,route,expected,fullSeconds,dropChance:reward[0].Chance,
+          packageSize:reward[0].Quantity,duration}];
+      });
+    }).sort((a,b)=>a.expected-b.expected||a.fullSeconds-b.fullSeconds);
+    const ref=safe[0];
+    if(!ref)return false;
+    const target=Math.ceil(qty(stock,mark.id))+reserve;
+    fundedTorag.add('mark-reserve');
+    add('Check and top up Torag Agility Marks',ref.candidate,{target:mark,amount:target,
+      seconds:ref.expected,
+      extra:{toragMarkReserve:{path,cycles,reserve,target,mean:mean*17,chanceOfTopUp:shortChance,
+        fullSeconds:ref.fullSeconds,topUpPath:ref.route,dropChance:ref.dropChance,packageSize:ref.packageSize,
+        duration:ref.duration,p,packages}},
+      note:'Check the actual bank and keep at least the displayed quantity before advancing. The mandatory Trail already rolls Mark packages, but none is guaranteed. If short, top up on '+ref.candidate.name+' / '+ref.route.name+' with the trained techniques: no traps and all obstacles pass in the base model. Stop at the actual bank target. This row averages across both branches; the full timed fallback is '+completionTime(ref.fullSeconds)+'.'});
+    // This is a declared real bank/stop checkpoint with funded recovery,
+    // not granting the estimated RNG rewards from the mandatory batches.
+    addStock(mark.id,reserve);
+    return true;
+  }
   function obtain(item,count=1,forceSkill=null) {
     if (!item||count<=0) return true;
     const key='item/'+item.id;
@@ -3168,6 +3429,17 @@ function* completionRoutePlan(save,profile,done,priority) {
     bare(row.node.data.ConditionGoal?.Type)==='ValueStatistic'&&Boolean(totalNodeKind(row.node.data.ConditionGoal?.Data));
   const guildOrder=priority==='rare-first'?rareGuildTasks(guildRows):optimizedGuild;
   const withNodeTotals=[...guildOrder.filter(row=>!nodeTotalGuild(row)),...guildOrder.filter(nodeTotalGuild)];
+  if(features.includes('native-torag-shared-map')){
+    const after=withNodeTotals.find(row=>row.node.id===namespaced('ThievingTask148'));
+    const delayed=withNodeTotals.filter(({node})=>node.data.ConditionGoal?.Data?.Course===toragTrailId&&
+      bare(node.data.ConditionGoal?.Type)==='AgilityCourseStatistic'&&!node.data.LinkedTask&&
+      !node.data.TriggerGoal&&!node.data.Goal);
+    if(after&&delayed.length===4&&!withNodeTotals.some(row=>delayed.some(d=>d.node.id===row.node.data.LinkedTask))){
+      const next=withNodeTotals.filter(row=>!delayed.includes(row));
+      next.splice(next.indexOf(after)+1,0,...delayed);
+      withNodeTotals.splice(0,withNodeTotals.length,...next);
+    }
+  }
   for(const [i,row] of withNodeTotals.entries()){
     guild(row);
     completed++;
@@ -3224,26 +3496,162 @@ function* completionRoutePlan(save,profile,done,priority) {
     addStock(item.id,1);
     return true;
   }
-  function collectTraplessSpeciesItem(item){
+  function stockBloodhawkSpikesForTorag(reserve,toragItem){
+    if(!features.includes('native-terminal-torag-funding'))return false;
+    const spike=publicNode('Item','BloodhawkSpike'),bird=publicNode('HuntingAnimal','BloodHawk');
+    const net=publicNode('Item','BasicLargeBirdNet'),torag=publicNode('ArtisanRecipe',toragItem.id);
+    const open=n=>n&&completionRouteGates(n).every(group=>group.some(req=>test(req,n)));
+    const location=bird&&publicNode('HuntingLocation',bird.data.Location);
+    if(![spike,bird,net,torag,location].every(open))return false;
+    const per=torag.data.Ingredients?.Items?.find(x=>x.Item===spike.id)?.Quantity;
+    const drop=bird.data.Products?.filter(x=>x.Item===spike.id);
+    const trap=net.data.Capabilities?.[namespaced('HuntingTrap')];
+    if(per!==4||drop?.length!==1||drop[0].Quantity!==27||drop[0].Chance!==.75||
+       !bird.data.LogToJournal||trap?.TrapType!==bird.data.TrapType||trap?.TrapBonuses?.length||
+       !(bird.data.BaseTrapSuccessChance>0&&bird.data.BaseTrapSuccessChance<1))return false;
+    const required=reserve*per, missing=Math.ceil(required-qty(stock,spike.id));
+    if(missing<1)return true;
+    const d=bird.data,q=1-d.BaseTrackSuccessChance;
+    const scout=location.data.BaseSurveyInterval*(1+q+q*q)/1000;
+    const minLevel=features.includes('native-bloodhawk-journal25')?25:features.includes('native-bloodhawk-journal20')?20:1;
+    const mods=(byType.get('HuntingJournalBonus')||[]).flatMap(r=>(r.data.JournalModifierTemplate||[])
+      .filter(m=>['FlatMaxTrackingInterval','FlatTrackingSteps','PercentTrappingInterval','FlatTrappingSuccessChance'].includes(m.Stat?.Name))
+      .map(m=>({data:m,at:r.data.UnlockLevel,kind:m.Stat.Name,bonus:m.Value})));
+    const ok=mods.some(x=>x.kind==='FlatTrappingSuccessChance')&&mods.every(x=>Number.isFinite(x.bonus)&&
+      !x.data.Condition&&!x.data.FromContext&&!x.data.Scaling&&
+      (x.kind==='FlatTrappingSuccessChance'?x.bonus>=0:x.bonus<=0));
+    const validLadder=trap.FailBonuses?.length===1&&trap.FailBonuses[0].Stat?.Name==='FlatTrappingSuccessChance'&&
+      trap.FailBonuses[0].Value===.02&&!trap.FailBonuses[0].Condition&&
+      !trap.FailBonuses[0].FromContext&&!trap.FailBonuses[0].Scaling;
+    const targetLevel=minLevel>1&&ok&&validLadder&&d.BaseJournalTrappingExperience===10?minLevel:1;
+    const threshold=l=>l<=1?0:Math.floor((l*l-l+100*(2**(l/3.5)-2**(1/7))/(2**(1/7)-1))/12);
+    const quote=l=>{
+      const bonus=kind=>mods.filter(x=>x.kind===kind&&x.at<=l).reduce((sum,x)=>sum+x.bonus,0);
+      const success=Math.min(1,d.BaseTrapSuccessChance+bonus('FlatTrappingSuccessChance'));
+      const trackStep=(d.BaseMinTrackInterval+Math.max(d.BaseMinTrackInterval,d.BaseMaxTrackInterval+bonus('FlatMaxTrackingInterval')))/2000;
+      const minSteps=d.BaseMinTrackingSteps+bonus('FlatTrackingSteps'),meanSteps=(d.BaseMinTrackingSteps+d.BaseMaxTrackingSteps)/2+bonus('FlatTrackingSteps');
+      const mult=1+bonus('PercentTrappingInterval');
+      const trapTime=(Math.floor(d.BaseMinTrapInterval*mult)+Math.floor(d.BaseMaxTrapInterval*mult))/2000;
+      const mass=[]; let residue=1;
+      for(let f=0;f<=Math.ceil((1-success)/.02)+1&&residue>0;f++){
+        const pass=Math.min(1,success+f*.02);mass.push(residue*pass);residue*=1-pass;
+      }
+      const attempts=mass.reduce((sum,v,i)=>sum+v*(i+1),0);
+      return {success,time:scout+meanSteps*trackStep+trapTime*attempts+(attempts-1)*minSteps*trackStep,mass};
+    };
+    const prepareNets=(n,start)=>{
+      const cantelli=Math.ceil(n/start.success+Math.sqrt(199*n*(1-start.success)/(start.success*start.success)));
+      const candidates=[cantelli,...Array.from({length:80},(_,i)=>{
+        const t=.0005*1.12**i;
+        return Math.ceil((n*Math.log(start.mass.reduce((sum,v,k)=>sum+v*Math.exp(t*(k+1)),0))-Math.log(.005))/t)+1;
+      }).filter(Number.isSafeInteger)];
+      const size=validLadder&&targetLevel>1?Math.min(...candidates):cantelli;
+      const needed=Math.max(0,size-qty(stock,net.id));
+      const priced=needed?itemOption(net,needed,null):null;
+      if(needed&&(!(priced?.seconds>0)||!open(priced.node)))return 0;
+      const first=steps.length;
+      if(!obtain(net,size)||qty(stock,net.id)<size||steps.slice(first).some(x=>x.seconds===null))return 0;
+      stock.set(net.id,qty(stock,net.id)-size);
+      return size;
+    };
+    const saved=save?.hunting?.get(bird.id);
+    const savedXP=saved?.discovered&&Number.isFinite(saved.xp)?Math.max(0,saved.xp):0;
+    const prior=Math.max(savedXP,qty(animalTime,'hunting-journal:'+bird.id));
+    if(targetLevel>1&&prior<threshold(targetLevel)){
+      let elapsed=0, remaining=prior;
+      for(let l=1;l<targetLevel;l++){
+        const n=Math.max(0,Math.ceil((threshold(l+1)-remaining)/d.BaseJournalTrappingExperience));
+        elapsed+=n*quote(l).time;remaining+=n*d.BaseJournalTrappingExperience;
+      }
+      const n=Math.ceil((threshold(targetLevel)-prior)/d.BaseJournalTrappingExperience);
+      const netBudget=prepareNets(n,quote(1));
+      if(!netBudget||!(elapsed>0))return false;
+      add('Train BloodHawk journal',bird,{target:net,amount:netBudget,seconds:elapsed+4*d.BaseMaxTrackingSteps*d.BaseMaxTrackInterval/1000,
+        extra:{journalTraining:{n,netBudget,targetLevel}},note:'Reach BloodHawk journal level '+targetLevel+' with Basic Large Bird Nets. Keep the spikes and any trophy that drop; the estimate does not rely on them.'});
+      animalTime.set('hunting-journal:'+bird.id,threshold(targetLevel));
+    }
+    // Every successful regular drop now gives at least this many spikes, no rare/doubling credit.
+    const perRoll=Math.floor(27*(.5+targetLevel/100)), rolls=Math.ceil(missing/perRoll);
+    const catchMean=rolls/.75, catchVar=rolls*.25/(.75*.75);
+    const catchBudget=Math.ceil(catchMean+Math.sqrt(199*catchVar));
+    const start=targetLevel>1?quote(targetLevel):{success:d.BaseTrapSuccessChance,mass:[],
+      time:scout+(d.BaseMinTrackingSteps+d.BaseMaxTrackingSteps)*(d.BaseMinTrackInterval+d.BaseMaxTrackInterval)/4000+
+        (d.BaseMinTrapInterval+d.BaseMaxTrapInterval)/(2000*d.BaseTrapSuccessChance)+
+        (1/d.BaseTrapSuccessChance-1)*d.BaseMinTrackingSteps*(d.BaseMinTrackInterval+d.BaseMaxTrackInterval)/2000};
+    const netBudget=prepareNets(catchBudget,start);
+    if(!netBudget)return false;
+    const seconds=catchMean*start.time+4*d.BaseMaxTrackingSteps*d.BaseMaxTrackInterval/1000+1;
+    add('Hunt for Torag trap materials',bird,{target:spike,amount:missing,seconds,
+      extra:{fundedSpikes:{bird,net,location,netBudget,minimumPerDrop:perRoll,chance:.75,catches:catchMean,targetLevel}},
+      note:'Use the reserved Basic Large Bird Nets and hunt BloodHawks until this many spikes are in the bank. Counts the minimum possible spikes per successful drop; keep the exact trophy if it drops.'});
+    addStock(spike.id,missing);
+    return true;
+  }
+  const toragDropPairs=new Map(Object.entries({
+    BelraCrystal:'AlphaBelraToragTrophyCollectable',GarToragCore:'AlphaGarToragTrophyCollectable',
+    FinToragCore:'AlphaFinToragTrophyCollectable',CulToragCore:'AlphaCulTorgagTrophyCollectable'
+  }).map(([core,trophy])=>[namespaced(core),namespaced(trophy)]));
+  function collectTraplessSpeciesItem(item,commonItem=null,solo=false){
     if(!features.includes('native-terminal-journal'))return false;
     const jointIds=['AirStrandCollectable','WaterStrandCollectable','EarthStrandCollectable','SpiritStrandCollectable'].map(namespaced);
     let pool=[];
     const eligible=new Set(["MelvorBase:GoldenEggCollectable", "MelvorBase:ChoccyMilkCollectable", "MelvorBase:EmeraldGreentailFeatherCollectable", "MelvorBase:ObsidianLizardSpikeCollectable", "MelvorBase:EmeraldButterflyWingCollectable", "MelvorBase:SapphireBluetailFeatherCollectable", "MelvorBase:IronBoarTuskCollectable", "MelvorBase:TopazYellowtailFeatherCollectable", "MelvorBase:EmberfangCollectable", "MelvorBase:OnyxBlacktailFeatherCollectable", "MelvorBase:AbyssalSpiderFangCollectable", "MelvorBase:StarhornAntlerCollectable", "MelvorBase:SteppeAlphaTrophyCollectable", "MelvorBase:DireAlphaWolfTrophyCollectable", "MelvorBase:AshfeatherCollectable", "MelvorBase:NightsripeAlphaTrophyCollectable", "MelvorBase:IronjawBeastHornCollectable", "MelvorBase:CrimsonBeastHornCollectable", "MelvorBase:GraveglowWingCollectable", "MelvorBase:AirStrandCollectable", "MelvorBase:WaterStrandCollectable", "MelvorBase:EarthStrandCollectable", "MelvorBase:SpiritStrandCollectable", "MelvorBase:PrimevalRaptorTrophyCollectable", "MelvorBase:AshwingHawkFeatherCollectable", "MelvorBase:AncientGriffinTrophyCollectable", "MelvorBase:AlphaGarToragTrophyCollectable", "MelvorBase:AlphaFinToragTrophyCollectable", "MelvorBase:AlphaCulTorgagTrophyCollectable", "MelvorBase:AlphaBelraToragTrophyCollectable", "MelvorBase:FrostcrownAntlerCollectable", "MelvorBase:GlowingCrescentButterflyinaJarCollectable", "MelvorBase:WhiteRavenFeatherCollectable", "MelvorBase:SilverscaleCollectable", "MelvorBase:TwilightFoxTailCollectable"]);
     if(!eligible.has(item.id))return false;
-    const methods=candidatesFor(item.id,'Hunting').filter(r=>r.species);
+    const methods=candidatesFor(item.id,'Hunting').filter(r=>r.species&&
+      (bare(commonItem?.id)!=='ToragHide'||bare(r.node.id)==='BelraTorag'));
     if(methods.length!==1)return false;
     const {node:animal,species}=methods[0], d=animal.data, location=publicNode('HuntingLocation',d.Location);
     const open=n=>n&&completionRouteGates(n).every(group=>group.some(req=>test(req,n)));
     if(!location||d.BaseRareSpeciesChance!==.01||![animal,location,species].every(open))return false;
-    const free=d.EnableTrapless&&d.TraplessRequirements?.length&&d.TraplessRequirements.every(req=>test(req,animal));
-    const trap=!free&&features.includes('native-terminal-funded-traps')&&publicNode('Item','Basic'+bare(d.TrapType));
+    const traplessGate=req=>{
+      if(!features.includes('native-terminal-count-techniques')||bare(req.Type)!=='AgilityNumTechniquesLevel')return test(req,animal);
+      const n=req.Data;
+      if(!Number.isInteger(n.Level)||!Number.isInteger(n.NumTechniques)||n.Level<1||n.NumTechniques<1)return false;
+      const k=Math.pow(2,1/3.25);
+      const minXP=Math.floor((n.Level*n.Level-n.Level+600*(Math.pow(2,n.Level/3.25)-k)/(k-1))/6);
+      if(!Number.isSafeInteger(minXP))return false;
+      const beforeHunt=new Map(save?.techniques||[]);
+      for(const row of steps){
+        const {action,node:course,target:path,amount,seconds}=row;
+        if(!/^Train .+ on Simple Path$/.test(action)||!Number.isFinite(seconds)||seconds<=0||
+           course?.type!=='AgilityCourse'||!course.data.GivesTechniqueXP||
+           path?.type!=='AgilityCoursePath'||!course.data.Paths?.includes(path.id)||
+           !Number.isSafeInteger(amount)||amount<=0||!(path.data.BaseTechniqueExperience>0))continue;
+        const obstacles=path.data.Obstacles.map(id=>publicNode('AgilityObstacle',id)?.data);
+        const technique=obstacles[0]?.Technique;
+        if(!technique||obstacles.some(o=>o?.Technique!==technique||o.IsTrap))continue;
+        beforeHunt.set(technique,qty(beforeHunt,technique)+amount*path.data.BaseTechniqueExperience);
+      }
+      return (byType.get('AgilityTechnique')||[]).filter(tech=>qty(beforeHunt,tech.id)>=minXP).length>=n.NumTechniques;
+    };
+    const free=d.EnableTrapless&&d.TraplessRequirements?.length&&d.TraplessRequirements.every(traplessGate);
+    const kind=bare(d.TrapType);
+    const tier=kind==='ToragTrap'?(features.includes('native-torag-tier-fortified')?'Fortified':
+      features.includes('native-torag-tier-reinforced')?'Reinforced':'Basic'):'Basic';
+    let trap=!free&&features.includes('native-terminal-funded-traps')&&publicNode('Item',tier+kind);
+    if(trap&&!open(trap)&&tier!=='Basic')trap=publicNode('Item','Basic'+kind);
     const cap=trap?.data?.Capabilities?.[namespaced('HuntingTrap')];
     const fail=cap?.FailBonuses?.[0];
-    if(!free&&(!trap||!open(trap)||cap?.TrapType!==d.TrapType||cap.TrapBonuses?.length||
-      cap.FailBonuses?.length!==1||fail.Stat?.Name!=='FlatTrappingSuccessChance'||fail.Value!==.02||
-      fail.Condition||fail.FromContext||fail.Scaling))return false;
+    const expected=bare(trap?.id)==='FortifiedToragTrap'?{boost:.10,preserve:.40,inc:.10}:
+      bare(trap?.id)==='ReinforcedToragTrap'?{boost:.05,preserve:.20,inc:.05}:{boost:0,preserve:0,inc:.02};
+    const mods=cap?.TrapBonuses||[];
+    const safe=(m,type,v)=>m?.Stat?.Name===type&&m.Value===v&&!m.Condition&&!m.FromContext&&!m.Scaling;
+    if(!free&&(!trap||!open(trap)||cap?.TrapType!==d.TrapType||
+      (expected.boost?mods.length!==2||
+        !mods.some(m=>safe(m,'FlatTrappingSuccessChance',expected.boost))||
+        !mods.some(m=>safe(m,'PreservationChance',expected.preserve)):mods.length!==0)||
+      cap.FailBonuses?.length!==1||!safe(fail,'FlatTrappingSuccessChance',expected.inc)))return false;
+    const ladder=free?0:expected.inc;
+    const preservation=free?0:expected.preserve;
     const slots=d.RareSpecies, row=slots.find(x=>x.Species===species.id);
     const outputs=species.data.ExtraProducts.filter(x=>x.Item===item.id);
+    const common=commonItem&&d.Products?.filter(r=>r.Item===commonItem.id);
+    if(commonItem&&(!features.includes('native-terminal-torag-paired-drops')||d.TrapType!==namespaced('ToragTrap')||
+       (toragDropPairs.get(commonItem.id)!==item.id&&!(solo&&bare(commonItem.id)==='ToragHide'))||
+       !trap||common?.length!==1||
+       (bare(commonItem.id)==='ToragHide'?common[0].Quantity!==8||common[0].Chance!==1:
+       common[0].Quantity!==1||common[0].Chance!==(bare(commonItem.id)==='BelraCrystal'?.003:.001))))return false;
+    const commonChance=common?.[0]?.Chance||0;
     const modifiers=d.TraplessBonuses||[];
     if(!row||slots.some(x=>!(x.Weight>0))||outputs.length!==1||outputs[0].Quantity!==1||
        !(outputs[0].Chance>0&&outputs[0].Chance<=1)||free&&modifiers.length!==1)return false;
@@ -3264,7 +3672,7 @@ function* completionRoutePlan(save,profile,done,priority) {
         if(validPool)pool=match.map(r=>r.node);
       }
     }
-    const p=d.BaseTrapSuccessChance+(free?.15:0),q=1-d.BaseTrackSuccessChance;
+    const p=d.BaseTrapSuccessChance+(free?.15:expected.boost),q=1-d.BaseTrackSuccessChance;
     const scouting=location.data.BaseSurveyInterval*(1+q+q*q)/1000;
     const trackStep=(d.BaseMinTrackInterval+d.BaseMaxTrackInterval)/2000;
     const trackSteps=(d.BaseMinTrackingSteps+d.BaseMaxTrackingSteps)/2;
@@ -3300,7 +3708,7 @@ function* completionRoutePlan(save,profile,done,priority) {
         const success=Math.min(1,p+bonus('FlatTrappingSuccessChance'));
         if(!(valid&&tmin>0&&tmax>=tmin&&smin>0&&smax>=smin&&t>0&&success>0))return expectedCatch;
         const step=(tmin+tmax)/2000;
-        const tries=attempts(success,free?0:.02);
+        const tries=attempts(success,ladder);
         const thisCycle=scouting+(smin+smax)*step/2+t*tries+(tries-1)*smin*step;
         return Math.min(expectedCatch,thisCycle);
       };
@@ -3341,10 +3749,12 @@ function* completionRoutePlan(save,profile,done,priority) {
     if(!(p>0&&p<=1&&q>=0&&q<1&&chance>0&&Number.isFinite(seconds)))return false;
     if(trap){
       if(!journal)return false;
-      const count=pool.length||1;
+      const count=commonChance?solo?1:2:(pool.length||1);
       let n=journal.n995;
-      if(count===4){
-        const weights=[4,-6,4,-1];
+      if(count>1||solo){
+        // Native OnAnimalTrapped rolls base products on every catch, then
+        // separately rolls any species extras, including both on a rare catch.
+        const weights=solo?[1]:count===4?[4,-6,4,-1]:[1,1,-1];
         const copy=journal;
         const curve=l=>l<=1?0:Math.floor((l*l-l+100*(2**(l/3.5)-2**(1/7))/(2**(1/7)-1))/12);
         const mods=(byType.get('HuntingJournalBonus')||[]).flatMap(r=>(r.data.JournalModifierTemplate||[])
@@ -3356,16 +3766,18 @@ function* completionRoutePlan(save,profile,done,priority) {
           const mn=d.BaseMinTrackingSteps+bonus(l,'FlatTrackingSteps'),mx=d.BaseMaxTrackingSteps+bonus(l,'FlatTrackingSteps');
           const mult=1+bonus(l,'PercentTrappingInterval');
           const t=(Math.floor(d.BaseMinTrapInterval*mult)+Math.floor(d.BaseMaxTrapInterval*mult))/2000;
-          const mean=attempts(Math.min(1,p+bonus(l,'FlatTrappingSuccessChance')),.02);
+          const mean=attempts(Math.min(1,p+bonus(l,'FlatTrappingSuccessChance')),ladder);
           return scouting+(mn+mx)*step/2+t*mean+(mean-1)*mn*step;
         };
-        let collected=0, timed=0;
-        for(let mask=1;mask<=4;mask++){
+        let collected=0, timed=0, jointBudget=0;
+        for(let mask=1;mask<=weights.length;mask++){
           let xp=copy.startingXP, survival=1, supply=0, cumulative=0, lnRemain=0, wanted=null;
           for(let l=1;l<=25;l++){
             if(l<25&&xp>=curve(l+1))continue;
-            const q=chance*mask*(1+bonus(l,'IncreasedRareSpeciesChance'));
-            const ln=Math.log1p(-q);
+            const rare=Math.min(1,d.BaseRareSpeciesChance*(1+bonus(l,'IncreasedRareSpeciesChance')))*row.Weight/
+              slots.reduce((sum,x)=>sum+x.Weight,0)*outputs[0].Chance;
+            const q=solo?commonChance:count===4?rare*mask:mask===1?rare:mask===2?commonChance:rare+commonChance-rare*commonChance;
+            const ln=q===1?-740:Math.log1p(-q);
             const size=l<25?Math.ceil((curve(l+1)-xp)/copy.minAnimalXP):Infinity;
             const tail=Math.exp(ln*size), delta=survival*(1-tail)/q;
             supply+=delta;
@@ -3378,9 +3790,11 @@ function* completionRoutePlan(save,profile,done,priority) {
             xp+=size*copy.minAnimalXP;
           }
           if(mask===1)n=wanted;
+          if(commonChance&&mask<=2)jointBudget=Math.max(jointBudget,wanted);
           collected+=weights[mask-1]*supply;
           timed+=weights[mask-1]*cumulative;
         }
+        if(commonChance)n=jointBudget;
         if(!(timed>0&&collected>0&&Number.isSafeInteger(n)))return false;
         seconds=timed+firstDiscoveryExtra;
         journal={...copy,catches:collected,n995:n,matchedExpectedSeconds:timed,pooled:true,singleSeconds:copy.baseSeconds};
@@ -3401,8 +3815,8 @@ function* completionRoutePlan(save,profile,done,priority) {
         const levelCount=l<25?Math.min(countLeft,Math.ceil((xpAt(l+1)-xp)/journal.minAnimalXP)):countLeft;
         const low=Math.min(1,p+nativeBonuses.filter(x=>x.at<=l).reduce((sum,x)=>sum+x.bonus,0));
         const mass=[]; let residue=1;
-        for(let f=0;f<=Math.ceil((1-low)/.02)+1&&residue>0;f++){
-          const hit=Math.min(1,low+f*.02);
+        for(let f=0;f<=Math.ceil((1-low)/ladder)+1&&residue>0;f++){
+          const hit=Math.min(1,low+f*ladder);
           mass.push(residue*hit);
           residue*=1-hit;
         }
@@ -3411,13 +3825,17 @@ function* completionRoutePlan(save,profile,done,priority) {
         countLeft-=levelCount;
       }
       if(countLeft>0||batches.some(b=>Math.abs(b.mass.reduce((sum,v)=>sum+v,0)-1)>1e-10))return false;
-      const bound=t=>Math.ceil((batches.reduce((sum,b)=>sum+b.levelCount*Math.log(b.mass.reduce((subtotal,v,k)=>subtotal+v*Math.exp(t*(k+1)),0)),0)-Math.log(.005))/t)+1;
+      const bound=t=>Math.ceil((batches.reduce((sum,b)=>sum+b.levelCount*Math.log(b.mass.reduce((subtotal,v,k)=>subtotal+v*(preservation+(1-preservation)*Math.exp(t))**(k+1),0)),0)-Math.log(.005))/t)+1;
       const candidates=[Math.ceil(mu+Math.sqrt(199*variance)),...Array.from({length:80},(_,i)=>bound(.0005*1.12**i))
         .filter(Number.isSafeInteger)];
       const reserve=Math.min(...candidates);
       const lacking=Math.max(0,reserve-qty(stock,trap.id));
       if(lacking){
-        const quoted=itemOption(trap,lacking,null);
+        let quoted=itemOption(trap,lacking,null);
+        if(features.includes('native-terminal-torag-funding')&&kind==='ToragTrap'){
+          if(!stockBloodhawkSpikesForTorag(lacking,trap))return false;
+          quoted=itemOption(trap,lacking,null);
+        }
         if(!quoted?.node||!(quoted.seconds>0)||!open(quoted.node))return false;
       }
       const before=steps.length;
@@ -3425,14 +3843,23 @@ function* completionRoutePlan(save,profile,done,priority) {
         steps.slice(before).some(x=>x.seconds===null))return false;
       stock.set(trap.id,qty(stock,trap.id)-reserve);
       add('Stock compatible traps',animal,{target:trap,amount:reserve,seconds:1,
-        note:'The reserve covers at least 99% of runs with the modeled journal progression; keep the same trap selected. No bait or trap preservation assumed.'});
+        note:'The reserve covers at least 99% of runs with the modeled journal progression; keep the same trap selected. No bait. Includes only the selected trap’s built-in preservation, if any.'});
       budget={trap,reserve,journalCatch99_5:n};
     }
-    add(pool.length?'Collect all four Spirit drops':'Repeat until obtained',species,{target:item,amount:1,seconds,extra:{tameHunt:{location,animal,chance,catchSeconds:expectedCatch,firstDiscoveryExtra,trapless:Boolean(free),journal,budget,pool}},
-      note:pool.length?'Keep catching Spirits with the same traps until all four rare drops are collected. Do not start a separate batch for each one.':
+    add(solo?'Collect Torag product':commonItem?'Collect both Torag drops':pool.length?'Collect all four Spirit drops':'Repeat until obtained',solo?animal:species,{target:solo?commonItem:item,amount:1,seconds,
+      extra:{tameHunt:{location,animal,chance,catchSeconds:expectedCatch,firstDiscoveryExtra,trapless:Boolean(free),journal,budget,pool,sharedProduct:commonItem}},
+      note:solo?'Use the reserved traps on '+animal.name+' until '+commonItem.name+' is in the bank. Keep free bank space and restock if the reserve empties.':commonItem?'Keep trapping '+animal.name+' until you have both '+commonItem.name+' and '+item.name+'. They roll separately on the same catches, so do not start a second hunt. Keep free bank space and restock if the reserve empties.':
+        pool.length?'Keep catching Spirits with the same traps until all four rare drops are collected. Do not start a separate batch for each one.':
         free?'Enable trapless hunting with no bait and stop when this exact collectible drops. The rare variant is decided when trapping starts; counts journal bonuses from caught animals only, without assuming tracking XP or gear.':
         'Use the specified traps with no bait and stop when the exact collectible drops. Restock if the reserve empties.'});
-    for(const foundItem of pool.length?pool:[item])addStock(foundItem.id,1);
+    for(const foundItem of solo?[commonItem]:commonItem?[item,commonItem]:pool.length?pool:[item])addStock(foundItem.id,1);
+    // Native OnAnimalTrapped awards base hides on every successful catch;
+    // size/weight cannot be below .51 of base and rare/doubling only add.
+    const hide=d.TrapType===namespaced('ToragTrap')&&d.Products?.find(r=>r.Item===namespaced('ToragHide')&&r.Chance===1);
+    if(commonItem&&hide&&hide.Quantity>=8){
+      const alreadyCounted=bare(commonItem.id)==='ToragHide'?1:0;
+      addStock(namespaced('ToragHide'),Math.floor(hide.Quantity*.51)-alreadyCounted);
+    }
     return true;
   }
   for(const [i,row] of byGroup.get('items').entries()) {
@@ -3442,7 +3869,17 @@ function* completionRoutePlan(save,profile,done,priority) {
       }else{
         const pair=chestPairs.find(pair=>pair.first===row.node||pair.second===row.node);
         const first=steps.length;
-        if(!collectTraplessSpeciesItem(row.node)&&(!pair||pair.second!==row.node||!collectSharedChest(pair,row.node))){
+        const isHide=bare(row.node.id)==='ToragHide';
+        const strictTorag=features.includes('native-torag-strict-products');
+        const associated=toragDropPairs.get(row.node.id)||(strictTorag&&isHide&&namespaced('AlphaBelraToragTrophyCollectable'));
+        const trophyId=features.includes('native-terminal-torag-paired-drops')&&associated;
+        const trophy=trophyId&&(byGroup.get('items')||[]).find(r=>r.node.id===trophyId);
+        const wantsTrophy=trophy&&!memo('items',trophy)&&!found.has(trophyId)&&qty(stock,trophyId)<1;
+        const queued=trophy&&(wantsTrophy&&!isHide&&!features.includes('control-torag-separate-funded')?collectTraplessSpeciesItem(trophy.node,row.node):
+          strictTorag&&collectTraplessSpeciesItem(trophy.node,row.node,true));
+        if(!queued&&strictTorag&&associated){
+          add('Find item',row.node,{seconds:null,note:'Torag trap supply or access could not be verified for this hunt, so no farming time is quoted.'});
+        }else if(!queued&&!collectTraplessSpeciesItem(row.node)&&(!pair||pair.second!==row.node||!collectSharedChest(pair,row.node))){
           obtain(row.node);
           if(pair?.first===row.node){
             const newSteps=steps.slice(first);
@@ -3540,6 +3977,9 @@ function completionRouteStep(step,named) {
     options.tameHunt?.budget?'Use '+named(options.tameHunt.budget.trap)+
       ' · reserve '+number(options.tameHunt.budget.reserve):'',
     options.tameHunt?.pool?.length?'Collect together: '+options.tameHunt.pool.map(named).join(' · '):'',
+    options.tameHunt?.sharedProduct&&options.tameHunt.sharedProduct!==step.target?
+      'Also keep '+named(options.tameHunt.sharedProduct):'',
+
     options.grainMill?number(options.grainMill.quantity)+' per cycle · '+number(options.grainMill.cycles)+
       ' cycles at '+completionTime(options.grainMill.interval)+' each. Uses the shared mill queue.':'',
     options.firemakingEvent?named(options.firemakingEvent.event)+' · '+publicChanceDisplay(options.firemakingEvent.chance)+
