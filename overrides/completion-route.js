@@ -927,6 +927,7 @@ function* completionRoutePlan(save,profile,done,priority) {
       if(equipThievingTool(publicNode('Item',id)))changed=true;
     return changed;
   }
+  const ceedyrFirstDrops=new Set();
   function obtain(item,count=1,forceSkill=null) {
     if (!item||count<=0) return true;
     const key='item/'+item.id;
@@ -1029,6 +1030,31 @@ function* completionRoutePlan(save,profile,done,priority) {
       equipAvailableThievingGear(node);
       if(state!==previousState)option=itemOption(item,remaining,forceSkill,new Set(),option)||option;
     }
+    let sharedGift=null, rememberGift=null, giftPrepStart=null;
+    if(features.includes('shared-ceedyr-gifts')&&phase==='Item collection'&&!forceSkill&&remaining===1){
+      const gift=['SimpleGiftOfCeedyr','CharitableGiftOfCeedyr'].find(x=>node.id===namespaced(x));
+      const ids=gift==='SimpleGiftOfCeedyr'?['CeedyrKnife','CeedyrCape']:gift?['CeedyrGloves','CeedyrHat']:[];
+      const at=ids.findIndex(x=>item.id===namespaced(x));
+      const cap=node.data.Capabilities?.[namespaced('Openable')];
+      const drops=cap?.DropTable||[];
+      const first=ids.map(x=>drops.filter(d=>d.Item===namespaced(x)));
+      if(at>=0&&first.every(rows=>rows.length===1&&rows[0].MinQuantity===1&&rows[0].MaxQuantity===1&&rows[0].Weight>0)&&
+        !cap.AlwaysDrops?.length&&option.method?.rolls?.length===1){
+        const weights=first.map(rows=>rows[0].Weight), total=drops.reduce((sum,d)=>sum+d.Weight,0);
+        const exact=weights[at]/total;
+        if(Math.abs(option.per-exact)<1e-12&&Math.abs(option.actions-1/exact)<1e-10){
+          if(at===0)rememberGift=gift;
+          if(at===1&&ceedyrFirstDrops.has(gift)&&Number.isFinite(option.seconds)){
+            const chance=weights[0]/(weights[0]+weights[1]), prev=publicNode('Item',ids[0]);
+            sharedGift={fullSeconds:option.seconds,remainingChance:chance};
+            add('Check before collecting gifts',item,{target:prev,seconds:0,
+              note:'Check the bank first. If you already got this item, skip the gift preparation and opening steps below.'});
+            giftPrepStart=steps.length;
+            option={...option,actions:option.actions*chance,seconds:option.seconds*chance};
+          }
+        }
+      }
+    }
     const {actions,per,fixed,method,species,focus}=option;
     if(chargeLockpicks&&node.type==='ThievingRecipe'&&actions>0){
       const lockpick=publicNode('Item',namespaced('Lockpick'));
@@ -1060,6 +1086,9 @@ function* completionRoutePlan(save,profile,done,priority) {
       if (actions) {
         const plantings=node.type==='FarmingRecipe'?farmingBatch(node,actions).plants:actions;
         batchSupplies(node,plantings);
+        if(sharedGift)for(const prep of steps.slice(giftPrepStart)){
+          prep.note=[prep.note,'Only if '+item.name+' is missing. Quantities are route averages; replenish in batches as needed.'].filter(Boolean).join(' ');
+        }
         if(node.type==='ShopPurchase'&&node.data.DefaultBuyLimit>0){
           purchased.set(node.id,qty(purchased,node.id)+actions);
           state++;
@@ -1074,11 +1103,12 @@ function* completionRoutePlan(save,profile,done,priority) {
         if(node.type==='FarmingRecipe')planted.set(node.key,qty(planted,node.key)+plantings);
       }
       add(per===1?'Obtain':'Repeat until obtained',node,{target:item,amount:remaining,seconds,
-        extra:{method:method&&{...method,p:per},actions,species,priorityCatch:focus?item:null},note:node.type==='FarmingRecipe'?'Uses parallel plots and reuses trees for their regrowth cycles before planting again.':node.type==='RanchingAnimal'?'Elapsed production time with the planned herd. Includes base maturity time for a new herd.':per===1&&!fixed?'Check output quantity after each action.':per!==1?'Stop when the required quantity is in the bank.':''});
+        extra:{method:method&&{...method,p:per},actions,species,priorityCatch:focus?item:null,...(sharedGift?{conditionalLoot:sharedGift}:{})},note:sharedGift?'Open only if missing after the earlier gift batch. Average gifts if missing: '+Math.ceil(1/per)+'. Stop at the first copy.':node.type==='FarmingRecipe'?'Uses parallel plots and reuses trees for their regrowth cycles before planting again.':node.type==='RanchingAnimal'?'Elapsed production time with the planned herd. Includes base maturity time for a new herd.':per===1&&!fixed?'Check output quantity after each action.':per!==1?'Stop when the required quantity is in the bank.':''});
     }
     if(seconds!=null)recordCookingWorth(node,actions);
     if(seconds!=null)recordFishingWorth(node,actions,focus?item.id:null);
     saveByproducts(node,item,method,actions,focus);
+    if(rememberGift)ceedyrFirstDrops.add(rememberGift);
     if (forceSkill) {
       addStock(item.id,Math.max(0,original+remaining-qty(stock,item.id)));
       if(!fixed||node.type==='Enemy'||node.type==='Dungeon'){
@@ -2485,7 +2515,7 @@ function completionRouteStep(step,named) {
     options.condition?wikiTaskCondition(options.condition,node):'',
     goal,
     options.method?.p<1&&options.method.p>0?publicChanceDisplay(options.method.p)+' '+escape(options.method.name):'',
-    options.actions!=null&&options.method?.p!==1?'Plan for about '+number(options.actions)+' '+(options.method?.name?.replace(/^per /,'')||'action')+' rolls':'',
+    options.actions!=null&&options.method?.p!==1?(options.conditionalLoot?'Average across all runs: ':'Plan for about ')+number(options.actions)+' '+(options.method?.name?.replace(/^per /,'')||'action')+' rolls':'',
     options.astral?publicChanceDisplay(options.astral.chance)+' gift chance per completed recipe · '+
       number(options.astral.quantity)+' gifts needed':'',
     options.preservation?publicChanceDisplay(options.preservation.chance)+' preservation chance · '+

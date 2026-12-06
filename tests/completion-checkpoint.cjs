@@ -218,6 +218,22 @@ if(route.priority.includes('native-astral-offerings')){
  }
  console.log('PASS six Astral Offerings estimates use recipe tier and nominal step odds');
 }
+if(route.priority.includes('shared-ceedyr-gifts')){
+ const checks=route.steps.filter(row=>row.action==='Check before collecting gifts');
+ assert.equal(checks.length,2);
+ for(const check of checks){
+   const later=id(check,'node'), earlier=id(check,'target');
+   const [gift,probability,count]=later==='CeedyrCape'?['SimpleGiftOfCeedyr',.6,121]:['CharitableGiftOfCeedyr',2/3,552];
+   const before=route.steps[check.number-2];
+   assert(id(before,'node')===gift&&id(before,'target')===earlier);
+   const opening=route.steps.find(row=>row.number>check.number&&id(row,'node')===gift&&id(row,'target')===later);
+   const pending=route.steps.slice(check.number,opening.number-1);
+   assert(pending.length&&pending.some(row=>row.extra?.astral)&&pending.every(row=>row.note.includes('Quantities are route averages')&&!row.note.includes('undefined')));
+   assert(Math.abs(opening.extra.conditionalLoot.remainingChance-probability)<1e-12);
+   assert(opening.note.includes('Average gifts if missing: '+count)&&opening.note.includes('Stop at the first copy'));
+ }
+ console.log('PASS gifts are reused only for exact tables and the entire later branch is clearly optional');
+}
 if(route.priority.includes('early-smith-preservation-gloves')){
  const first=route.steps.find(row=>row.extra?.preservation);
  const glove=route.steps.find(row=>id(row,'node')==='SmithingGlovesII'&&row.action==='Equip in toolbelt');
