@@ -128,6 +128,7 @@ function* completionRoutePlan(save,profile,done,priority) {
       context:activeQuest?{quest:activeQuest,step:activeStep+1,task:activeTask+1}:null});
     if (seconds===null) unknown++;
   };
+  const tameSpecies=new Set();
   let activeGoalId=null;
   const stat=(map,statistic,key,id)=>qty(map,id)+(profile?.statistic({Statistic:namespaced(statistic),[key]:id})||0);
   const totalNodeKind=d=>d?.Statistic===namespaced('AstrologyTotalMajorNodesUnlocked')?'Major':
@@ -159,6 +160,7 @@ function* completionRoutePlan(save,profile,done,priority) {
     if(t==='AgilityTechniqueLevel')return qty(techniqueLevel,d.Technique)>=d.Level||Boolean(profile?.test(req,n));
     if(t==='SlayerMasterStatistic')return stat(assignments,'SlayerMasterTasksCompleted','Master',d.Master)>=d.Value||Boolean(profile?.test(req,n));
     if(t==='AstrologyEventStatistic')return qty(observations,d.Event)>=d.Value||Boolean(profile?.test(req,n));
+    if(t==='HuntingAnimalSpecies'&&bare(d.Statistic)==='HuntingAnimalSpeciesTrapped'&&d.Value===1&&tameSpecies.has(d.Species))return true;
     if(t==='RanchingSameAnimalCount')return qty(herd,d.Animal)>=(d.MinimumCount??1)||Boolean(profile?.test(req,n));
     if(t==='RanchingAnimalStatistic'&&/TimeSpentAliveStatistic$/.test(d.Statistic||''))return qty(animalTime,d.Animal)+(profile?.statistic(d)||0)>=d.Value;
     if(t==='ItemStatistic'&&/ItemGained$/.test(d.Statistic||''))return (qty(itemGains,d.Statistic+'/'+d.Item)+
@@ -184,6 +186,7 @@ function* completionRoutePlan(save,profile,done,priority) {
     return completionRouteGates(n).every(g=>g.some(r=>test(r,n))||
       g.some(r=>Number.isFinite(gateCost(r))||/^Astrology/.test(bare(r.Type))));
   }
+  const ranchAliveBudget=new Map();
   function condition(req,n) {
     if (test(req,n)) return;
     const d=req.Data||{}, t=bare(req.Type), id=bare(d.Component?.Entity);
@@ -216,19 +219,56 @@ function* completionRoutePlan(save,profile,done,priority) {
       const dungeon=publicNode('Dungeon',d.Dungeon);
       if (dungeon) return clear(dungeon,Math.max(0,d.Value-stat(dungeonClears,'CombatDungeonCompleted','Dungeon',dungeon.id)));
     }
+    if(features.includes('native-tame-ranching')&&t==='HuntingAnimalSpecies'&&d.Value===1&&
+      bare(d.Statistic)==='HuntingAnimalSpeciesTrapped'&&['TameElk','TameCaribou'].includes(bare(d.Species))){
+      if(registerTameSpecies(d.Species))return;
+    }
     if(t==='RanchingSameAnimalCount'){
       const animal=publicNode('RanchingAnimal',d.Animal);
+      if(features.includes('native-tame-ranching')&&animal&&['Elk','Caribou'].includes(bare(animal.id))){
+        // Both herd models share the Elk enclosure. Its Tame Elk requirement
+        // does not satisfy the Caribou's separate Tame Caribou requirement.
+        const unlocks=[namespaced('TameElk'),...(bare(animal.id)==='Caribou'?[namespaced('TameCaribou')]:[])];
+        for(const Species of unlocks)if(!tameSpecies.has(Species)&&
+          !profile?.test({Type:namespaced('HuntingAnimalSpecies'),Data:{Species,Statistic:namespaced('HuntingAnimalSpeciesTrapped'),Value:1}},animal))
+          registerTameSpecies(Species);
+        if(!completionRouteGates(animal).every(group=>group.some(req=>test(req,animal))))return;
+      }
       if (animal&&prepareHerd(animal,d.MinimumCount??1,Boolean(d.SameEnclosure)))return;
     }
     if(t==='RanchingAnimalStatistic'&&/TimeSpentAliveStatistic$/.test(d.Statistic||'')){
       const animal=publicNode('RanchingAnimal',d.Animal);
-      if(animal&&prepareHerd(animal,1)){
+      const pigHousing=features.includes('native-tame-ranching')&&animal&&bare(animal.id)==='Pig'&&(byType.get('RanchingEnclosure')||[])
+        .filter(pen=>pen.data.Animals?.includes(animal.id)&&completionRouteGates(pen).every(group=>group.some(req=>test(req,pen))))
+        .sort((a,b)=>b.data.AnimalLimit-a.data.AnimalLimit)[0];
+      if(animal&&prepareHerd(animal,pigHousing?.data?.AnimalLimit||1,Boolean(pigHousing))){
         const remaining=Math.max(0,d.Value-qty(animalTime,d.Animal)-(profile?.statistic(d)||0));
         if(remaining){
-          const elapsed=remaining/Math.max(1,qty(herd,d.Animal))/1000;
-          add('Raise animals',animal,{seconds:elapsed,
-            note:'Elapsed care time at the planned herd size. Keep animals fed and allow this to run alongside other steps.'});
-          animalTime.set(d.Animal,qty(animalTime,d.Animal)+remaining);
+          const count=Math.max(1,qty(herd,d.Animal));
+          if(features.includes('native-tame-ranching')&&animal.data.LifespanInterval>=60000){
+            // Native time-alive statistic records animal-hours, in one-minute ticks.
+            // Start the allowance with an unknown age: budget the first replacement immediately.
+            const lifespanTicks=Math.floor(animal.data.LifespanInterval/60000);
+            const ticks=Math.ceil(remaining*60/count);
+            const prior=ranchAliveBudget.get(animal.id)||{ticks:0,coins:0};
+            const before=prior.coins, next=Math.ceil((prior.ticks+ticks)/lifespanTicks)*count;
+            if(next>before){
+              supplies(animal.data.PurchaseCosts||{},next-before);
+              add('Fund animal replacements',animal,{amount:next-before,seconds:1,
+                extra:{replacementReserve:next-before,lifespanTicks},
+                note:'Budget the regular purchase cost. Turn on auto-buy for this animal; existing animals may reach the end of their lives during this step.'});
+            }
+            ranchAliveBudget.set(animal.id,{ticks:prior.ticks+ticks,coins:next});
+            add('Raise animals',animal,{seconds:ticks*60,
+              extra:{animalHours:ticks*count/60,herdSize:count},
+              note:'One hour for each animal kept alive. Reuse the same herd and overlap this wait with other skills.'});
+            animalTime.set(d.Animal,qty(animalTime,d.Animal)+ticks*count/60);
+          }else{
+            const elapsed=remaining/count/1000;
+            add('Raise animals',animal,{seconds:elapsed,
+              note:'Elapsed care time at the planned herd size. Keep animals fed and allow this to run alongside other steps.'});
+            animalTime.set(d.Animal,qty(animalTime,d.Animal)+remaining);
+          }
         }
         return;
       }
@@ -707,25 +747,185 @@ function* completionRoutePlan(save,profile,done,priority) {
       add('Prepare hunt',node,{target:item,amount,seconds:1,note:'Set the matching tracking tool and equip the trap. Bring spare traps for failures.'});
     }
   }
-  const ranchHousing=new Map();
+  function registerTameSpecies(id){
+    if(tameSpecies.has(id))return true;
+    const tame=publicNode('HuntingAnimalSpecies',id);
+    const animal=publicNode('HuntingAnimal',bare(id)==='TameElk'?'WildElk':'WildCaribou');
+    const d=animal?.data, location=d&&publicNode('HuntingLocation',d.Location);
+    if(!tame||!d?.EnableTrapless||!location||d.BaseRareSpeciesChance!==.01||
+      ![animal,location,tame].every(n=>completionRouteGates(n).every(group=>group.some(req=>test(req,n))))||
+      !d.TraplessRequirements?.length||!d.TraplessRequirements.every(req=>test(req,animal)))return false;
+    const rare=d.RareSpecies.find(row=>row.Species===id);
+    if(!rare||d.RareSpecies.some(row=>!(row.Weight>0)))return false;
+    const chance=d.BaseRareSpeciesChance*rare.Weight/d.RareSpecies.reduce((sum,row)=>sum+row.Weight,0);
+    const mods=d.TraplessBonuses||[];
+    if(mods.length!==1||mods[0].Stat?.Name!=='FlatTrappingSuccessChance'||mods[0].Value!==.15||
+      mods[0].Condition||mods[0].FromContext||mods[0].Scaling)return false;
+    const p=d.BaseTrapSuccessChance+.15,q=1-d.BaseTrackSuccessChance;
+    const scouting=location.data.BaseSurveyInterval*(1+q+q*q)/1000;
+    const trackStep=(d.BaseMinTrackInterval+d.BaseMaxTrackInterval)/2000;
+    const trackSteps=(d.BaseMinTrackingSteps+d.BaseMaxTrackingSteps)/2;
+    const trap=(d.BaseMinTrapInterval+d.BaseMaxTrapInterval)/2000;
+    // At most two failed surveys before a guaranteed third. A failed
+    // trapless catch adds the minimum number of tracking steps; its
+    // previously rolled species persists until the eventual capture.
+    const expectedCatch=scouting+trackSteps*trackStep+trap/p+(1/p-1)*d.BaseMinTrackingSteps*trackStep;
+    const firstDiscoveryExtra=Math.max(0,4*d.BaseMaxTrackingSteps-trackSteps)*trackStep;
+    const seconds=expectedCatch/chance+firstDiscoveryExtra;
+    if(!(p>0&&p<=1&&q>=0&&q<1&&chance>0&&Number.isFinite(seconds)))return false;
+    add('Hunt until species is trapped',animal,{target:tame,seconds,extra:{tameHunt:{location,chance,catchSeconds:expectedCatch,
+      firstDiscoveryExtra,trapless:true}},note:'Enable trapless hunting with no bait. Use the unboosted estimate; stop when this exact species is trapped.'});
+    tameSpecies.add(id);
+    state++;
+    return true;
+  }
+  const ranchHousing=new Map(), reservedRanchRooms=new Map();
   function prepareHerd(animal,count,same=false){
     if(qty(herd,animal.id)>=count)return true;
+    if(features.includes('native-tame-ranching')&&['Elk','Caribou'].includes(bare(animal.id))&&
+      !completionRouteGates(animal).every(group=>group.some(req=>test(req,animal))))return false;
     const choices=(byType.get('RanchingEnclosure')||[]).filter(n=>n.data.Animals?.includes(animal.id)&&
       n.data.AnimalLimit>0&&(!same||n.data.AnimalLimit>=count));
     const housing=choices.filter(n=>completionRouteGates(n).every(g=>g.some(r=>test(r,n))))
       .sort((a,b)=>b.data.AnimalLimit-a.data.AnimalLimit)[0];
     if(!housing)return false;
-    const needed=Math.ceil(count/housing.data.AnimalLimit);
+    let needed=Math.ceil(count/housing.data.AnimalLimit);
+    if(features.includes('native-tame-ranching')&&['Elk','Caribou'].includes(bare(animal.id))){
+      // The separate species must each fit in one enclosure and cannot
+      // occupy the same slots. Keep prior pens filled unless told to sell.
+      if(!reservedRanchRooms.has(housing.id))reservedRanchRooms.set(housing.id,new Map());
+      const rooms=reservedRanchRooms.get(housing.id);
+      rooms.set(animal.id,needed);
+      needed=[...rooms.values()].reduce((sum,n)=>sum+n,0);
+    }
     const existing=qty(ranchHousing,housing.id);
     if(existing<needed){
-      supplies(housing.data.Costs||{},needed-existing);
-      add('Prepare enclosure',housing,{amount:needed-existing,seconds:needed-existing});
+      if(features.includes('native-tame-ranching')&&['Elk','Caribou','Pig'].includes(bare(animal.id))){
+        const config=game.EntityConfig[namespaced('Ranching')];
+        const lists=(config.Enclosures||[]).flatMap(({Id})=>{
+          const chain=[];
+          let tier=publicNode('RanchingEnclosure',Id);
+          while(tier&&!chain.includes(tier)){
+            chain.push(tier);
+            if(tier===housing)return [chain];
+            tier=publicNode('RanchingEnclosure',tier.data.UpgradesTo);
+          }
+          return [];
+        });
+        const chain=lists[0], used=[...ranchHousing.values()].reduce((acc,v)=>acc+v,0);
+        const lands=(config.Land||[]).map(({Id})=>publicNode('RanchingLand',Id)).slice(used,used+needed-existing);
+        const open=n=>n&&completionRouteGates(n).every(group=>group.some(req=>test(req,n)));
+        if(lists.length!==1||!chain.every(open)||lands.length!==needed-existing||!lands.every(open))return false;
+        for(const land of lands){
+          const landCost=land.data.Costs||{};
+          // Ranching land is one unique plot per new enclosure. Higher
+          // tiers are available only as sequential upgrades on that plot.
+          supplies(landCost);
+          add('Buy ranching land',land,{amount:1,seconds:1,extra:{cost:landCost,forAnimal:animal}});
+          chain.forEach((tier,index)=>{
+            const cost=tier.data.Costs||{};
+            supplies(cost);
+            add(index?'Upgrade enclosure':'Prepare enclosure',tier,{target:land,amount:1,seconds:1,extra:{cost,forAnimal:animal}});
+          });
+        }
+      }else{
+        supplies(housing.data.Costs||{},needed-existing);
+        add('Prepare enclosure',housing,{amount:needed-existing,seconds:needed-existing});
+      }
       ranchHousing.set(housing.id,needed);
     }
     const added=count-qty(herd,animal.id);
     supplies(animal.data.PurchaseCosts||{},added);
     add('Buy animals',animal,{target:housing,amount:added,seconds:added,note:same?'Keep these animals in the same enclosure.':''});
     herd.set(animal.id,count);
+    return true;
+  }
+  const fundedCohorts=new Map();
+  function fundedRanchProduce(animal,item,demand){
+    const a=animal.data, pen=publicNode('RanchingEnclosure','ElkEnclosureV');
+    const count=pen?.data.AnimalLimit;
+    const life=a.LifespanInterval/3600000, mature=Math.ceil(a.BaseVariantInterval/3600000);
+    const products=a.Products?.filter(row=>/^Elk|^Caribou/.test(bare(row.Item)))||[];
+    if(count!==12||a.Eats?.length||a.ProductInterval!==3600000||
+       !Number.isInteger(life)||life<mature+2||!products.some(row=>row.Item===item.id)||
+       !(a.PackSatisfactionBonuses?.filter(row=>row.AnimalCount<=count).reduce((sum,row)=>sum+row.Satisfaction,0)>=.1999)||
+       a.PurchaseCosts?.Items?.length||a.PurchaseCosts?.Currencies?.length!==1||
+       bare(a.PurchaseCosts.Currencies[0].Currency)!=='GoldPieces'||
+       pen.data.Costs.Currencies?.length||!pen.data.Costs.Items?.length)return false;
+    const before=fundedCohorts.get(animal.id)||0;
+    // A real pen may have 12 independently aged animals after refills.
+    // Accumulate integer 1/200 units for a single animal; multiply
+    // its worst-phase prefix by 12, then subtract the worst native
+    // floor loss on each global deposit. This bound holds even if
+    // every animal starts at a different phase of its life.
+    const windows=products.map(row=>{
+      const prefix=[0];
+      for(let pos=0;pos<2*life;pos++){
+        const phase=pos%life;
+        const units=phase===0||phase===life-1?0:phase<=mature?73:146;
+        prefix.push(prefix.at(-1)+row.Quantity*units);
+      }
+      return {id:row.Item,prefix};
+    });
+    function minimum(window,hours){
+      const p=window.prefix, full=Math.floor(hours/life), tail=hours%life;
+      let min=Infinity;
+      for(let i=0;i<life;i++)min=Math.min(min,p[i+tail]-p[i]);
+      return Math.max(0,Math.floor((count*(full*p[life]+min)-199*hours)/200));
+    }
+    const target=windows.find(row=>row.id===item.id);
+    let lo=1, hi=50000;
+    if(minimum(target,hi)<demand)return false;
+    while(lo<hi){
+      const mid=Math.floor((hi+lo)/2);
+      if(minimum(target,mid)>=demand)hi=mid;else lo=mid+1;
+    }
+    const hours=lo, sums=new Map(windows.map(row=>[row.id,minimum(row,hours)]));
+    const repairs=Math.ceil(hours/20);
+    const repairCost={Items:pen.data.Costs.Items.map(row=>({Item:row.Item,
+      // Worst initial repair from fully worn, then one per 20h with a
+      // one-tick safety margin for clock alignment.
+      Quantity:Math.max(1,100*Math.floor(row.Quantity/1000))+
+        repairs*Math.max(1,1+21*Math.floor(row.Quantity/1000))}))};
+    const repl=Math.ceil(hours/life)*count, initialRefill=count;
+    const reserves=repl+initialRefill, coin=a.PurchaseCosts.Currencies[0];
+    const budget={Items:repairCost.Items,Currencies:[{Currency:coin.Currency,Quantity:coin.Quantity*reserves}]};
+    // Do not pay for this route with an unsupported or recursively
+    // requested ingredient. Recheck that payments acquire actual inputs.
+    for(const row of repairCost.Items){
+      const missing=row.Quantity-qty(stock,row.Item);
+      if(missing<1)continue;
+      const ref=publicNode('Item',row.Item);
+      const option=ref&&itemOption(ref,missing,null);
+      if(!option?.node||!Number.isFinite(option.seconds)||option.seconds<0||option.node.type==='RanchingAnimal')return false;
+    }
+    if(coin.Quantity*reserves>qty(wallet,coin.Currency)&&!(bestGoldRoute()?.rate>0))return false;
+    const prepIndex=steps.length;
+    if(!prepareHerd(animal,count,true))return false;
+    for(const row of repairCost.Items){
+      const ref=publicNode('Item',row.Item);
+      if(!obtain(ref,row.Quantity)||qty(stock,row.Item)<row.Quantity)return false;
+    }
+    if(steps.slice(prepIndex).some(row=>row.seconds==null)||qty(herd,animal.id)!==count)return false;
+    if(coin.Quantity*reserves>qty(wallet,coin.Currency)&&!(bestGoldRoute()?.rate>0))return false;
+    const chargedAt=steps.length;
+    supplies(budget);
+    if(steps.slice(chargedAt).some(row=>row.seconds==null))return false;
+    add('Fund ranch production',animal,{target:pen,amount:reserves,seconds:repairs+1,
+      extra:{repairs,initialRefill,repairCost,replacements:repl,cohortCount:count,cost:budget},
+      note:'Before timing this batch, fully repair this pen and refill any empty animal slots. Enable auto-buy for this species only. Stock the displayed GP and materials; repair at least every 20 game hours. If funds run low, pause and refill before relying on this estimate.'});
+    const outputs=Object.fromEntries(sums);
+    add('Obtain',animal,{target:item,amount:demand,seconds:hours*3600,
+      extra:{ranchProduction:{after:before+hours,hours,outputs,count,pen}},
+      note:'Paid production and animal-hours run together. Keep all 12 slots filled for the same-species pack bonus. Keep this herd in its own pen, with free bank slots for its drops. This lower-output estimate allows different starting ages. If importing a save, reuse a matching pen or use a free plot; do not clear a working pen.'});
+    fundedCohorts.set(animal.id,before+hours);
+    animalTime.set(animal.id,qty(animalTime,animal.id)+hours*count);
+    for(const [id,n] of sums){
+      addStock(id,n);
+      const stat=namespaced('RanchingItemGained')+'/'+id;
+      itemGains.set(stat,qty(itemGains,stat)+n);
+      if(skillItemGates.has(stat))state++;
+    }
     return true;
   }
   const plotOwned=new Set(save?.farmingPlots||[]);
@@ -1480,7 +1680,15 @@ function* completionRoutePlan(save,profile,done,priority) {
     }
     const mill=grainMillModel(node);
     if(node.type==='HuntingAnimal') prepareHunt(node,actions||1);
-    if(['RanchingAnimal','FarmingRecipe'].includes(node.type))
+    if(features.includes('native-tame-ranching')&&node.type==='RanchingAnimal'&&['Elk','Caribou'].includes(bare(node.id))){
+      if(fundedRanchProduce(node,item,remaining)){
+        running.delete(key);
+        return true;
+      }
+      add('Obtain',node,{target:item,amount:remaining,seconds:null,note:'Production not priced: check the herd, replacement budget and materials.'});
+      running.delete(key);
+      return false;
+    }else if(['RanchingAnimal','FarmingRecipe'].includes(node.type))
       seconds=passiveEstimate(node,actionStats(node).seconds,actions,true);
     if (node.type==='Enemy' || node.type==='Dungeon') {
       const n=actions||1;
@@ -1508,7 +1716,7 @@ function* completionRoutePlan(save,profile,done,priority) {
       }
       add(per===1?'Obtain':'Repeat until obtained',node,{target:item,amount:remaining,seconds,
         extra:{method:method&&{...method,p:per},actions,...(mill?{grainMill:{interval:mill.seconds,quantity:mill.quantity,cycles:actions}}:{}),...(miningConsumable?{miningConsumable}:{}),species,priorityCatch:focus?item:null,...(sharedGift?{conditionalLoot:sharedGift}:{})},note:sharedGift?'Open only if missing after the earlier gift batch. Average gifts if missing: '+Math.ceil(1/per)+'. Stop at the first copy.':miningConsumable?'Use the held Mining potion for the first '+number(miningConsumable.rocks)+' rock breaks, then remove it and finish the usual batch.'+
-          (miningConsumable.confidence<1?' The reserve is sized for at least 99.9% of runs under the model. If the stack empties early, finish the rest unboosted.':''):mill?'Deposit the required ingredients in the Grain Mill input storage. Refill it while the same recipe keeps running.':node.type==='FarmingRecipe'?'Uses parallel plots and reuses trees for their regrowth cycles before planting again.':node.type==='RanchingAnimal'?'Elapsed production time with the planned herd. Includes base maturity time for a new herd.':per===1&&!fixed?'Check output quantity after each action.':per!==1?'Stop when the required quantity is in the bank.':''});
+          (miningConsumable.confidence<1?' The reserve is sized for at least 99.9% of runs under the model. If the stack empties early, finish the rest unboosted.':''):mill?'Deposit the required ingredients in the Grain Mill input storage. Refill it while the same recipe keeps running.':node.type==='FarmingRecipe'?'Uses parallel plots and reuses trees for their regrowth cycles before planting again.':node.type==='RanchingAnimal'?(seconds===null?'Ranching production estimate is pending: include animal lifetimes, replacements, and care.':'Elapsed production time with the planned herd. Includes base maturity time for a new herd.'):per===1&&!fixed?'Check output quantity after each action.':per!==1?'Stop when the required quantity is in the bank.':''});
     }
     if(seconds!=null)recordCookingWorth(node,actions);
     if(seconds!=null)recordFishingWorth(node,actions,focus?item.id:null);
@@ -2930,6 +3138,19 @@ function* completionRoutePlan(save,profile,done,priority) {
   const delayed=new Set(later);
   const ordinary=standard.filter(row=>!delayed.has(row));
   if(later.length)ordinary.splice(ordinary.findLastIndex(row=>bare(row.skill?.id)==='Thieving')+1,0,...later);
+  if(features.includes('native-tame-ranching')){
+    const pigAge=row=>bare(row.node?.data.ConditionGoal?.Type)==='RanchingAnimalStatistic'&&
+      bare(row.node.data.ConditionGoal.Data.Animal)==='Pig'&&
+      /TimeSpentAliveStatistic$/.test(row.node.data.ConditionGoal.Data.Statistic||'');
+    const moved=ordinary.filter(pigAge);
+    const full=row=>bare(row.node?.data.TriggerGoal?.Type)==='RanchingSameAnimalCount'&&
+      bare(row.node.data.TriggerGoal.Data.Animal)==='Pig'&&row.node.data.TriggerGoal.Data.MinimumCount>=18;
+    if(moved.length&&ordinary.some(full)){
+      const retained=ordinary.filter(row=>!pigAge(row));
+      retained.splice(retained.findLastIndex(full)+1,0,...moved);
+      ordinary.splice(0,ordinary.length,...retained);
+    }
+  }
   const lateLevel=features.includes('cooking-level-after-guild')?
     ordinary.filter(row=>(bare(row.skill?.id)==='Cooking'||moreTraining.some(entry=>entry.split(':')[0]===bare(row.skill?.id)))&&!row.node.data.Goal&&!row.node.data.TriggerGoal&&
       bare(row.node.data.ConditionGoal?.Type)==='Level'&&row.node.data.ConditionGoal.Data.Level===99&&
@@ -3051,7 +3272,8 @@ function completionRouteTiming(route) {
     const isPassive=['FarmingRecipe','RanchingAnimal','GrainMillRecipe'].includes(node?.type)&&
       /^(Obtain|Repeat until obtained|Complete objective|Train |Raise animals)/.test(step.action);
     if(isPassive){
-      const lane=[node.type,node.type==='GrainMillRecipe'?'single machine':node.data.Category||node.id].join('/');
+      const lane=[node.type,node.type==='GrainMillRecipe'?'single machine':node.type==='RanchingAnimal'&&['Elk','Caribou'].includes(bare(node.id))&&
+        (step.extra?.ranchProduction||step.extra?.animalHours)?node.id:node.data.Category||node.id].join('/');
       result.lanes.set(lane,(result.lanes.get(lane)||0)+step.seconds);
       passive.set(lane,(passive.get(lane)||0)+step.seconds);
     }else result.active+=step.seconds;
@@ -3099,6 +3321,9 @@ function completionRouteStep(step,named) {
     options.questObservation?named(options.questObservation)+' · '+publicChanceDisplay(options.questObservationChance)+' base chance per study':'',
     options.miningConsumable?named(options.miningConsumable.potion)+' · reserve '+number(options.miningConsumable.reserve)+
       ' charges for '+number(options.miningConsumable.rocks)+' rock breaks':'',
+    step.action==='Buy ranching land'&&options.forAnimal?
+      'Example plot. Reuse an existing compatible pen or choose a free plot; do not remove an occupied pen.':'',
+    options.ranchProduction?number(options.ranchProduction.count)+' animals · runs alongside other skills':'',
     options.grainMill?number(options.grainMill.quantity)+' per cycle · '+number(options.grainMill.cycles)+
       ' cycles at '+completionTime(options.grainMill.interval)+' each. Uses the shared mill queue.':'',
     options.firemakingEvent?named(options.firemakingEvent.event)+' · '+publicChanceDisplay(options.firemakingEvent.chance)+

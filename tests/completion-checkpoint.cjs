@@ -770,3 +770,24 @@ assert(Math.abs(momo.seconds-momo.extra.cleanup*momo.extra.remainingChance)<1e-6
 assert(coalPotionRows.every(row=>row.extra.miningConsumable.confidence===.999));
 console.log('PASS Momo proofed safe course, no new scarce inputs, and explicit probabilistic potion reserves');
 
+
+const ranchRows=route.steps.filter(row=>row.extra?.ranchProduction);
+assert(ranchRows.length>=10,'Expect funded Elk and Caribou production rows');
+for(const row of ranchRows){
+  const info=row.extra.ranchProduction, species=id(row,'node');
+  const data=find('RanchingAnimal',species);
+  assert(['Elk','Caribou'].includes(species)&&data&&data.Eats.length===0);
+  assert(Number.isFinite(row.seconds)&&row.seconds>0&&row.seconds%3600===0);
+  assert(route.steps.some(s=>s.number<row.number&&s.action==='Fund ranch production'&&id(s,'node')===species&&s.extra?.repairs>0));
+  assert(data.Products.some(item=>item.Item===ns+id(row,'target')));
+}
+const landRows=route.steps.filter(row=>row.action==='Buy ranching land');
+assert.equal(new Set(landRows.map(row=>id(row,'node'))).size,landRows.length);
+for(const species of ['Pig','Elk','Caribou']){
+  assert(landRows.some(row=>id(row.extra,'forAnimal')===species),'Expected a paid unique ranch plot for '+species);
+}
+const pigAge=route.steps.filter(r=>r.action==='Raise animals'&&id(r,'node')==='Pig'&&r.extra?.animalHours);
+assert(pigAge.length>0&&pigAge.every(r=>r.extra.herdSize===18&&r.seconds%60===0));
+assert(pigAge.reduce((sum,row)=>sum+row.extra.animalHours,0)>=16500);
+assert(pigAge.reduce((sum,row)=>sum+row.seconds,0)/86400<39);
+console.log('PASS funded Ranching rates, valid land, and explicit pig-hour coverage');

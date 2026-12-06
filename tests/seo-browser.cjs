@@ -192,13 +192,15 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
         measuredChecks:steps.filter(step=>step.action==='Verify guild task'&&step.seconds===1).length,
         missingCount:visible.filter(step=>step.seconds==null).length,
         verifiedCount:visible.filter(step=>step.action.startsWith('Verify guild')).length,
-        keptRanching:visible.filter(step=>step.action==='Meet requirement'&&['RanchingTask222','RanchingTask230'].includes(bare(step.guildTask?.id))).length,
+        keptRanching:visible.filter(step=>step.action==='Meet requirement'&&['RanchingTask225','RanchingTask227'].includes(bare(step.guildTask?.id))).length,
+        fundedRanching:steps.filter(step=>step.action==='Verify guild task'&&step.seconds===1&&['RanchingTask222','RanchingTask230'].includes(bare(step.guildTask?.id))).length,
         sample:sample.map(row=>[row.number,row.action,row.guildTask?.id??null,row.seconds]),
         following:{number:following?.number,action:following?.action,phase:following?.phase}};
     });
     assert(guildRows.hiddenCount>guildRows.measuredChecks&&guildRows.measuredChecks>0);
     assert.equal(guildRows.verifiedCount,0,'The shipped route has no standalone Guild verification rows');
     assert.equal(guildRows.keptRanching,2,'Unmet Ranching requirements remain actionable');
+    assert.equal(guildRows.fundedRanching,2,'Funded Elk and Caribou requirements verify without adding visible check-only rows');
     assert.deepEqual(guildRows.sample,[
       [1,'Meet requirement','MelvorBase:Fixture',null],
       [2,'Verify guild task','MelvorBase:Other',null],
