@@ -204,6 +204,23 @@ if(route.priority.includes('defer-extra=')){
  console.log('PASS the later level-99 milestones reuse the mandatory guild training');
 }
 
+if(route.priority.includes('native-preservation-targets')){
+ const rows=route.steps.filter(s=>s.extra?.preservation);
+ assert.equal(rows.length,17);
+ for(const step of rows){
+   const f=step.extra,p=f.preservation,goal=find('MasteryGuildTask',id(step,'guildTask')).Goal;
+   assert.equal(goal.Type,ns+'ArtisanPreserveItem');
+   const craft=find('ArtisanRecipe',id(step,'node'));
+   const total=craft.Ingredients.Items.filter(i=>i.Item===goal.Data.Item).reduce((a,b)=>a+b.Quantity,0);
+   assert.equal(p.units,total);
+   assert(p.chance>0&&p.chance<=1&&step.seconds>0&&f.count>0);
+   assert.equal(p.successes,Math.ceil(f.count/p.units));
+   assert(Math.abs(p.meanAttempts-p.successes/p.chance)<1e-8);
+   assert.equal(step.amount,Math.ceil(p.meanAttempts));
+ }
+ console.log('PASS exact Smithing preservation unit counts, probabilities and expected attempts');
+}
+
 if(route.priority.includes('conservative-rune-discount')){
  for(let suffix=77;suffix<=89;suffix++){
   const g='DefenceTask'+suffix, source=find('MasteryGuildTask',g);

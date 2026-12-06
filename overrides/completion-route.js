@@ -1754,6 +1754,52 @@ function* completionRoutePlan(save,profile,done,priority) {
       if(item&&obtain(item,Math.max(0,Math.ceil(count-planned)),id||null))return true;
     }
     if(t==='ActionGainItemValue'&&id==='Thieving'&&d.Currency&&bare(d.Component?.Component)==='Action'&&!d.Item&&d.Currency===thievingValueCurrency&&!d.Conditions?.length&&thievingValueObjective(owner,goal,count))return true;
+    if(features.includes('native-preservation-targets')&&
+      t==='ArtisanPreserveItem'&&id==='Smithing'&&
+      d.Item&&bare(d.Component?.Component)==='Action'&&!d.Conditions?.length&&count>0){
+      const proper=t==='ArtisanPreserveItem'?'ArtisanRecipe':'HerbloreRecipe';
+      const missingGates=n=>completionRouteGates(n).filter(g=>!g.some(r=>test(r,n)));
+      const options=(rankings.get(id)||[]).flatMap(({node})=>{
+        if(node.type!==proper||missingGates(node).length)return [];
+        const cost=inputs(node);
+        const units=(cost.Items||[]).filter(row=>row.Item===d.Item)
+          .reduce((sum,row)=>sum+Math.max(0,Number(row.Quantity)||0),0);
+        const mods=bonusesFor(node,id), chance=probability(mods.PreservationChance||0), a=actionStats(node);
+        if(!units||!chance||!(a.seconds>0)||bonusesFor(node,id,d.Item).PreservationChance!==mods.PreservationChance)return [];
+        // The native event awards nominal ingredient units per preserved batch,
+        // even when a discount changes the amount actually spent.
+        const rolls=Math.ceil(count/units), expected=rolls/chance;
+        const batch=recipeCost(node,expected+1);
+        let gather=0;
+        for(const row of batch.cost.Items||[]){
+          const missing=Math.max(0,Math.ceil(batch.count*row.Quantity)-qty(stock,row.Item));
+          if(!missing)continue;
+          const ref=publicNode('Item',row.Item);
+          const option=ref&&itemOption(ref,missing,null,new Set([node.key]));
+          if(option?.seconds==null||!Number.isFinite(option.weight)||missingGates(option.node).length)return [];
+          gather+=option.weight;
+        }
+        for(const row of batch.cost.Currencies||[]){
+          const missing=Math.max(0,Math.ceil(batch.count*row.Quantity)-qty(wallet,row.Currency));
+          if(!missing)continue;
+          if(row.Currency!==namespaced('GoldPieces')||!(rateModel().gpPerSecond>0))return [];
+          gather+=missing/rateModel().gpPerSecond;
+        }
+        const duration=expected*a.seconds;
+        return [{node,units,chance,rolls,expected,batch,duration,total:duration+gather}];
+      }).sort((a,b)=>a.total-b.total);
+      const pick=options[0];
+      if(pick){
+        supplies(pick.batch.cost,pick.batch.count);
+        // Keep downstream supplies conservative: random stopping times do not
+        // produce a guaranteed number of successful crafts or item outputs.
+        add('Complete objective',pick.node,{target:owner,amount:Math.ceil(pick.expected),
+          seconds:pick.duration,extra:{goal,count,preservation:{chance:pick.chance,units:pick.units,
+            successes:pick.rolls,meanAttempts:pick.expected}},
+          note:'Expected attempts from the equipped preservation chance. Restock as needed and stop at the in-game preserved-item counter.'});
+        return true;
+      }
+    }
     const clauses=d.Conditions||[];
     const simpleCombat=clauses.every(c=>!c.Data?.IsOr&&
       ['EnemyCombatLevelCondition','CharacterUsingCombatStyle','CharacterUsingStance'].includes(bare(c.Type)));
@@ -2369,6 +2415,8 @@ function completionRouteStep(step,named) {
     goal,
     options.method?.p<1&&options.method.p>0?publicChanceDisplay(options.method.p)+' '+escape(options.method.name):'',
     options.actions!=null&&options.method?.p!==1?'Plan for about '+number(options.actions)+' '+(options.method?.name?.replace(/^per /,'')||'action')+' rolls':'',
+    options.preservation?publicChanceDisplay(options.preservation.chance)+' preservation chance · '+
+      number(options.preservation.units)+' units counted per preserve':'',
     options.rate?number(options.rate)+' effective XP/s before stock savings':'',
     options.cost?wikiCosts(options.cost,node):'',
     options.combatPayback?'About '+completionTime(options.combatPayback.prep)+' to craft and equip · '+completionTime(options.combatPayback.saved)+' saved on the planned fights':'',
