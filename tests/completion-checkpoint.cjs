@@ -743,3 +743,19 @@ for(const row of grainMillSteps){
 assert(route.steps.some(row=>/^CookingTask/.test(id(row,'guildTask')||'')&&
  row.node?.$node==='CookingRecipe/'+ns+'CakeBase'&&id(row,'target')==='CakeBase'&&row.amount>=2000&&row.seconds>0));
 console.log('PASS verified five-minute Mill cycles, crop input coverage, and direct Cake Base runs');
+
+const coalPotionRows=route.steps.filter(row=>row.extra?.miningConsumable);
+assert(coalPotionRows.length>1,'Expected measurable bulk Coal batches with already owned potions');
+for(const row of coalPotionRows){
+ const extra=row.extra.miningConsumable, potion=find('Item',id(extra,'potion'));
+ const cap=potion?.Capabilities?.[ns+'Toolbelt'];
+ assert(row.node.$node==='MiningRecipe/'+ns+'Coal'&&id(row,'target')==='Coal');
+ assert(/^SmithingTask/.test(id(row,'guildTask'))&&extra.rocks>0&&extra.rocks<=row.extra.actions);
+ assert(cap?.FitsInSlot===ns+'MiningPotion'&&cap.CanEquipQuantity);
+ assert.equal(cap.ConsumesOn.filter(rule=>rule.Type===ns+'MiningMineRock'&&
+   (!rule.Data.Category||rule.Data.Category===ns+'Ore')&&rule.Data.WasBroken==null).length,1);
+ assert(extra.reserve>=extra.rocks*extra.swings&&extra.saved>0&&row.seconds>0);
+ assert(route.steps.some(before=>before.number<row.number&&
+   (id(before,'target')===potion.Id||id(before,'node')===potion.Id)&&before.seconds>0));
+}
+console.log('PASS existing Mining potions reserved only for supported Coal swings');

@@ -1433,7 +1433,44 @@ function* completionRoutePlan(save,profile,done,priority) {
           note:'Expected lockpick supply, including failed attempts. Refill if needed.'});
       }
     }
-    let seconds=option.seconds;
+    let seconds=option.seconds, miningConsumable=null;
+    if(features.includes('use-held-coal-potions')&&node.type==='MiningRecipe'&&
+      node.id===namespaced('Coal')&&item.id===namespaced('Coal')&&phase==='Mastery Guild'&&
+      /^SmithingTask/.test(bare(activeGuild?.id||''))&&actions>=5000&&seconds>0&&method?.roll==='Product'){
+      const potionSlot=(game.EntityConfig[namespaced('Mining')]?.ToolbeltSlots||[]).map(row=>publicNode('ToolbeltSlot',row.Id))
+        .find(slot=>slot?.data.FitsType===namespaced('MiningPotion')&&
+          !toolSlots.has('Mining/'+slot.id)&&completionRouteGates(slot).every(group=>group.some(req=>test(req,slot))));
+      if(potionSlot){
+        const mods=bonusesFor(node,'Mining'), baseline=miningCycle(node,mods), options=[];
+        if(baseline?.active>0&&Math.abs(seconds-baseline.active*actions)<1){
+          for(const id of ['SuperMiningPotionP2B','SuperMiningPotionP2A','MiningPotionP2A','SuperMiningPotionP1A','MiningPotionP1A']){
+            const potion=publicNode('Item',id), cap=potion?.data.Capabilities?.[namespaced('Toolbelt')];
+            const held=qty(stock,potion?.id);
+            if(held<=1||cap?.FitsInSlot!==potionSlot.data.FitsType||!cap.CanEquipQuantity||
+              !completionRouteGates(potion).every(g=>g.some(r=>test(r,potion)))||
+              !(cap.Requirements||[]).every(req=>test(req,potion)))continue;
+            const compatible=(cap.ConsumesOn||[]).filter(rule=>rule.Type===namespaced('MiningMineRock')&&
+              rule.Data.Component?.Entity===namespaced('Mining')&&rule.Data.Component?.Component==='Action'&&
+              (!rule.Data.Category||rule.Data.Category===node.data.Category)&&!rule.Data.Recipe&&!rule.Data.Subcategory&&
+              rule.Data.WasBroken==null&&rule.Data.WasEarly==null&&rule.Data.Chance==null&&!rule.Data.Conditions?.length);
+            if(compatible.length!==1)continue;
+            const bonus=(cap.Bonuses?.Component||[]).find(m=>m.Stat?.Name==='PercentIncreaseRockBreakChance'&&m.Value>0&&
+              m.LocalContext?.Category===node.data.Category&&!m.Condition&&!m.Scaling&&!m.FromContext);
+            if(!bonus)continue;
+            const boosted=miningCycle(node,{...mods,PercentIncreaseRockBreakChance:(mods.PercentIncreaseRockBreakChance||0)+bonus.Value});
+            if(!boosted||boosted.quantity!==baseline.quantity||boosted.xp!==baseline.xp||!(boosted.cap>0))continue;
+            const rocks=Math.min(actions,Math.floor((held-1)/boosted.cap)), reserve=rocks*boosted.cap;
+            const saved=rocks*(baseline.active-boosted.active)-2;
+            if(rocks>0&&saved>0)options.push({potion,rocks,reserve,saved,swings:boosted.swings});
+          }
+        }
+        miningConsumable=options.sort((a,b)=>b.saved-a.saved)[0]||null;
+        if(miningConsumable){
+          stock.set(miningConsumable.potion.id,qty(stock,miningConsumable.potion.id)-miningConsumable.reserve);
+          seconds-=miningConsumable.saved;
+        }
+      }
+    }
     const mill=grainMillModel(node);
     if(node.type==='HuntingAnimal') prepareHunt(node,actions||1);
     if(['RanchingAnimal','FarmingRecipe'].includes(node.type))
@@ -1463,7 +1500,7 @@ function* completionRoutePlan(save,profile,done,priority) {
         if(node.type==='FarmingRecipe')planted.set(node.key,qty(planted,node.key)+plantings);
       }
       add(per===1?'Obtain':'Repeat until obtained',node,{target:item,amount:remaining,seconds,
-        extra:{method:method&&{...method,p:per},actions,...(mill?{grainMill:{interval:mill.seconds,quantity:mill.quantity,cycles:actions}}:{}),species,priorityCatch:focus?item:null,...(sharedGift?{conditionalLoot:sharedGift}:{})},note:sharedGift?'Open only if missing after the earlier gift batch. Average gifts if missing: '+Math.ceil(1/per)+'. Stop at the first copy.':mill?'Deposit the required ingredients in the Grain Mill input storage. Refill it while the same recipe keeps running.':node.type==='FarmingRecipe'?'Uses parallel plots and reuses trees for their regrowth cycles before planting again.':node.type==='RanchingAnimal'?'Elapsed production time with the planned herd. Includes base maturity time for a new herd.':per===1&&!fixed?'Check output quantity after each action.':per!==1?'Stop when the required quantity is in the bank.':''});
+        extra:{method:method&&{...method,p:per},actions,...(mill?{grainMill:{interval:mill.seconds,quantity:mill.quantity,cycles:actions}}:{}),...(miningConsumable?{miningConsumable}:{}),species,priorityCatch:focus?item:null,...(sharedGift?{conditionalLoot:sharedGift}:{})},note:sharedGift?'Open only if missing after the earlier gift batch. Average gifts if missing: '+Math.ceil(1/per)+'. Stop at the first copy.':miningConsumable?'Use the held Mining potion for the first '+number(miningConsumable.rocks)+' rock breaks, then remove it and finish the usual batch.':mill?'Deposit the required ingredients in the Grain Mill input storage. Refill it while the same recipe keeps running.':node.type==='FarmingRecipe'?'Uses parallel plots and reuses trees for their regrowth cycles before planting again.':node.type==='RanchingAnimal'?'Elapsed production time with the planned herd. Includes base maturity time for a new herd.':per===1&&!fixed?'Check output quantity after each action.':per!==1?'Stop when the required quantity is in the bank.':''});
     }
     if(seconds!=null)recordCookingWorth(node,actions);
     if(seconds!=null)recordFishingWorth(node,actions,focus?item.id:null);
@@ -3035,6 +3072,8 @@ function completionRouteStep(step,named) {
     options.method?.p<1&&options.method.p>0?publicChanceDisplay(options.method.p)+' '+escape(options.method.name):'',
     options.actions!=null&&options.method?.p!==1?(options.conditionalLoot?'Average across all runs: ':'Plan for about ')+number(options.actions)+' '+(options.method?.name?.replace(/^per /,'')||'action')+' rolls':'',
     options.questObservation?named(options.questObservation)+' · '+publicChanceDisplay(options.questObservationChance)+' base chance per study':'',
+    options.miningConsumable?named(options.miningConsumable.potion)+' · reserve up to '+number(options.miningConsumable.reserve)+
+      ' charges for '+number(options.miningConsumable.rocks)+' rock breaks':'',
     options.grainMill?number(options.grainMill.quantity)+' per cycle · '+number(options.grainMill.cycles)+
       ' cycles at '+completionTime(options.grainMill.interval)+' each. Uses the shared mill queue.':'',
     options.firemakingEvent?named(options.firemakingEvent.event)+' · '+publicChanceDisplay(options.firemakingEvent.chance)+
