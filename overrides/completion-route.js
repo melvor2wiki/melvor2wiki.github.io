@@ -1274,7 +1274,8 @@ function* completionRoutePlan(save,profile,done,priority) {
           const exactSlots=ammo&&ammo!==slots.get(namespaced('Ammo'))?new Map(slots).set(namespaced('Ammo'),ammo):slots;
           const breakableWave=features.includes('wurm-armour-waves')&&bare(area?.id)==='WurmHunt'&&
             ['BabyWurm','SandWurm'].includes(bare(enemy.id));
-          const player=buildCombatSetup(combatLevels,exactSlots,weapon,stance,spell,food,tier,armourBenchmark(enemy)||breakableWave);
+          const breakableSea=features.includes('wurm-armour-sea')&&bare(area?.id)==='SeaOfSand'&&bare(enemy.id)==='BabyWurm';
+          const player=buildCombatSetup(combatLevels,exactSlots,weapon,stance,spell,food,tier,armourBenchmark(enemy)||breakableWave||breakableSea);
           if(!player.invalid.length&&(!normalOnly||!player.unsupported.size))candidates.push(player);
         }
       }
@@ -1479,14 +1480,16 @@ function* completionRoutePlan(save,profile,done,priority) {
       if(single&&bare(item.id)==='SandstormRing'&&phase==='Item collection'&&earlierWurmLureProbability>0)
         conditional=earlierWurmLureProbability/(earlierWurmLureProbability+method.p);
     }
+    const seaArmour=model?.player.input.breakableArmourBenchmark&&bare(area?.id)==='SeaOfSand'&&bare(enemy.id)==='BabyWurm';
+    const seaNote=seaArmour?' Armour can break; specials are not simulated.':'';
     const measured=conditional===1&&useCombatModel(model,count);
     add(item?'Fight until drop':'Defeat',enemy,{amount:item?amount:count,target:item||area,seconds:model?model.result.time*count*conditional:null,
       extra:{area,style,method,actions:item?count:null,combat:model?.player.input,stance:publicNode('AttackStance',requiredStance),
         conditionalLoot:conditional<1?{fullSeconds:model.result.time*count,remainingChance:conditional}:null},
-      note:conditional<1?'Normal-attack benchmark. Skip if the ring dropped while hunting the Wurm Lure. The time shown is weighted by the chance it is still missing.':measured?'64 simulated fights. Check food, ammunition and Auto Eat before idling.':
+      note:conditional<1?'Normal-attack benchmark. Skip if the ring dropped while hunting the Wurm Lure. The time shown is weighted by the chance it is still missing.'+seaNote:measured?'64 simulated fights. Check food, ammunition and Auto Eat before idling.':
         model?(huntingArmoured&&replenishment?'Normal-attack benchmark with armour breaking. '+
           (replenishment.items.length?'Supply batches are listed above. ':'')+'Check survival, special attacks and healing before idling.':
-          'Normal-attack benchmark. Special effects, deaths or replacement supplies can change the time.'):
+          'Normal-attack benchmark. Special effects, deaths or replacement supplies can change the time.'+seaNote):
           area?'Check incoming damage and food before idling.':'Use the encounter linked on the monster page.'});
     if(model&&conditional===1){
       kills.set(enemy.id,qty(kills,enemy.id)+count);

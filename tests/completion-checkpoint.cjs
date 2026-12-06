@@ -300,3 +300,13 @@ if(route.priority.includes('shared-chest-cleanup')){
  }
  console.log('PASS conditional chest cleanup follows confirmed single-table sources');
 }
+
+if(route.priority.includes('wurm-armour-sea')){
+ const targets=['DragonSpear','WurmLure','SandstormRing'];
+ for(const item of targets){
+   const row=route.steps.find(row=>id(row,'node')==='BabyWurm'&&id(row,'target')===item&&id(row.extra||{},'area')==='SeaOfSand');
+   assert(row&&row.extra.combat.breakableArmourBenchmark&&/specials are not simulated/.test(row.note));
+   if(item!=='DragonSpear')assert.equal(id(row.extra.combat,'weapon'),'DarkAbyssMallet');
+ }
+ console.log('PASS Sea of Sand benchmark accounts for Wurm armour without claiming a full simulation');
+}
