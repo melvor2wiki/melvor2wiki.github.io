@@ -218,6 +218,18 @@ if(route.priority.includes('native-astral-offerings')){
  }
  console.log('PASS six Astral Offerings estimates use recipe tier and nominal step odds');
 }
+if(route.priority.includes('native-jumping-40')){
+ const steps=route.steps.filter(row=>row.action==='Train Jumping on Simple Path');
+ assert.deepEqual(steps.map(row=>[id(row,'node'),row.amount]),[['Jump3',6],['Jump4',139],['Jump5',928],['Jump6',1278]]);
+ const held=route.steps.find(row=>row.action==='Reserve healing food'&&id(row,'node')==='Trout');
+ assert(held?.amount===750&&held.number<steps[0].number);
+ const prep=route.steps.find(row=>row.number<held.number&&row.number>held.number-5&&id(row,'target')==='Trout'&&row.amount>=750&&row.seconds>0);
+ assert(prep);
+ const gates=route.steps.filter(row=>[49,50,51,52,53,107,108,109,110].some(i=>id(row,'guildTask')==='BeastcraftingTask'+i)&&row.action==='Complete objective');
+ assert.equal(gates.length,9);
+ assert(gates.every(row=>row.seconds>0&&row.number>steps.at(-1).number));
+ console.log('PASS Jumping 20 to 40 has new food, verified paths, and precedes nine Storm armour and weapon milestones');
+}
 if(route.priority.includes('beast-batches-scope-safe')){
  const active=[27,28,29,30,31,32,33,34,35,56,57,60,76,77,78,79,80,81,85,86,87,88,89,90,94,95,96,97,98,103,104,105,106];
  for(const i of active){

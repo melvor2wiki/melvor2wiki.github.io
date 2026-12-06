@@ -249,6 +249,61 @@ function* completionRoutePlan(save,profile,done,priority) {
         (course.data.Paths||[]).some(id=>(publicNode('AgilityCoursePath',id)?.data.Obstacles||[]).some(id=>
           publicNode('AgilityObstacle',id)?.data.Technique===d.Technique))&&
         completionRouteGates(course).every(g=>g.some(r=>test(r,course))));
+      if(features.includes('native-jumping-40')&&d.Technique===namespaced('Jumping')&&d.Level===40&&
+        level('Agility')>=92&&qty(techniqueLevel,d.Technique)===20&&!save?.techniques.get(d.Technique)){
+        const bounds=Array.from({length:40},(_,i)=>{
+          const l=i+1,x=Math.pow(2,1/3.25);
+          return Math.floor((l*l-l+600*(Math.pow(2,l/3.25)-x)/(x-1))/6);
+        });
+        let exp=bounds[19],damage=0;
+        const groups=[["Jump3", 6], ["Jump4", 139], ["Jump5", 928], ["Jump6", 1278]].flatMap(([courseName,count])=>{
+          const course=publicNode('AgilityCourse',courseName),path=publicNode('AgilityCoursePath',courseName+'SimplePath');
+          if(!course||!path||course.data.EntryCost||!course.data.GivesTechniqueXP||!reachable(course))return [];
+          const obstacles=path.data.Obstacles.map(id=>publicNode('AgilityObstacle',id)?.data);
+          if(!obstacles.length||obstacles.some(o=>!o||o.Technique!==d.Technique||o.IsTrap||o.BaseInterval<=0))return [];
+          let seconds=0;
+          for(let index=0;index<count;index++){
+            const l=bounds.filter(v=>v<=exp).length;
+            let reach=1,t=0,hp=0;
+            for(const o of obstacles){
+              const pass=.95**(Math.max(0,o.Difficulty-l+1)/2);
+              t+=reach*o.BaseInterval/1000; hp+=reach*(1-pass)*o.Damage; reach*=pass;
+            }
+            seconds+=t/reach; damage+=hp/reach; exp+=path.data.BaseTechniqueExperience;
+          }
+          return [{course,path,count,seconds}];
+        });
+        const reserve=[];
+        let remaining=Math.ceil(damage*1.25);
+        if(groups.length===4&&exp>=bounds[39]&&remaining){
+          const candidates=['Trout','Salmon','Mackerel','Lobster','Crab','ChickenSandwich','StrawberryCake'].flatMap(id=>{
+            const food=publicNode('Item',id),hp=food?.data.Capabilities?.[namespaced('Food')]?.BaseHealing;
+            if(!hp)return [];
+            const amount=Math.ceil(remaining/hp);
+            const candidate=itemOption(food,amount,null);
+            if(!candidate||!(candidate.per>0)||!Number.isFinite(candidate.weight)||candidate.seconds==null||
+              !['FishingRecipe','CookingRecipe','ShopPurchase'].includes(candidate.node.type)||!completionRouteGates(candidate.node).every(g=>g.some(r=>test(r,candidate.node))))return [];
+            return [{food,amount,weight:candidate.weight+amount*2}];
+          }).sort((a,b)=>a.weight-b.weight);
+          if(candidates.length){
+            const more=candidates[0],stockBefore=qty(stock,more.food.id);
+            if(obtain(more.food,Math.ceil(stockBefore)+more.amount)){
+              reserve.push(more); remaining=0;
+            }
+          }
+        }
+        if(groups.length===4&&exp>=bounds[39]&&!remaining){
+          for(const {food,amount} of reserve){
+            stock.set(food.id,qty(stock,food.id)-amount);
+            add('Reserve healing food',food,{amount,seconds:amount*2,
+              note:'Use during active Agility runs to recover after failures. Healing budget includes a cushion, not a survival guarantee.'});
+          }
+          for(const {course,path,count,seconds} of groups)add('Train Jumping on Simple Path',course,{target:path,amount:count,seconds,
+            extra:{technique:'Jumping'},note:'Count completed runs; expected failed attempts are included. Stop once Jumping reaches level 40.'});
+          techniqueLevel.set(d.Technique,d.Level);
+          state++;return;
+        }
+      }
       const course=courses[0];
       if(target){
         add('Train '+target.name+' to '+d.Level,target,{target:course,extra:{skill:'Agility'},
@@ -2102,7 +2157,7 @@ function* completionRoutePlan(save,profile,done,priority) {
           if(!(stats.seconds>0))return null;
           if(id==='Beastcrafting'&&(
               features.includes('beast-batches-scope-safe')&&t==='ArtisanCompleteStep'&&
-              !['BeastcraftingStormDragonhide','BeastcraftingStormWeapons','BeastcraftingBeastslayerIV','BeastcraftingBeastslayerV'].includes(bare(d.Subcategory||''))||
+              !['BeastcraftingBeastslayerIV','BeastcraftingBeastslayerV'].includes(bare(d.Subcategory||''))||
               features.includes('griffin-batch-quote')&&bare(d.Subcategory)==='BeastcraftingGriffinWeapons'||
               features.includes('beast-matched-quotes')&&t==='ArtisanCompleteStep'&&
               ['BeastcraftingShields','BeastcraftingWildebeastWeapons'].includes(bare(d.Subcategory||'')))){
