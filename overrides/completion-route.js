@@ -2178,7 +2178,14 @@ function* completionRoutePlan(save,profile,done,priority) {
       bare(row.node.data.ConditionGoal?.Type)==='Level'&&row.node.data.ConditionGoal.Data.Level===99&&
       bare(row.node.data.ConditionGoal.Data.Component?.Entity)===bare(row.skill?.id)):[];
   const deferredGuild=[...ordinary.filter(row=>!lateLevel.includes(row)),...lateLevel,...orderedGuild.filter(isThievingValue)];
-  for(const [i,row] of (priority==='rare-first'?rareGuildTasks(guildRows):deferredGuild).entries()){
+  // Let required training roll for these pets first; only then budget for
+  // any pet still missing. Linked tasks still pull prerequisites forward.
+  const waitForPet=row=>!ahead.has(row.node.id)&&bare(row.node.data.ConditionGoal?.Type)==='PetUnlocked'&&
+    !row.node.data.Goal&&!row.node.data.TriggerGoal&&
+    bare(publicNode('Pet',row.node.data.ConditionGoal.Data.Pet)?.data.Trigger?.Type)==='ChancePerExperience';
+  const optimizedGuild=features.includes('late-guild-pets')?
+    [...deferredGuild.filter(row=>!waitForPet(row)),...deferredGuild.filter(waitForPet)]:deferredGuild;
+  for(const [i,row] of (priority==='rare-first'?rareGuildTasks(guildRows):optimizedGuild).entries()){
     guild(row);
     completed++;
     if(i%36===0||i===guildRows.length-1)yield progress();

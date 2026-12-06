@@ -142,6 +142,9 @@ if(route.priority.includes('late-pie-family')){
  const thievingEnd=order.findLastIndex(task=>{
    const data=find('MasteryGuildTask',task);
    return task.startsWith('ThievingTask')&&data?.Goal?.Type!==ns+'ActionGainItemValue'&&
+     !(route.priority.includes('late-guild-pets')&&!data?.Goal&&!data?.TriggerGoal&&
+       data?.ConditionGoal?.Type===ns+'PetUnlocked'&&
+       find('Pet',data.ConditionGoal.Data.Pet?.replace(ns,''))?.Trigger?.Type===ns+'ChancePerExperience')&&
      !(route.priority.includes('defer-extra=')&&data?.ConditionGoal?.Type===ns+'Level'&&data.ConditionGoal.Data.Level===99);
  });
  const pies=Array.from({length:13},(_,i)=>'CookingTask'+(72+i));
@@ -255,4 +258,15 @@ if(route.priority.includes('cake-fortune')){
  const importedProgress=route.steps.find(row=>id(row,'guildTask')==='ThievingTask146');
  assert(importedProgress&&importedProgress.seconds===0&&importedProgress.action==='Verify guild progress');
  console.log('PASS the medallion is equipped before bulk cake drops and credited exactly once');
+}
+
+if(route.priority.includes('late-guild-pets')){
+  const pets=route.steps.filter(row=>row.action==='Train until pet unlocks');
+  assert.equal(new Set(pets.map(row=>id(row,'target'))).size,pets.length);
+  for(const name of ['Kevin','Edna','Andy','Clive']){
+    const row=pets.find(row=>id(row,'target')===name);
+    assert(row&&row.extra.remainingChance>0&&row.extra.remainingChance<0.15);
+    assert(Math.abs(row.seconds-row.extra.cleanup*row.extra.remainingChance)<1e-7);
+  }
+  console.log('PASS chance-based pet cleanup reuses mandatory XP without counting pets twice');
 }
