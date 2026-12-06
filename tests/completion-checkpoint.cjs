@@ -244,3 +244,15 @@ if(route.priority.includes('early-gem-heads')){
  assert(iron&&iron.phase==='Mastery Guild'&&iron.number<route.steps.find(row=>id(row,'guildTask')==='MiningTask76')?.number);
  console.log('PASS the Iron Pickaxe Head is purchased legally before bulk Guild mining');
 }
+
+if(route.priority.includes('cake-fortune')){
+ const medallion=route.steps.filter(row=>id(row,'target')==='AphirosMedallion'&&row.action==='Repeat until obtained');
+ const equipped=route.steps.find(row=>id(row,'node')==='AphirosMedallion'&&row.action==='Equip in toolbelt');
+ assert.equal(medallion.length,1);
+ assert(equipped&&medallion[0].number<equipped.number&&id(medallion[0],'node')==='PalaceVault');
+ const cakes=route.steps.filter(row=>id(row,'target')==='CakeBase'&&id(row,'node')==='CookingStall'&&row.amount>=5000);
+ assert(cakes.length>0&&cakes.every(row=>equipped.number<row.number));
+ const importedProgress=route.steps.find(row=>id(row,'guildTask')==='ThievingTask146');
+ assert(importedProgress&&importedProgress.seconds===0&&importedProgress.action==='Verify guild progress');
+ console.log('PASS the medallion is equipped before bulk cake drops and credited exactly once');
+}

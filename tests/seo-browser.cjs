@@ -222,7 +222,7 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
       assert.equal(modes.full,modes.fresh);
       if(modes.full.includes('griffin-batch-quote')){
         assert(modes.personal.includes('early-gem-heads'));
-        assert(!modes.personal.includes('Beastcrafting:80')&&!modes.personal.includes('griffin-batch-quote'));
+        assert(!/Beastcrafting:\d+/.test(modes.personal)&&!modes.personal.includes('griffin-batch-quote'));
       }
       await routeSearch.fill('Sandstorm Ring');
       const ring=routeRows.filter({hasText:'Skip if the ring dropped while hunting the Wurm Lure'});

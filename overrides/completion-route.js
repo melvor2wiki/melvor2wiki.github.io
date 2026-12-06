@@ -936,6 +936,21 @@ function* completionRoutePlan(save,profile,done,priority) {
     const previousState=state;
     if(node.type!=='Enemy'&&node.type!=='Dungeon')gates(node);
     if(node.type==='ThievingRecipe'&&option.seconds>=60){
+      const medallion=features.includes('cake-fortune')&&activeGuild&&remaining>=5000&&
+        bare(node.id)==='CookingStall'&&['CakeBase','SweetDough'].includes(bare(item.id))?
+        publicNode('Item','AphirosMedallion'):null;
+      if(medallion&&!equipped.has(medallion.id)){
+        const palace=publicNode('ThievingRecipe','PalaceVault');
+        // The medallion is required for collection anyway; use its large
+        // unconditional Fortune boost during the remaining bulk stall runs.
+        const slot=(game.EntityConfig[namespaced('Thieving')]?.ToolbeltSlots||[])
+          .map(row=>publicNode('ToolbeltSlot',row.Id))
+          .some(slot=>slot&&slot.data.FitsType===namespaced('ThievingUtility')&&
+            (!save||!toolSlots.has('Thieving/'+slot.id))&&completionRouteGates(slot).every(g=>g.some(r=>test(r,slot))));
+        const source='MelvorBase:ThievingItemGained/'+medallion.id;
+        if(slot&&(qty(stock,medallion.id)>0||palace&&reachable(palace)&&
+          !qty(itemGains,source)&&obtain(medallion,1,'Thieving')))equipThievingTool(medallion,!save);
+      }
       const chestKey=bare(node.id)==='LockedBeastChest'&&bare(item.id)==='BeastcraftersKnife'?'BeastChestKey':
         bare(node.id)==='LockedBankChest'&&bare(item.id)==='JewelledNecklace'?'BankChestKey':null;
       if(earlyBeastKey&&activeGuild&&chestKey){
