@@ -1459,9 +1459,16 @@ function* completionRoutePlan(save,profile,done,priority) {
             if(!bonus)continue;
             const boosted=miningCycle(node,{...mods,PercentIncreaseRockBreakChance:(mods.PercentIncreaseRockBreakChance||0)+bonus.Value});
             if(!boosted||boosted.quantity!==baseline.quantity||boosted.xp!==baseline.xp||!(boosted.cap>0))continue;
-            const rocks=Math.min(actions,Math.floor((held-1)/boosted.cap)), reserve=rocks*boosted.cap;
-            const saved=rocks*(baseline.active-boosted.active)-2;
-            if(rocks>0&&saved>0)options.push({potion,rocks,reserve,saved,swings:boosted.swings});
+            const confidence=features.includes('coal-potion-reserve-999')?.999:1;
+            const bound=rocks=>confidence===1?rocks*boosted.cap:Math.min(rocks*boosted.cap,
+              Math.ceil(rocks*boosted.swings+(boosted.cap-1)*Math.sqrt(rocks*Math.log(1/(1-confidence))/2)));
+            let lo=0, hi=Math.floor(actions);
+            while(lo<hi){
+              const trial=Math.ceil((lo+hi)/2);
+              if(bound(trial)<=held-1)lo=trial;else hi=trial-1;
+            }
+            const rocks=lo, reserve=bound(rocks), saved=rocks*(baseline.active-boosted.active)-2;
+            if(rocks>0&&saved>0)options.push({potion,rocks,reserve,saved,swings:boosted.swings,confidence});
           }
         }
         miningConsumable=options.sort((a,b)=>b.saved-a.saved)[0]||null;
@@ -1500,7 +1507,8 @@ function* completionRoutePlan(save,profile,done,priority) {
         if(node.type==='FarmingRecipe')planted.set(node.key,qty(planted,node.key)+plantings);
       }
       add(per===1?'Obtain':'Repeat until obtained',node,{target:item,amount:remaining,seconds,
-        extra:{method:method&&{...method,p:per},actions,...(mill?{grainMill:{interval:mill.seconds,quantity:mill.quantity,cycles:actions}}:{}),...(miningConsumable?{miningConsumable}:{}),species,priorityCatch:focus?item:null,...(sharedGift?{conditionalLoot:sharedGift}:{})},note:sharedGift?'Open only if missing after the earlier gift batch. Average gifts if missing: '+Math.ceil(1/per)+'. Stop at the first copy.':miningConsumable?'Use the held Mining potion for the first '+number(miningConsumable.rocks)+' rock breaks, then remove it and finish the usual batch.':mill?'Deposit the required ingredients in the Grain Mill input storage. Refill it while the same recipe keeps running.':node.type==='FarmingRecipe'?'Uses parallel plots and reuses trees for their regrowth cycles before planting again.':node.type==='RanchingAnimal'?'Elapsed production time with the planned herd. Includes base maturity time for a new herd.':per===1&&!fixed?'Check output quantity after each action.':per!==1?'Stop when the required quantity is in the bank.':''});
+        extra:{method:method&&{...method,p:per},actions,...(mill?{grainMill:{interval:mill.seconds,quantity:mill.quantity,cycles:actions}}:{}),...(miningConsumable?{miningConsumable}:{}),species,priorityCatch:focus?item:null,...(sharedGift?{conditionalLoot:sharedGift}:{})},note:sharedGift?'Open only if missing after the earlier gift batch. Average gifts if missing: '+Math.ceil(1/per)+'. Stop at the first copy.':miningConsumable?'Use the held Mining potion for the first '+number(miningConsumable.rocks)+' rock breaks, then remove it and finish the usual batch.'+
+          (miningConsumable.confidence<1?' The reserve is sized for at least 99.9% of runs under the model. If the stack empties early, finish the rest unboosted.':''):mill?'Deposit the required ingredients in the Grain Mill input storage. Refill it while the same recipe keeps running.':node.type==='FarmingRecipe'?'Uses parallel plots and reuses trees for their regrowth cycles before planting again.':node.type==='RanchingAnimal'?'Elapsed production time with the planned herd. Includes base maturity time for a new herd.':per===1&&!fixed?'Check output quantity after each action.':per!==1?'Stop when the required quantity is in the bank.':''});
     }
     if(seconds!=null)recordCookingWorth(node,actions);
     if(seconds!=null)recordFishingWorth(node,actions,focus?item.id:null);
@@ -2754,11 +2762,28 @@ function* completionRoutePlan(save,profile,done,priority) {
           const duration=a.seconds+materials.reduce((sum,x)=>sum+x.Quantity*supply.get(x.Item).seconds,0);
           return {node:r.node,rate:a.earned/duration};
         }).filter(Boolean).sort((a,b)=>b.rate-a.rate);
+      if(features.includes('native-momo-no-trap-path')&&id==='Agility'&&node.id===namespaced('Momo')&&!data.Conditions?.length){
+        const safe=(byType.get('AgilityCourse')||[]).flatMap(course=>{
+          if(course.data.EntryCost||!completionRouteGates(course).every(group=>group.some(req=>test(req,course))))return [];
+          return (course.data.Paths||[]).flatMap(key=>{
+            const path=publicNode('AgilityCoursePath',key);
+            if(!path||!bare(path.id).endsWith('SimplePath')||!path.data.BaseExperience||
+              !completionRouteGates(path).every(group=>group.some(req=>test(req,path))))return [];
+            const obs=(path.data.Obstacles||[]).map(key=>publicNode('AgilityObstacle',key)?.data);
+            if(!obs.length||obs.some(o=>!o||o.IsTrap||!o.Technique||!(o.BaseInterval>0)||
+              (qty(techniqueLevel,o.Technique)||1)<o.Difficulty+1))return [];
+            const dur=obs.reduce((sum,o)=>sum+o.BaseInterval,0)/1000;
+            return [{node:path,course,safePath:true,rate:path.data.BaseExperience/dur}];
+          });
+        });
+        choices.push(...safe);
+        choices.sort((a,b)=>b.rate-a.rate);
+      }
       const best=choices[0];
       const priorXP=qty(modeledXP,id), remainingChance=Math.exp(-priorXP/data.ScaleFactor);
       const cleanup=best?data.ScaleFactor/best.rate:null;
       add('Train until pet unlocks',skill,{target:node,seconds:cleanup==null?null:cleanup*remainingChance,
-        extra:{xp50:Math.ceil(data.ScaleFactor*Math.LN2),chanceScale:data.ScaleFactor,petAction:best?.node,cleanup,remainingChance},
+        extra:{xp50:Math.ceil(data.ScaleFactor*Math.LN2),chanceScale:data.ScaleFactor,petAction:best?.node,...(best?.safePath?{petCourse:best.course,safePath:true}:{}),cleanup,remainingChance},
         note:'Skip if already found. The route weights cleanup by the chance of reaching this point without the pet.'});
     } else add('Unlock pet',node,{target:skill,extra:{condition:node.data.Goal},note:'Follow the pet’s listed trigger.'});
     finished.add(node.key);
@@ -3072,7 +3097,7 @@ function completionRouteStep(step,named) {
     options.method?.p<1&&options.method.p>0?publicChanceDisplay(options.method.p)+' '+escape(options.method.name):'',
     options.actions!=null&&options.method?.p!==1?(options.conditionalLoot?'Average across all runs: ':'Plan for about ')+number(options.actions)+' '+(options.method?.name?.replace(/^per /,'')||'action')+' rolls':'',
     options.questObservation?named(options.questObservation)+' · '+publicChanceDisplay(options.questObservationChance)+' base chance per study':'',
-    options.miningConsumable?named(options.miningConsumable.potion)+' · reserve up to '+number(options.miningConsumable.reserve)+
+    options.miningConsumable?named(options.miningConsumable.potion)+' · reserve '+number(options.miningConsumable.reserve)+
       ' charges for '+number(options.miningConsumable.rocks)+' rock breaks':'',
     options.grainMill?number(options.grainMill.quantity)+' per cycle · '+number(options.grainMill.cycles)+
       ' cycles at '+completionTime(options.grainMill.interval)+' each. Uses the shared mill queue.':'',
@@ -3091,7 +3116,7 @@ function completionRouteStep(step,named) {
     options.chestCleanup&&options.chestCleanup!==target?'Only if missing: '+named(options.chestCleanup):'',
     options.conditionalLoot?'If missing: '+completionTime(options.conditionalLoot.fullSeconds)+
       ' on average · '+number(options.conditionalLoot.remainingChance*100)+'% chance of needing this step':'',
-    options.petAction?'Train on '+named(options.petAction):'',
+    options.petAction?'Train on '+(options.petCourse?named(options.petCourse)+' · ':'')+named(options.petAction):'',
     options.cleanup!=null?'If still missing, about '+completionTime(options.cleanup)+' on average · '+number(options.remainingChance*100)+'% chance of still needing this step':'',
     options.xp50?'About '+number(options.xp50)+' eligible XP for a 50% chance':'',
     options.task?wikiTaskObjective(options.task):'',

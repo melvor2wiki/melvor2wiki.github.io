@@ -759,3 +759,14 @@ for(const row of coalPotionRows){
    (id(before,'target')===potion.Id||id(before,'node')===potion.Id)&&before.seconds>0));
 }
 console.log('PASS existing Mining potions reserved only for supported Coal swings');
+
+const momo=route.steps.find(row=>id(row,'target')==='Momo'&&row.extra?.safePath&&row.seconds>0);
+assert(momo&&momo.extra.petAction&&momo.extra.petCourse&&momo.extra.remainingChance>0&&momo.extra.remainingChance<=1);
+const tracePath=find('AgilityCoursePath',id(momo.extra,'petAction'));
+const traceCourse=find('AgilityCourse',id(momo.extra,'petCourse'));
+assert(tracePath&&traceCourse&&traceCourse.Paths.includes(ns+tracePath.Id)&&!traceCourse.EntryCost);
+assert(tracePath.Obstacles.every(key=>{const o=find('AgilityObstacle',key.replace(ns,''));return o&&o.Technique&&!o.IsTrap&&o.BaseInterval>0}));
+assert(Math.abs(momo.seconds-momo.extra.cleanup*momo.extra.remainingChance)<1e-6);
+assert(coalPotionRows.every(row=>row.extra.miningConsumable.confidence===.999));
+console.log('PASS Momo proofed safe course, no new scarce inputs, and explicit probabilistic potion reserves');
+
