@@ -1407,6 +1407,7 @@ function* completionRoutePlan(save,profile,done,priority) {
     for(const [skill,rate] of Object.entries(model.player.xp))grant(skill,rate*model.result.xpDamage*count);
     return true;
   }
+  let earlierWurmLureProbability=0;
   function fight(enemy,count,style,item,amount,method,requiredStance) {
     if(!count||running.has(enemy.key))return;
     running.add(enemy.key);
@@ -1446,15 +1447,30 @@ function* completionRoutePlan(save,profile,done,priority) {
         for(const item of replenishment.items)obtain(publicNode('Item',item.Item),item.Quantity);
       }else supplies({Items:replenishment.items});
     }
-    const measured=useCombatModel(model,count);
-    add(item?'Fight until drop':'Defeat',enemy,{amount:item?amount:count,target:item||area,seconds:model?model.result.time*count:null,
-      extra:{area,style,method,actions:item?count:null,combat:model?.player.input,stance:publicNode('AttackStance',requiredStance)},
-      note:measured?'64 simulated fights. Check food, ammunition and Auto Eat before idling.':
+    let conditional=1;
+    // Both items are exclusive outcomes of the same single roll. In a race
+    // to the first occurrence of either, P(Lure first) = pLure/(pLure+pRing).
+    // If the ring is missing then, its remaining wait is memoryless. Do not
+    // credit supplies or kill counters from the optional cleanup.
+    if(features.includes('wurm-shared-loot')&&bare(enemy.id)==='BabyWurm'&&model?.result.benchmark&&
+      item&&amount===1&&method?.roll==='Drops/ItemTables/0'&&method.p>0){
+      const table=enemy.data.Drops?.ItemTables?.[0];
+      const single=table?.Chance===1&&table.Table.filter(r=>r.Item===item.id).length===1&&
+        table.Table.some(r=>r.Item===item.id&&r.MinQuantity===1&&r.MaxQuantity===1);
+      if(single&&bare(item.id)==='WurmLure')earlierWurmLureProbability=method.p;
+      if(single&&bare(item.id)==='SandstormRing'&&phase==='Item collection'&&earlierWurmLureProbability>0)
+        conditional=earlierWurmLureProbability/(earlierWurmLureProbability+method.p);
+    }
+    const measured=conditional===1&&useCombatModel(model,count);
+    add(item?'Fight until drop':'Defeat',enemy,{amount:item?amount:count,target:item||area,seconds:model?model.result.time*count*conditional:null,
+      extra:{area,style,method,actions:item?count:null,combat:model?.player.input,stance:publicNode('AttackStance',requiredStance),
+        conditionalLoot:conditional<1?{fullSeconds:model.result.time*count,remainingChance:conditional}:null},
+      note:conditional<1?'Normal-attack benchmark. Skip if the ring dropped while hunting the Wurm Lure. The time shown is weighted by the chance it is still missing.':measured?'64 simulated fights. Check food, ammunition and Auto Eat before idling.':
         model?(huntingArmoured&&replenishment?'Normal-attack benchmark with armour breaking. '+
           (replenishment.items.length?'Supply batches are listed above. ':'')+'Check survival, special attacks and healing before idling.':
           'Normal-attack benchmark. Special effects, deaths or replacement supplies can change the time.'):
           area?'Check incoming damage and food before idling.':'Use the encounter linked on the monster page.'});
-    if(model){
+    if(model&&conditional===1){
       kills.set(enemy.id,qty(kills,enemy.id)+count);
       if(measured)creditStyledKill(enemy.id,count,model.player);
       for(const drop of enemy.data.Drops?.FixedItems||[])
@@ -1672,6 +1688,13 @@ function* completionRoutePlan(save,profile,done,priority) {
       qty(styledKills,combatKillKey(d.Enemy,d.PlayerCombatStyle,d.PlayerStance)):qty(kills,d.Enemy);
     if(type==='CompleteDungeon'&&d.Dungeon)return qty(dungeonClears,d.Dungeon);
     if(type==='FarmingPlantRecipe'&&d.Recipe)return qty(planted,publicNode('FarmingRecipe',d.Recipe)?.key);
+    // This untriggered chain counts all completed Jadestone rocks, including
+    // material gathering before the Guild block. Each goal tracks its own cap.
+    if(features.includes('credit-jadestone')&&type==='MiningMineRock'&&
+      bare(d.Recipe)==='Jadestone'&&bare(d.Component?.Entity)==='Mining'&&bare(d.Component?.Component)==='Action'){
+      const rock=publicNode('MiningRecipe',d.Recipe);
+      if(rock&&(!d.Category||d.Category===rock.data.Category))return Math.floor(qty(goalProgress,rock.key));
+    }
     return 0;
   }
   function objective(owner,goal,count,credit=false) {
@@ -1823,7 +1846,22 @@ function* completionRoutePlan(save,profile,done,priority) {
             return {n,time:prep+repetitions*stats.seconds};
           }
           const stats=actionStats(n), ingredients=inputs(n).Items||[];
-          if(!(stats.seconds>0)||ingredients.some(i=>!paths.has(i.Item)&&qty(stock,i.Item)<i.Quantity))return null;
+          if(!(stats.seconds>0))return null;
+          if(features.includes('griffin-batch-quote')&&id==='Beastcrafting'&&bare(d.Subcategory)==='BeastcraftingGriffinWeapons'){
+            const scale=scaleFor(n);
+            if(!(scale>0))return null;
+            const repetitions=Math.ceil(count/scale), batch=recipeCost(n,repetitions);
+            let prep=0;
+            for(const i of batch.cost.Items||[]){
+              const shortage=Math.max(0,Math.ceil(batch.count*i.Quantity)-qty(stock,i.Item));
+              if(!shortage)continue;
+              const item=publicNode('Item',i.Item), source=item&&itemOption(item,shortage,null,new Set([n.key]));
+              if(source?.seconds==null||!Number.isFinite(source.weight)||!completionRouteGates(source.node).every(g=>g.some(r=>test(r,source.node))))return null;
+              prep+=source.weight;
+            }
+            return {n,time:prep+repetitions*stats.seconds};
+          }
+          if(ingredients.some(i=>!paths.has(i.Item)&&qty(stock,i.Item)<i.Quantity))return null;
           const prep=ingredients.reduce((sum,i)=>sum+i.Quantity*(paths.get(i.Item)?.seconds||0),0);
           const scale=scaleFor(n);
           return scale>0?{n,time:Math.ceil(count/scale)*(stats.seconds+prep)+missing.reduce((total,x)=>total+x.work,0)}:null;
@@ -2064,6 +2102,26 @@ function* completionRoutePlan(save,profile,done,priority) {
     yield progress();
   }
   const guildRows=byGroup.get('guild');
+  if(features.includes('early-gem-heads')){
+    // These shop ranks apply globally once bought. Advance the legal chain
+    // before the Guild starts consuming large ore, essence and gem batches.
+    for(const id of ['Copper','Iron','Steel','Mithril','Adamant','Rune','Dawnsteel','Dragon']){
+      const node=publicNode('ShopPurchase',id+'PickaxeHead');
+      if(!activeShopPurchase(node)||!completionRouteGates(node).every(g=>g.some(r=>test(r,node))))break;
+      if(qty(purchased,node.id)>=1)continue;
+      if(!(node.data.Costs.Items||[]).every(row=>{
+        const gap=row.Quantity-qty(stock,row.Item);
+        if(gap<=0)return true;
+        const item=publicNode('Item',row.Item);
+        const plan=item&&itemOption(item,gap);
+        return plan?.seconds>0&&completionRouteGates(plan.node).every(g=>g.some(r=>test(r,plan.node)));
+      }))break;
+      shopPurchase(node);
+    }
+    yield progress();
+  }
+
+
   if(features.includes('early-satchel')){
     const item=publicNode('Item','GraverobbersSatchel');
     const cap=item?.data.Capabilities?.[namespaced('Toolbelt')];
@@ -2195,6 +2253,8 @@ function completionRouteStep(step,named) {
     options.combatPayback?'About '+completionTime(options.combatPayback.prep)+' to craft and equip · '+completionTime(options.combatPayback.saved)+' saved on the planned fights':'',
     options.payback?'About '+completionTime(options.payback.prep)+' to acquire · '+completionTime(options.payback.saved)+' estimated savings '+(options.payback.level?'by level '+number(options.payback.level):'before the next unlock'):'',
     options.reward?wikiCosts({Items:options.reward.Items,Currencies:options.reward.Currency},node):'',
+    options.conditionalLoot?'If missing: '+completionTime(options.conditionalLoot.fullSeconds)+
+      ' on average · '+number(options.conditionalLoot.remainingChance*100)+'% chance of needing this step':'',
     options.petAction?'Train on '+named(options.petAction):'',
     options.cleanup!=null?'If still missing, about '+completionTime(options.cleanup)+' on average · '+number(options.remainingChance*100)+'% chance of still needing this step':'',
     options.xp50?'About '+number(options.xp50)+' eligible XP for a 50% chance':'',

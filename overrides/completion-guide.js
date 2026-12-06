@@ -106,6 +106,20 @@ function completionTime(seconds) {
   return Number.isFinite(seconds) ? dropEstimateTime(seconds) : '—';
 }
 
+function completionGuideRoutePriority(published,hasSave) {
+  if(!hasSave)return published;
+  if(published.startsWith('guild-overlap'))return 'armour-focus';
+  if(!published.split('+').includes('griffin-batch-quote'))return published;
+  // Deferring Beastcrafting also changes other skill inventories. The tested
+  // fresh order has full coverage; keep the conservative order for saves.
+  return published.split('+').flatMap(flag=>{
+    if(flag==='griffin-batch-quote')return [];
+    if(!flag.startsWith('defer-extra='))return [flag];
+    const remaining=flag.slice(12).split(',').filter(rule=>!rule.startsWith('Beastcrafting:'));
+    return remaining.length?['defer-extra='+remaining.join(',')]:[];
+  }).join('+');
+}
+
 let completionRecentPlan=null, completionFreshPlan=null;
 
 function completionGuidePage(params) {
@@ -257,7 +271,7 @@ function completionGuidePage(params) {
       }
       // A late-game save benefits more from the battle benchmarks than from rebuilding the early Guild order.
       const published=typeof completionPublishedPriority==='string'?completionPublishedPriority:'source-aware';
-      const priority=save&&published.startsWith('guild-overlap')?'armour-focus':published;
+      const priority=completionGuideRoutePriority(published,Boolean(save));
       const run=completionRoutePlan(save,profile,isDone,priority);
       const started=performance.now();
       let checkpoint=started, lastUpdate=0, lastPhase='';

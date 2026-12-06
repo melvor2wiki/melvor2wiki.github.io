@@ -180,11 +180,67 @@ if(route.priority.includes('defer-extra=')){
    const training=route.steps.filter(row=>row.phase==='Pre-Guild training'&&row.action.startsWith('Train '+skill+' '));
    assert(training.length>0&&training.some(row=>row.action.endsWith(' to '+level)));
    assert(training.every(row=>Number(row.action.split(' ').at(-1))<=Number(level)));
-   const late=route.steps.filter(row=>row.guildTask&&row.action==='Verify guild progress').find(row=>{
+   const late=route.steps.find(row=>{
+     if(!row.guildTask)return false;
      const g=find('MasteryGuildTask',id(row,'guildTask'))?.ConditionGoal;
-     return g?.Type===ns+'Level'&&g.Data.Level===99&&g.Data.Component.Entity===ns+skill;
+     return g?.Type===ns+'Level'&&g.Data.Level===99&&g.Data.Component.Entity===ns+skill&&
+       (row.action==='Verify guild progress'&&row.seconds===0||
+         skill==='Beastcrafting'&&row.action==='Train Beastcrafting 97 to 99'&&row.seconds>0);
    });
-   assert(late&&late.phase==='Mastery Guild'&&late.seconds===0);
+   assert(late&&late.phase==='Mastery Guild');
+   if(skill==='Beastcrafting'){
+     assert(late.action==='Verify guild progress'||late.number>route.steps.findLastIndex(row=>
+       id(row,'guildTask')==='BeastcraftingTask102'));
+   }
  }
  console.log('PASS the later level-99 milestones reuse the mandatory guild training');
+}
+
+if(route.priority.includes('credit-jadestone')){
+ const goal='MiningTask76';
+ const milestone=route.steps.find(row=>id(row,'guildTask')===goal);
+ assert(milestone&&milestone.seconds===0&&milestone.action==='Verify guild progress');
+ const prior=route.steps.filter(row=>row.number<milestone.number&&id(row,'node')==='Jadestone'&&
+   row.seconds>0&&(/^(Obtain|Complete objective|Train Mining )/.test(row.action)));
+ assert(prior.reduce((n,row)=>n+(row.extra?.actions??row.amount??0),0)>=30000);
+ console.log('PASS the Jadestone Guild milestone reuses completed rocks');
+}
+if(route.priority.includes('wurm-shared-loot')){
+ const ring=route.steps.find(row=>id(row,'target')==='SandstormRing'&&row.extra?.conditionalLoot);
+ const lure=route.steps.find(row=>id(row,'target')==='WurmLure'&&id(row,'node')==='BabyWurm');
+ assert(ring&&lure&&lure.number<ring.number&&id(ring,'node')==='BabyWurm'&&ring.phase==='Item collection');
+ const {fullSeconds,remainingChance}=ring.extra.conditionalLoot;
+ assert.equal(ring.extra.method.roll,lure.extra.method.roll);
+ assert(Math.abs(remainingChance-1/3)<1e-10);
+ assert(Math.abs(ring.seconds-fullSeconds*remainingChance)<1e-8);
+ assert.match(ring.note,/Skip if the ring dropped/);
+ console.log('PASS optional Sandstorm Ring cleanup uses shared-table probability');
+}
+
+if(route.priority.includes('griffin-batch-quote')){
+ const chain=['BeastcraftingTask99','BeastcraftingTask100','BeastcraftingTask101','BeastcraftingTask102'];
+ for(const task of chain){
+  const step=guild(task);
+  const recipe=step&&find('ArtisanRecipe',id(step,'node'));
+  const objective=find('MasteryGuildTask',task).Goal.Data;
+  assert(step&&recipe&&step.action==='Complete objective');
+  assert.equal(recipe.Subcategory,objective.Subcategory);
+  assert(step.amount*recipe.Steps>=step.extra.count);
+  assert((step.amount-1)*recipe.Steps<step.extra.count);
+ }
+ console.log('PASS all four Griffin weapon goals retain priced, category-matched recipe batches');
+}
+
+if(route.priority.includes('early-gem-heads')){
+ const purchases=route.steps.filter(row=>row.action==='Buy upgrade'&&id(row,'node')?.endsWith('PickaxeHead'));
+ for(const row of purchases){
+  const before=route.steps.slice(0,row.number-1);
+  for(const req of find('ShopPurchase',id(row,'node')).Requirements||[]){
+   if(req.Type===ns+'ShopPurchase')
+    assert(before.some(step=>step.action==='Buy upgrade'&&step.node?.$node==='ShopPurchase/'+req.Data.ShopPurchase));
+  }
+ }
+ const iron=purchases.find(row=>id(row,'node')==='IronPickaxeHead');
+ assert(iron&&iron.phase==='Mastery Guild'&&iron.number<route.steps.find(row=>id(row,'guildTask')==='MiningTask76')?.number);
+ console.log('PASS the Iron Pickaxe Head is purchased legally before bulk Guild mining');
 }

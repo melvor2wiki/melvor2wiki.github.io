@@ -212,6 +212,23 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     assert.equal(routeNumbers(summary.split('·')[1].replace('not yet estimated','')),guildRows.missingCount);
     const missingTotal=await full.locator('#completion-route-summary tbody tr td:last-child').allTextContents();
     assert.equal(missingTotal.reduce((sum,value)=>sum+routeNumbers(value),0),guildRows.missingCount);
+    const conditionalWurm=await page.evaluate(async ()=>
+      (await completionPreparedRoute()).priority.includes('wurm-shared-loot'));
+    if(conditionalWurm){
+      const modes=await page.evaluate(async ()=>{
+        const full=(await completionPreparedRoute()).priority;
+        return {full,fresh:completionGuideRoutePriority(full,false),personal:completionGuideRoutePriority(full,true)};
+      });
+      assert.equal(modes.full,modes.fresh);
+      if(modes.full.includes('griffin-batch-quote')){
+        assert(modes.personal.includes('early-gem-heads'));
+        assert(!modes.personal.includes('Beastcrafting:80')&&!modes.personal.includes('griffin-batch-quote'));
+      }
+      await routeSearch.fill('Sandstorm Ring');
+      const ring=routeRows.filter({hasText:'Skip if the ring dropped while hunting the Wurm Lure'});
+      assert.equal(await ring.count(),1);
+      assert.match(await ring.textContent(),/If missing:.*chance of needing this step/);
+    }
     await routeSearch.fill('Verify guild');
     assert.equal(await full.locator('#completion-route-range').textContent(),'0 matching steps');
     assert.equal(await routeRows.count(),0);
