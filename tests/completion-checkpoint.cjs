@@ -792,7 +792,7 @@ assert(pigAge.reduce((sum,row)=>sum+row.extra.animalHours,0)>=16500);
 assert(pigAge.reduce((sum,row)=>sum+row.seconds,0)/86400<39);
 console.log('PASS funded Ranching rates, valid land, and explicit pig-hour coverage');
 
-const terminalHunts=route.steps.filter(row=>row.extra?.tameHunt?.animal&&row.extra.tameHunt.journal);
+const terminalHunts=route.steps.filter(row=>row.extra?.tameHunt?.animal&&row.extra.tameHunt.trapless&&row.extra.tameHunt.journal);
 assert.equal(terminalHunts.length,8,'Expect eight source-verified trapless collectible estimates');
 for(const row of terminalHunts){
   const info=row.extra.tameHunt, animal=find('HuntingAnimal',id(info,'animal'));
@@ -808,3 +808,18 @@ for(const row of terminalHunts){
   assert.equal(row.amount,1);
 }
 console.log('PASS trapless collectible timings use native rare weights, output odds and journal XP');
+
+const fundedHunts=route.steps.filter(row=>row.extra?.tameHunt?.budget);
+assert(fundedHunts.length>=20,'Expected funded collectible estimates');
+for(const row of fundedHunts){
+  const info=row.extra.tameHunt, animal=find('HuntingAnimal',id(info,'animal'));
+  const budget=info.budget, trap=find('Item',id(budget,'trap'));
+  assert(animal&&trap.Capabilities[ns+'HuntingTrap'].TrapType===animal.TrapType);
+  assert(!info.trapless&&row.seconds>0&&budget.reserve>=budget.journalCatch99_5);
+  assert(route.steps.some(s=>s.number<row.number&&s.action==='Stock compatible traps'&&
+    id(s,'node')===animal.Id&&id(s,'target')===trap.Id&&s.amount===budget.reserve));
+}
+const spirit=fundedHunts.find(row=>row.extra.tameHunt.pool?.length===4);
+assert(spirit&&id(spirit.extra.tameHunt,'animal')==='Spirit');
+assert(new Set(spirit.extra.tameHunt.pool.map(x=>x.$node)).size===4);
+console.log('PASS funded trap supplies, compatible types and four shared Spirit drops');
