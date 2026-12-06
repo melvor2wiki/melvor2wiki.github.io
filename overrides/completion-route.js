@@ -958,6 +958,41 @@ function* completionRoutePlan(save,profile,done,priority) {
       if(qty(stock,item.id)>=count)return true;
       return obtain(item,count,forceSkill);
     }
+    if(features.includes('native-astral-offerings')&&!forceSkill&&option?.node.type==='AstralOfferingsRewardMode'&&
+      completionRouteGates(option.node).every(g=>g.some(r=>test(r,option.node)))){
+      const mode=option.node, reward=mode.data.Rewards?.find(row=>row.Item===item.id);
+      if(reward?.Quantity>0){
+        const choices=(rankings.get('Beastcrafting')||[]).flatMap(({node})=>{
+          if(node.type!=='ArtisanRecipe'||!mode.data.AllowedCategories?.includes(node.data.Category)||
+            mode.data.DisallowedCategories?.includes(node.data.Category)||!completionRouteGates(node).every(g=>g.some(r=>test(r,node))))return [];
+          const required=node.data.Requirements?.find(row=>bare(row.Type)==='Level'&&!row.Data.IsOr&&
+            row.Data.Component?.Entity===namespaced('Beastcrafting')&&bare(row.Data.Component.Component)==='Experience')?.Data.Level;
+          const chance=1-.99**node.data.Steps, timing=actionStats(node);
+          if(!(required>=reward.MinLevel&&required<=reward.MaxLevel&&chance>0&&timing.seconds>0))return [];
+          const mean=Math.ceil(remaining/reward.Quantity)/chance, batch=recipeCost(node,mean+1);
+          let resources=0;
+          for(const row of batch.cost.Items||[]){
+            const deficit=Math.max(0,Math.ceil(batch.count*row.Quantity)-qty(stock,row.Item));
+            if(!deficit)continue;
+            const source=itemOption(publicNode('Item',row.Item),deficit,null,new Set([node.key,item.key,mode.key]));
+            if(source?.seconds==null||!Number.isFinite(source.weight)||!completionRouteGates(source.node).every(g=>g.some(r=>test(r,source.node))))return [];
+            resources+=source.weight;
+          }
+          if(batch.cost.Currencies?.some(c=>qty(wallet,c.Currency)<c.Quantity*batch.count))return [];
+          return [{node,required,chance,mean,batch,time:mean*timing.seconds,score:resources+mean*timing.seconds}];
+        }).sort((a,b)=>a.score-b.score);
+        const choice=choices[0];
+        if(choice){
+          supplies(choice.batch.cost,choice.batch.count);
+          add('Craft with Astral Offerings',choice.node,{target:item,amount:Math.ceil(choice.mean),seconds:choice.time,
+            extra:{astral:{mode,chance:choice.chance,recipeLevel:choice.required,quantity:remaining}},
+            note:'Enable Astral Offerings for this recipe. The attempt count is an average; stop at the required number of gifts.'});
+          addStock(item.id,remaining);
+          running.delete(key);
+          return true;
+        }
+      }
+    }
     if (!option) {
       const fallback=candidatesFor(item.id,forceSkill)[0]?.node;
       add('Find item',item,{amount:remaining,target:fallback,note:'Verify the listed source and unlocks. Timing unavailable for this item in the current build.'});
@@ -2451,6 +2486,8 @@ function completionRouteStep(step,named) {
     goal,
     options.method?.p<1&&options.method.p>0?publicChanceDisplay(options.method.p)+' '+escape(options.method.name):'',
     options.actions!=null&&options.method?.p!==1?'Plan for about '+number(options.actions)+' '+(options.method?.name?.replace(/^per /,'')||'action')+' rolls':'',
+    options.astral?publicChanceDisplay(options.astral.chance)+' gift chance per completed recipe · '+
+      number(options.astral.quantity)+' gifts needed':'',
     options.preservation?publicChanceDisplay(options.preservation.chance)+' preservation chance · '+
       number(options.preservation.units)+' units counted per preserve':'',
     options.rate?number(options.rate)+' effective XP/s before stock savings':'',

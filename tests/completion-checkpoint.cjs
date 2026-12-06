@@ -204,6 +204,20 @@ if(route.priority.includes('defer-extra=')){
  console.log('PASS the later level-99 milestones reuse the mandatory guild training');
 }
 
+if(route.priority.includes('native-astral-offerings')){
+ const mode=find('AstralOfferingsRewardMode','AstralOfferings');
+ const steps=route.steps.filter(row=>row.extra?.astral);
+ assert.equal(steps.length,6);
+ for(const step of steps){
+   const f=step.extra.astral, recipe=find('ArtisanRecipe',id(step,'node'));
+   assert(recipe&&mode.AllowedCategories.includes(recipe.Category));
+   const level=recipe.Requirements.find(r=>r.Type===ns+'Level'&&r.Data.Component.Entity===ns+'Beastcrafting').Data.Level;
+   assert.equal(f.recipeLevel,level);
+   assert(mode.Rewards.some(r=>r.Item===ns+id(step,'target')&&level>=r.MinLevel&&level<=r.MaxLevel));
+   assert(Math.abs(f.chance-(1-.99**recipe.Steps))<1e-12&&step.seconds>0);
+ }
+ console.log('PASS six Astral Offerings estimates use recipe tier and nominal step odds');
+}
 if(route.priority.includes('early-smith-preservation-gloves')){
  const first=route.steps.find(row=>row.extra?.preservation);
  const glove=route.steps.find(row=>id(row,'node')==='SmithingGlovesII'&&row.action==='Equip in toolbelt');
