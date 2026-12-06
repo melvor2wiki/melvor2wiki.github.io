@@ -172,23 +172,49 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     assert.equal(await full.locator('#completion-route-table tbody').getAttribute('data-cache-check'),'full');
     const guildRows=await page.evaluate(async () => {
       const {steps}=await completionPreparedRoute();
-      const confirmation=step=>step.action==='Verify guild progress'&&step.seconds===0;
-      const first=steps.findIndex(confirmation);
-      const visible=steps.filter(step=>!confirmation(step));
+      const before=JSON.stringify(steps);
+      const visible=completionWalkthroughSteps({steps});
+      if(JSON.stringify(steps)!==before)throw Error('Display changed the planner');
+      const first=steps.findIndex(step=>step.action==='Verify guild progress'&&step.seconds===0);
       const following=visible[first];
+      const type=namespaced('RanchingSameAnimalCount');
+      const trigger={Type:type,Data:{Animal:namespaced('Wolf'),MinimumCount:6,SameEnclosure:true}};
+      const task={id:namespaced('Fixture'),data:{TriggerGoal:trigger}};
+      const other={...task,id:namespaced('Other')};
+      const random={...task,id:namespaced('Random'),data:{TriggerGoal:{...trigger,Data:{...trigger.Data,Chance:.5}}}};
+      const verify=(guildTask,seconds)=>({number:99,action:'Verify guild task',seconds,guildTask,target:guildTask});
+      const condition=(guildTask,d)=>({number:99,action:'Meet requirement',seconds:null,guildTask,extra:{condition:d}});
+      const sample=completionWalkthroughSteps({steps:[
+        verify(task,1),condition(task,trigger),verify(task,null),verify(other,null),
+        verify(random,1),{number:99,action:'Raise animals',seconds:3600}
+      ]});
       return {displayCount:visible.length,hiddenCount:steps.length-visible.length,
-        verifyCount:visible.filter(step=>step.action==='Verify guild progress').length,
-        following:{number:first+1,action:following?.action,phase:following?.phase}};
+        measuredChecks:steps.filter(step=>step.action==='Verify guild task'&&step.seconds===1).length,
+        missingCount:visible.filter(step=>step.seconds==null).length,
+        verifiedCount:visible.filter(step=>step.action.startsWith('Verify guild')).length,
+        keptRanching:visible.filter(step=>step.action==='Meet requirement'&&['RanchingTask222','RanchingTask230'].includes(bare(step.guildTask?.id))).length,
+        sample:sample.map(row=>[row.number,row.action,row.guildTask?.id??null,row.seconds]),
+        following:{number:following?.number,action:following?.action,phase:following?.phase}};
     });
-    assert(guildRows.hiddenCount>0,'The compiled route still tracks zero-work milestones internally');
+    assert(guildRows.hiddenCount>guildRows.measuredChecks&&guildRows.measuredChecks>0);
+    assert.equal(guildRows.verifiedCount,0,'The shipped route has no standalone Guild verification rows');
+    assert.equal(guildRows.keptRanching,2,'Unmet Ranching requirements remain actionable');
+    assert.deepEqual(guildRows.sample,[
+      [1,'Meet requirement','MelvorBase:Fixture',null],
+      [2,'Verify guild task','MelvorBase:Other',null],
+      [3,'Verify guild task','MelvorBase:Random',1],
+      [4,'Raise animals',null,3600]
+    ]);
     const routeSearch=full.locator('#completion-step-query'), routeRows=full.locator('#completion-route-table tbody tr');
-    const routeNumbers=text=>Number(text.replace(/[,.\s]/g,''));
+    const routeNumbers=text=>Number(text.replace(/[,\.\s]/g,''));
     const summary=await full.locator('#completion-route-summary p').first().textContent();
     assert.equal(routeNumbers(summary.split(' steps')[0]),guildRows.displayCount);
-    await routeSearch.fill('Verify guild progress');
-    const matchCount=await full.locator('#completion-route-range').textContent();
-    assert.equal(routeNumbers(matchCount.match(/(?: of |^)([\d,.]+) matching steps/)[1]),guildRows.verifyCount);
-    assert.equal(await routeRows.locator('td:last-child').filter({hasText:/^0 s$/}).count(),0);
+    assert.equal(routeNumbers(summary.split('·')[1].replace('not yet estimated','')),guildRows.missingCount);
+    const missingTotal=await full.locator('#completion-route-summary tbody tr td:last-child').allTextContents();
+    assert.equal(missingTotal.reduce((sum,value)=>sum+routeNumbers(value),0),guildRows.missingCount);
+    await routeSearch.fill('Verify guild');
+    assert.equal(await full.locator('#completion-route-range').textContent(),'0 matching steps');
+    assert.equal(await routeRows.count(),0);
     await routeSearch.fill(String(guildRows.following.number));
     assert.equal(await routeRows.count(),1);
     assert.equal(routeNumbers(await routeRows.locator('td').first().textContent()),guildRows.following.number);

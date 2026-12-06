@@ -7,6 +7,30 @@ function completionGuideHref() {
   return '<a class="row-link" href="#/completion">'+completionGuideIcon()+'100% Completion Guide</a>';
 }
 
+// Keep progression accounting intact. The walkthrough is an action list, not a Guild audit.
+function completionWalkthroughSteps(route) {
+  const steps=[], displayedConditions=new Map();
+  for(const step of route.steps){
+    if(step.action==='Verify guild progress'&&step.seconds===0)continue;
+    const task=step.guildTask, data=task?.data, trigger=data?.TriggerGoal;
+    const condition=step.extra?.condition;
+    const key=task?.id&&trigger&&JSON.stringify(trigger);
+    if(key&&(step.action==='Meet requirement'||step.action==='Activate guild task')&&
+       condition&&JSON.stringify(condition)===key)displayedConditions.set(task.id,key);
+    if(key&&step.target?.id===task.id&&step.action==='Verify guild task'&&!data.Goal&&!data.ConditionGoal){
+      const d=trigger.Data||{};
+      // These trigger-only tasks auto-complete when their modeled condition is met.
+      // Keep every unproven trigger unless its exact action is already on the list.
+      const automatic=['EquipmentItemEquipped','ToolbeltItemEquipped','RanchingSameAnimalCount'].includes(bare(trigger.Type))&&
+        (d.Chance==null||d.Chance===1)&&!d.Conditions?.length;
+      if(step.seconds===1&&automatic||displayedConditions.get(task.id)===key)continue;
+    }
+    const number=steps.length+1;
+    steps.push(step.number===number?step:{...step,number});
+  }
+  return steps;
+}
+
 function completionGuideCatalog() {
   if (completionGuideCatalog.cached) return completionGuideCatalog.cached;
   const config=game.EntityConfig, configured=(entity,field)=>config[namespaced(entity)]?.[field]||[];
@@ -175,17 +199,17 @@ function completionGuidePage(params) {
     routeNext.disabled=routeNextBottom.disabled=start+limit>=rows.length;
   }
   const applyRoute=result=>{
-    // Verification-only milestones add no work. Keep them in the planner, not the walkthrough.
-    const steps=result.steps.filter(step=>step.action!=='Verify guild progress'||step.seconds!==0)
-      .map((step,index)=>step.number===index+1?step:{...step,number:index+1});
+    const steps=completionWalkthroughSteps(result);
     planned={...result,steps};
     routeTable.removeAttribute('aria-busy');
     const {groups:subtotals}=completionRouteTiming(result);
+    const missingByScope=Map.groupBy(steps.filter(step=>step.seconds==null),step=>
+      step.phase==='Mastery Guild'?'Mastery Guild':'Main walkthrough');
     put(routeSummary,'<p>'+number(planned.steps.length)+' steps · '+number(planned.steps.filter(step=>step.seconds==null).length)+' not yet estimated</p>'+
       formatV2OriginalTable(['Scope','Est. active time','Combat benchmarks','Longest passive queue','Not yet estimated'],
         [...subtotals].map(([label,timing])=>[label,completionTime(timing.active),completionTime(timing.benchmark),
           completionTime(Math.max(0,...timing.lanes.values())),
-          number(timing.missing)]))+
+          number(missingByScope.get(label)?.length||0)]))+
       '<p>Passive queues run alongside active work when their unlocks and supplies are ready. Combat benchmarks are listed separately because effects, supplies and deaths can change their real duration. The totals cover estimated steps only and are not a full completion ETA. Rows marked Rate unavailable are not counted as zero and still need to be done.</p>');
     phaseField.innerHTML=combatOption('','All phases')+
       [...new Set(planned.steps.map(step=>step.phase))].map(phase=>combatOption(phase,phase)).join('');
