@@ -181,7 +181,12 @@ if(route.priority.includes('defer-extra=')){
  for(const cap of caps){
    const [skill,level]=cap.split(':');
    const training=route.steps.filter(row=>row.phase==='Pre-Guild training'&&row.action.startsWith('Train '+skill+' '));
-   assert(training.length>0&&training.some(row=>row.action.endsWith(' to '+level)));
+   if(skill==='Thieving'&&Number(level)===30){
+     // The Act 1 gates already put Thieving beyond this standalone cap.
+     const gated=route.steps.filter(row=>row.phase==='Act 1'&&row.action.startsWith('Train Thieving '));
+     assert(gated.some(row=>Number(row.action.split(' ').at(-1))>=Number(level)));
+     assert.equal(training.length,0);
+   }else assert(training.some(row=>row.action.endsWith(' to '+level)));
    assert(training.every(row=>Number(row.action.split(' ').at(-1))<=Number(level)));
    const late=route.steps.find(row=>{
      if(!row.guildTask)return false;
