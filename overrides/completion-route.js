@@ -238,7 +238,12 @@ function* completionRoutePlan(save,profile,done,priority) {
     }
     if(t==='AgilityTechniqueLevel')return qty(techniqueLevel,d.Technique)>=d.Level||Boolean(profile?.test(req,n));
     if(t==='SlayerMasterStatistic')return stat(assignments,'SlayerMasterTasksCompleted','Master',d.Master)>=d.Value||Boolean(profile?.test(req,n));
-    if(t==='AstrologyEventStatistic')return qty(observations,d.Event)>=d.Value||Boolean(profile?.test(req,n));
+    if(t==='AstrologyEventStatistic'){
+      if(features.includes('native-astrology-global-paid')&&bare(d.Statistic)==='AstrologyTimesEventObserved'&&
+        ['Starfall','GoldenStarfall','MeteorShower'].includes(bare(d.Event)))
+        return qty(observations,d.Event)+(profile?.statistic(d)||0)>=d.Value;
+      return qty(observations,d.Event)>=d.Value||Boolean(profile?.test(req,n));
+    }
     if(t==='HuntingAnimalSpecies'&&bare(d.Statistic)==='HuntingAnimalSpeciesTrapped'&&d.Value===1&&tameSpecies.has(d.Species))return true;
     if(t==='RanchingSameAnimalCount')return qty(herd,d.Animal)>=(d.MinimumCount??1)||Boolean(profile?.test(req,n));
     if(t==='RanchingAnimalStatistic'&&/TimeSpentAliveStatistic$/.test(d.Statistic||''))return qty(animalTime,d.Animal)+(profile?.statistic(d)||0)>=d.Value;
@@ -580,6 +585,9 @@ function* completionRoutePlan(save,profile,done,priority) {
         return;
       }
     }
+    if(features.includes('native-astrology-global-paid')&&activeGuild===n&&t==='AstrologyEventStatistic'&&
+      bare(d.Statistic)==='AstrologyTimesEventObserved'&&
+      ['Starfall','GoldenStarfall','MeteorShower'].includes(bare(d.Event))&&fundGlobalAstrologyEvents())return;
     if(t==='AstrologyEventStatistic'){
       const event=['AstrologyObservationEvent','AstrologyItemEvent','AstrologyBonusesEvent'].map(type=>publicNode(type,d.Event)).find(Boolean);
       const tables=(byType.get('AstrologyTableEvent')||[]).filter(n=>n.data.Events?.some(row=>row.Event===d.Event));
@@ -625,6 +633,77 @@ function* completionRoutePlan(save,profile,done,priority) {
       add('Meet requirement',n,{extra:{condition:req},note:'Check this condition in game before continuing.'});
       finished.add(key);
     }
+  }
+  function globalSightingConstellation(){
+    return (byType.get('AstrologyConstellation')||[]).filter(n=>n.data.BaseInterval>0&&
+      completionRouteGates(n).every(group=>group.some(r=>test(r,n))))
+      .sort((a,b)=>a.data.BaseInterval-b.data.BaseInterval)[0];
+  }
+  function fundAstrologyLog(item,count){
+    const map={StarfallSightingsLog:['Starfall',.002,250],GoldenStarfallSightingsLog:['GoldenStarfall',.00002,250],
+      MeteoriteSightingsLog:['MeteorShower',.00005,30]};
+    const spec=map[bare(item.id)];
+    if(!spec||!Number.isSafeInteger(count)||count<=0)return false;
+    const event=publicNode('AstrologyItemEvent',spec[0]), d=event?.data, target=globalSightingConstellation();
+    const config=game.EntityConfig[namespaced('Astrology')];
+    if(!target||!event||!config?.GlobalEvents?.some(r=>r.Id===event.id)||d.Item!==item.id||
+      d.Chance!==spec[1]||d.BaseQuantity!==spec[2]||!(d.LevelScalingQuantity>=0)||d.Requirements?.length||
+      d.EventType!==namespaced('Sighting'))return false;
+    const events=Math.ceil(count/d.BaseQuantity), deposit=events*d.BaseQuantity;
+    add('Gather sighting logs in Astrology',target,{target:item,amount:count,
+      seconds:events/d.Chance*target.data.BaseInterval/1000,
+      extra:{globalAstrologyLog:{event,events,deposit,unit:d.BaseQuantity}},
+      note:'Leave bank space and keep studying until you observe '+number(events)+' actual '+event.name+' event(s). Each deposits at least '+number(d.BaseQuantity)+' logs before optional doubles; only the floor is credited. These observations count for the later historical milestones.'});
+    addStock(item.id,deposit);
+    observations.set(event.id,qty(observations,event.id)+events);
+    state++;
+    return true;
+  }
+  function fundGlobalAstrologyEvents(){
+    if(!features.includes('native-astrology-global-paid'))return false;
+    const cfg=game.EntityConfig[namespaced('Astrology')], global=cfg?.GlobalEvents||[];
+    const known={Starfall:[2250,.002],GoldenStarfall:[25,.00002],MeteorShower:[60,.00005]};
+    const rankRows=byGroup.get('guild')||[];
+    const plan=Object.entries(known).flatMap(([id,[goal,p]])=>{
+      const event=publicNode('AstrologyItemEvent',id), d=event?.data, stat=namespaced('AstrologyTimesEventObserved');
+      if(!event||!global.some(x=>x.Id===event.id)||d.Chance!==p||d.Requirements?.length||
+        d.EventType!==namespaced('Sighting')||
+        !rankRows.some(({node})=>!node.data.Goal&&!node.data.TriggerGoal&&!node.data.LinkedTask&&
+          node.data.ConditionGoal?.Type===namespaced('AstrologyEventStatistic')&&
+          node.data.ConditionGoal.Data.Statistic===stat&&node.data.ConditionGoal.Data.Event===event.id&&
+          node.data.ConditionGoal.Data.Value===goal))return [];
+      const imported=profile?.statistic({Event:event.id,Statistic:stat})||0;
+      const n=Math.max(0,goal-qty(observations,event.id)-imported);
+      const mean=n/p,variance=n*(1-p)/(p*p);
+      return [{event,goal,n,p,mean,variance}];
+    });
+    if(plan.length!==3||!plan.some(x=>x.n>0))return false;
+    const target=globalSightingConstellation();
+    if(!target)return false;
+    const lower=Math.max(...plan.map(p=>p.mean));
+    // For X_i = studies required for each native event, E[max X_i] is
+    // bounded above by max E[X_i] + sqrt(sum Var[X_i]), with no cross-event
+    // independence assumption. Exact expected time for a single remainder.
+    const spread=plan.filter(x=>x.n>0).length>1?Math.min(
+      Math.sqrt(plan.reduce((sum,p)=>sum+p.variance,0)),
+      plan.reduce((sum,p)=>sum+(Math.hypot(lower-p.mean,Math.sqrt(p.variance))-(lower-p.mean))/2,0)):0;
+    const upper=lower+spread;
+    const interval=target.data.BaseInterval/1000;
+    if(!(Number.isFinite(upper)&&upper>0&&interval>0))return false;
+    const names=plan.filter(p=>p.n>0).map(p=>number(p.goal)+' '+p.event.name).join(' / ');
+    add('Study for shared Astrology sightings',target,{seconds:upper*interval,
+      extra:{globalAstrologyPlan:{lowerStudies:lower,upperStudies:upper,interval,plan}},
+      note:'Leave bank space, retain the deposited logs, and keep studying until the actual recorded totals reach '+names+
+        '. These three events roll in the same study session. The estimate uses a conservative upper bound on the mean, not a time limit or a guaranteed finish.'});
+    // This step ends only when the exact historical counters have been
+    // observed. Native deposits at least BaseQuantity every observed event
+    // with bank space; grant only that floor, no XP or optional rolls.
+    for(const row of plan)if(row.n>0){
+      observations.set(row.event.id,qty(observations,row.event.id)+row.n);
+      addStock(row.event.data.Item,row.n*row.event.data.BaseQuantity);
+    }
+    state++;
+    return true;
   }
   function gates(node) {
     for (const group of completionRouteGates(node)) {
@@ -1780,6 +1859,10 @@ function* completionRoutePlan(save,profile,done,priority) {
           }
         }
       }
+    }
+    if(features.includes('native-astrology-global-paid')&&(!forceSkill||forceSkill==='Astrology')&&fundAstrologyLog(item,remaining)){
+      running.delete(key);
+      return true;
     }
     let option=itemOption(item,remaining,forceSkill);
     if(features.includes('prefer-verified-spectre-upgrade')&&phase==='Item collection'&&!forceSkill&&
