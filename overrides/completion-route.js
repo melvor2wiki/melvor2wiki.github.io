@@ -2593,6 +2593,58 @@ function* completionRoutePlan(save,profile,done,priority) {
     running.delete(node.key);
     return Boolean(combined?.time>0);
   }
+  // Pre-smelt shared bars for a quest hand-in only when the complete chain
+  // is already unlocked, uses fixed outputs, and has no currency or rare loot.
+  // Leave the normal consumption and the independent final recipes intact.
+  function batchQuestMetals(cost) {
+    const rows=cost.Items||[];
+    if(rows.length<2||new Set(rows.map(x=>x.Item)).size!==rows.length)return;
+    const ready=n=>completionRouteGates(n).every(group=>group.some(req=>test(req,n)));
+    const quote=(item,amount,type,skill)=> {
+      if(!item||!(amount>0))return null;
+      const out=itemOption(item,amount,null);
+      return out?.node.type===type&&(!skill||skillFor(out.node)===skill)&&
+        out.fixed&&out.per===1&&out.actions>0&&out.seconds>0&&ready(out.node)?out:null;
+    };
+    const plan=new Map();
+    for(const entry of rows){
+      const item=publicNode('Item',entry.Item);
+      if(!item)continue;
+      const out=quote(item,entry.Quantity-qty(stock,item.id),'ArtisanRecipe','Smithing');
+      if(!out)continue;
+      const batch=recipeCost(out.node,out.actions), inputs=batch.cost.Items||[];
+      if(inputs.length!==1||batch.cost.Currencies?.length)continue;
+      const {Item,Quantity}=inputs[0];
+      if(!/Bar$/.test(bare(Item))||rows.some(e=>e.Item===Item))continue;
+      const previous=plan.get(Item)||{count:0,recipes:[]};
+      previous.count+=Math.ceil(batch.count*Quantity);
+      previous.recipes.push(item.name);
+      plan.set(Item,previous);
+    }
+    for(const [id,batch] of plan){
+      if(batch.recipes.length<2)continue;
+      const bar=publicNode('Item',id);
+      const out=quote(bar,batch.count-qty(stock,id),'ArtisanRecipe','Smithing');
+      if(!out)continue;
+      const source=recipeCost(out.node,out.actions), ores=source.cost.Items||[];
+      if(!ores.length||source.cost.Currencies?.length||ores.some(o=>rows.some(r=>r.Item===o.Item)))continue;
+      if(!ores.every(o=>{
+        const item=publicNode('Item',o.Item);
+        const need=Math.ceil(source.count*o.Quantity)-qty(stock,o.Item);
+        if(need<=0)return true;
+        const rock=quote(item,need,'MiningRecipe','Mining');
+        return rock&&!thisRecipeHasInputs(rock.node);
+      }))continue;
+      const at=steps.length;
+      obtain(bar,batch.count);
+      const row=steps.slice(at).findLast(r=>r.target===bar&&r.node===out.node);
+      if(row)row.note=[row.note,'Smelt one batch for '+batch.recipes.join(', ')+'. Use banked bars first.'].filter(Boolean).join(' ');
+    }
+  }
+  function thisRecipeHasInputs(node) {
+    const items=inputs(node);
+    return Boolean(items.Items?.length||items.Currencies?.length);
+  }
   function quest(node) {
     if (!node||running.has(node.key)||memo('quests',{node})) return;
     running.add(node.key);
@@ -2621,6 +2673,7 @@ function* completionRoutePlan(save,profile,done,priority) {
 
         }
         if (t.Costs?.Items?.length||t.Costs?.Currencies?.length) {
+          batchQuestMetals(t.Costs);
           supplies(t.Costs);
           add('Hand in materials',node,{seconds:1,extra:{cost:t.Costs}});
         }
@@ -4108,7 +4161,8 @@ function completionRouteStep(step,named) {
     options.condition?wikiTaskCondition(options.condition,node):'',
     goal,
     options.method?.p<1&&options.method.p>0?publicChanceDisplay(options.method.p)+' '+escape(options.method.name):'',
-    options.actions!=null&&options.method?.p!==1?(options.conditionalLoot?'Average across all runs: ':'Plan for about ')+number(options.actions)+' '+(options.method?.name?.replace(/^per /,'')||'action')+' rolls':'',
+    options.conditionalLoot&&options.actions!=null&&options.method?.p!==1?
+      'Average across all runs: '+number(options.actions)+' '+(options.method?.name?.replace(/^per /,'')||'action')+' rolls':'',
     options.questObservation?named(options.questObservation)+' · '+publicChanceDisplay(options.questObservationChance)+' base chance per study':'',
     options.miningConsumable?named(options.miningConsumable.potion)+' · reserve '+number(options.miningConsumable.reserve)+
       ' charges for '+number(options.miningConsumable.rocks)+' rock breaks':'',
@@ -4144,7 +4198,7 @@ function completionRouteStep(step,named) {
     options.cleanup!=null?'If still missing, about '+completionTime(options.cleanup)+' on average · '+number(options.remainingChance*100)+'% chance of still needing this step':'',
     options.xp50?'About '+number(options.xp50)+' eligible XP for a 50% chance':'',
     options.task?wikiTaskObjective(options.task):'',
-    escape(note)
+    escape((note||'').replace(/\b\d+ simulated fights\. Check food, ammunition and Auto Eat before idling\./g,'').trim())
   ].filter(Boolean).join('<br>');
   return [number(step.number),escape(phase),escape(step.action)+'<br>'+links+
     (step.amount!=null?' <strong>×'+number(step.amount)+'</strong>':''),detail,
