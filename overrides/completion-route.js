@@ -5006,11 +5006,58 @@ function reserveActions(hits,p,missBudget) {
           baitMods[0].Stat?.Name==='PercentTrappingInterval'&&baitMods[0].Value===-.1;
         const directTypes=new Set(['FishingRecipe','WoodcuttingRecipe','MiningRecipe']);
         const costCache=new Map();
+        // Native completed hunts roll the base products even for rare variants,
+        // which additionally double them. Size and weight start at 0.5 of the
+        // species mean; conservatively fund two Raw Meat per Wild Boar catch.
+        function fundBoar(item,wanted,stack){
+          const boar=publicNode('HuntingAnimal','WildBoar'), d=boar?.data, loc=d&&publicNode('HuntingLocation',d.Location);
+          const tool=d?.Tool&&publicNode('HuntingTool',d.Tool);
+          if(!ready(boar)||!ready(loc)||(d.Tool&&!ready(tool))||d.IsScarySpider||
+             d.BaseTrackSuccessChance!==.5||d.BaseTrapSuccessChance!==.4||
+             d.Products?.filter(x=>x.Item===item.id&&x.Chance===1&&x.Quantity===5).length!==1||
+             !(d.BaseMinTrackingSteps>0&&d.BaseMaxTrackingSteps>=d.BaseMinTrackingSteps)||
+             !(d.BaseMinTrackInterval>0&&d.BaseMaxTrackInterval>=d.BaseMinTrackInterval)||
+             !(d.BaseMinTrapInterval>0&&d.BaseMaxTrapInterval>=d.BaseMinTrapInterval)||
+             !(loc.data.BaseSurveyInterval>0))return null;
+          const batches=Math.ceil(wanted/2);
+          const avg=(d.BaseMinTrackingSteps+d.BaseMaxTrackingSteps)/2, step=(d.BaseMinTrackInterval+d.BaseMaxTrackInterval)/2000,
+            trapTime=(d.BaseMinTrapInterval+d.BaseMaxTrapInterval)/2000;
+          const choices=[];
+          function active(attempts){
+            return batches*(loc.data.BaseSurveyInterval*1.75/1000+avg*step+attempts*trapTime+
+              (attempts-1)*d.BaseMinTrackingSteps*step)+Math.max(0,4*d.BaseMaxTrackingSteps-avg)*step;
+          }
+          function independent(m){
+            return m&&!m.Condition&&!m.FromContext&&!m.Scaling&&Object.entries(m.LocalContext||{}).every(([k,v])=>k==='Component'||!v);
+          }
+          if(d.EnableTrapless&&d.TraplessRequirements?.length&&d.TraplessRequirements.every(req=>test(req,boar))&&
+            d.TraplessBonuses?.length===1&&independent(d.TraplessBonuses[0])&&d.TraplessBonuses[0].Stat?.Name==='FlatTrappingSuccessChance'&&
+            d.TraplessBonuses[0].Value===.15){
+            const estimate=active(1/.55);
+            choices.push({node:boar,item,wanted,repetitions:batches,ingredients:[],seconds:estimate,huntMode:'Trapless',tool});
+          }
+          const trap=publicNode('Item','BasicSnare'), cap=trap?.data.Capabilities?.[n('HuntingTrap')];
+          if(ready(trap)&&cap?.TrapType===d.TrapType&&!cap.TrapBonuses?.length&&cap.FailBonuses?.length===1&&
+            independent(cap.FailBonuses[0])&&cap.FailBonuses[0].Stat?.Name==='FlatTrappingSuccessChance'&&cap.FailBonuses[0].Value===.02){
+            let expected=0;
+            for(let k=0,tail=1;tail>1e-14;k++){expected+=tail;tail*=1-Math.min(1,.4+k*.02);}
+            const stockUp=reserveActions(batches,.4,1/3600)+batches-1;
+            const source=Number.isSafeInteger(stockUp)&&stockUp>=batches?fund(trap,stockUp,stack):null;
+            if(source)choices.push({node:boar,item,wanted,repetitions:batches,ingredients:[source],
+              seconds:active(expected)+source.seconds,huntMode:'Basic Snare',tool});
+          }
+          return choices.filter(x=>x.seconds>0&&Number.isFinite(x.seconds)).sort((a,b)=>a.seconds-b.seconds)[0]||null;
+        }
+
         function fund(item,wanted,stack=[]){
           const key=item?.id+'|'+wanted+'|'+stack.join(',');
           if(costCache.has(key))return costCache.get(key);
           if(!ready(item)||!Number.isSafeInteger(wanted)||wanted<1||wanted>10000000||
             stack.includes(item.id)||stack.length>6)return null;
+          if(stack.length===1&&bait&&stack[0]===bait.id&&qty(stock,item.id)>=wanted){
+            const held={node:item,item,wanted,seconds:0,ingredients:[],fromBank:true};
+            costCache.set(key,held);return held;
+          }
           const previous=[...stack,item.id], paths=candidatesFor(item.id);
           const choices=paths.flatMap(method=>{
             const recipe=method.node;
@@ -5039,6 +5086,10 @@ function reserveActions(hits,p,missBudget) {
             return ingredients.every(Boolean)?[{node:recipe,item,wanted,repetitions,ingredients,
               seconds:a.seconds*repetitions+ingredients.reduce((s,x)=>s+x.seconds,0)}]:[];
           });
+          if(item.id===n('RawMeat')){
+            const meat=fundBoar(item,wanted,previous);
+            if(meat)choices.push(meat);
+          }
           const best=choices.sort((a,b)=>a.seconds-b.seconds||a.node.id.localeCompare(b.node.id))[0]||null;
           costCache.set(key,best);return best;
         }
@@ -5057,6 +5108,21 @@ function reserveActions(hits,p,missBudget) {
   return 0;
 }
         const reserve=(k,p)=>p===1?k:reserveActions(k,p,1/600)+k-1;
+        function aggregateDebit(...sources){
+          const debit=new Map();
+          const add=(id,n)=>debit.set(id,(debit.get(id)||0)+n);
+          const visit=plan=>{
+            if(!plan)return;
+            if(plan.fromBank)add(plan.item.id,plan.wanted);
+            for(const input of plan.ingredients||[])visit(input);
+          };
+          for(const row of sources){
+            if(!row)continue;
+            if(row.held)add(row.item.id,row.held);
+            visit(row.craft);
+          }
+          return [...debit].every(([id,n])=>n<=qty(stock,id))?debit:null;
+        }
         const trapChoices=baitOk?(byType.get('Item')||[]).flatMap(trap=>{
           const cap=trap.data.Capabilities?.[n('HuntingTrap')];
           if(cap?.TrapType!==cfg.TrapType||!ready(trap))return [];
@@ -5087,8 +5153,9 @@ function reserveActions(hits,p,missBudget) {
           };
           const trapFund=sourceAfterStock(trap,trapCount), baitFund=d.UsingBait?sourceAfterStock(bait,stockUp):null;
           if(!trapFund||(d.UsingBait&&!baitFund))return [];
+          const debit=aggregateDebit(trapFund,baitFund);
           const seconds=active+trapFund.seconds+(baitFund?.seconds||0);
-          return seconds>0&&Number.isFinite(seconds)?[{trap,trapFund,baitFund,active,seconds,stockUp,trapCount,p,preserve,meanAttempts}]:[];
+          return debit&&seconds>0&&Number.isFinite(seconds)?[{trap,trapFund,baitFund,active,seconds,stockUp,trapCount,p,preserve,meanAttempts,debit}]:[];
         }):[];
         const tm=cfg.TraplessBonuses||[];
         if(d.WithoutFail&&!d.UsingBait&&cfg.EnableTrapless&&cfg.TraplessRequirements?.length&&
@@ -5105,16 +5172,16 @@ function reserveActions(hits,p,missBudget) {
         }
         const best=trapChoices.sort((a,b)=>a.seconds-b.seconds||(a.trap?.id||'').localeCompare(b.trap?.id||''))[0];
         if(best){
-          const small=x=>x&&{node:x.node,item:x.item,count:x.wanted,repetitions:x.repetitions||null,seconds:x.seconds,ingredients:x.ingredients.map(small)};
+          const small=x=>x&&{node:x.node,item:x.item,count:x.wanted,repetitions:x.repetitions||null,seconds:x.seconds,huntMode:x.huntMode||null,tool:x.tool||null,fromBank:!!x.fromBank,ingredients:x.ingredients.map(small)};
           const paid=x=>x&&{item:x.item,count:x.wanted,fromStock:x.held,remaining:x.remaining,craft:small(x.craft),seconds:x.seconds};
-          for(const reserve of [best.trapFund,best.baitFund].filter(x=>x?.held)){
-            if(qty(stock,reserve.item.id)<reserve.held)throw Error('Insufficient model stock for funded hunting');
-            stock.set(reserve.item.id,qty(stock,reserve.item.id)-reserve.held);
+          for(const [id,reserve] of best.debit||[]){
+            if(qty(stock,id)<reserve)throw Error('Insufficient model stock for funded hunting');
+            stock.set(id,qty(stock,id)-reserve);
             state++;
           }
           add('Complete Hunting objective',animal,{target:owner,seconds:best.seconds,extra:{goal,count,tool,area:location,
             nativeHuntCounter:{trap:best.trap,bait:bait||null,stockUp:best.stockUp,trapCount:best.trapCount,p:best.p,preserve:best.preserve,
-              meanAttempts:best.meanAttempts,active:best.active,prep:best.seconds-best.active,trapPlan:paid(best.trapFund),baitPlan:paid(best.baitFund)}},
+              meanAttempts:best.meanAttempts,active:best.active,prep:best.seconds-best.active,trapPlan:paid(best.trapFund),baitPlan:paid(best.baitFund),debits:[...(best.debit||[])]}},
             note:(d.WithoutFail?'Only first-attempt captures count.':'Keep preferred bait enabled; only captures that consumed bait count.')+
               ' Check the in-game counter. The estimate includes any missing supplies.'});
           return false;
@@ -6093,8 +6160,14 @@ function completionRouteStep(step,named) {
       (options.nativeHuntCounter.trap?[options.nativeHuntCounter.trapPlan,options.nativeHuntCounter.baitPlan].filter(Boolean).map(p=>{
         const make=p.craft, parts=[];
         if(p.fromStock)parts.push('Set aside '+named(p.item)+' ×'+number(p.fromStock)+' from earlier steps or your bank');
-        if(make)parts.push('Get '+named(p.item)+' ×'+number(p.remaining)+' from '+named(make.node)+
-          (make.ingredients?.length?' ('+make.ingredients.map(i=>named(i.item)+' ×'+number(i.count)).join(' · ')+')':''));
+        if(make){
+          parts.push('Get '+named(p.item)+' ×'+number(p.remaining)+' from '+named(make.node)+
+            (make.ingredients?.length?' ('+make.ingredients.map(i=>named(i.item)+' ×'+number(i.count)+(i.fromBank?' set aside':'')).join(' · ')+')':''));
+          for(const ingredient of make.ingredients||[])if(ingredient.huntMode){
+            parts.push('Hunt '+named(ingredient.node)+' ×'+number(ingredient.repetitions)+' ('+escape(ingredient.huntMode)+') to supply '+named(ingredient.item)+
+              (ingredient.ingredients?.length?' · Reserve '+ingredient.ingredients.map(x=>named(x.item)+' ×'+number(x.count)).join(' · '):''));
+          }
+        }
         return parts.join('<br>');
       }).join('<br>'):'Trapless hunting, no bait'):'',
     options.questObservation?named(options.questObservation)+' · '+publicChanceDisplay(options.questObservationChance)+' base chance per study':'',
