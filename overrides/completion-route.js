@@ -83,6 +83,7 @@ function completionRouteGates(node) {
 function* completionRoutePlan(save,profile,done,priority) {
   const {byGroup,places,sources,byproducts,rankings,times,types,owners,thresholds}=completionRouteData();
   const [routeOrder,...features]=priority.split('+');
+  const questOnDemand=Boolean(save&&!save.demo&&features.includes('quest-order=unlocks-first'));
   const toolingLookahead=features.includes('upgrade-lookahead');
   const cakeThreshold=features.includes('cake-trigger=3000')?3000:5000;
   const bulkCraftSources=features.includes('bulk-craft');
@@ -323,7 +324,12 @@ function* completionRoutePlan(save,profile,done,priority) {
   const gateCost=req=>{
     const d=req.Data||{}, t=bare(req.Type);
     if (t==='Level') return d.Level<=99?Math.max(0,trainingXP(d.Level)-qty(xp,bare(d.Component?.Entity)))/5:Infinity;
-    if (t==='QuestComplete') return finished.has('Quest/'+d.Quest)?0:1200;
+    if (t==='QuestComplete'||questOnDemand&&t==='QuestCompleted') {
+      if(finished.has('Quest/'+d.Quest)||questOnDemand&&save.quests.get(d.Quest)?.status===3)return 0;
+      // Do not assume finishing a story branch costs 20 minutes in a quote.
+      // condition()/gates() can still satisfy concrete native prerequisites.
+      return questOnDemand&&!activeQuest&&phase!=='Remaining quests'?Infinity:1200;
+    }
     if (t==='ShopPurchase') return 900;
     if (['MasteryGuildRank','AgilityTechniqueLevel','AstrologyEventStatistic','SlayerMasterStatistic','HuntingAnimalSpecies'].includes(t)) return 1800;
     if (/^(Equipment|Toolbelt)ItemEquipped$/.test(t)) return equipped.has(d.Item)?0:180;
@@ -341,7 +347,14 @@ function* completionRoutePlan(save,profile,done,priority) {
     if (t==='Level'&&d.Level<=99&&publicNode('Skill',id)) return train(id,d.Level);
     if (t==='QuestComplete'||t==='QuestCompleted') {
       const q=publicNode('Quest',d.Quest);
-      if (q&&!q.data.IgnoreCompletion&&!activeQuest) return quest(q);
+      if (q&&!q.data.IgnoreCompletion&&!activeQuest) {
+        if(!questOnDemand||phase==='Remaining quests'||!n||n===q)return quest(q);
+        const first=steps.length;
+        quest(q);
+        const moved=steps.slice(first).find(row=>row.context?.quest===q||row.node===q);
+        if(moved)moved.note=[moved.note,'Needed for '+n.name+' (quest prerequisite).'].filter(Boolean).join(' ');
+        return;
+      }
     }
     if (t==='MasteryGuildRank') {
       const candidates=(guildBySkill.get(id)||[]).filter(row=>!row.node.data.TriggerGoal&&
@@ -1486,7 +1499,7 @@ function* completionRoutePlan(save,profile,done,priority) {
       if(quoteParents.has(node.key))return null;
       if (node===item||!reachable(node)) return null;
       if (node.type==='Quest') {
-        if (activeQuest||save?.quests.get(node.id)?.status===3||finished.has(node.key)) return null;
+        if (activeQuest||questOnDemand&&phase!=='Remaining quests'||save?.quests.get(node.id)?.status===3||finished.has(node.key)) return null;
         return {...r,actions:1,expected:null,weight:1000,seconds:null};
       }
       const focus=method?.property==='RandomProducts'?focusFishing(node,item.id,bonusesFor(node,'Fishing')):0;
@@ -3801,13 +3814,17 @@ function* completionRoutePlan(save,profile,done,priority) {
   const deferredTraining=new Map([deferSkill,...moreTraining.map(x=>x.split(':'))]
     .filter(([id,cap])=>order.includes(id)&&Number(cap)>0&&Number(cap)<99).map(([id,cap])=>[id,Number(cap)]));
   const phases=[
-    ['Act 1',storyQuests.get('Act1')?.length||0,7],
-    ['Act 2',storyQuests.get('Act2')?.length||0,4],
-    [earlySidePhase,retainedSides.length,splitSides?2:4],
+    ...(!questOnDemand?[
+      ['Act 1',storyQuests.get('Act1')?.length||0,7],
+      ['Act 2',storyQuests.get('Act2')?.length||0,4],
+      [earlySidePhase,retainedSides.length,splitSides?2:4],
+    ]:[]),
+    ...(questOnDemand&&earlyFishing?[['Early Fishing unlocks',1,1]]:[]),
     ...(earlyGuild?[['Level '+earlyLevel,order.length,12]]:[[deferredTraining.size?'Pre-Guild training':'Level 99',order.length,23]]),
-    ...(splitSides?[['Side quests',deferredSides.length,retainedSides.length?2:4]]:[]),
+    ...(!questOnDemand&&splitSides?[['Side quests',deferredSides.length,retainedSides.length?2:4]]:[]),
     ['Mastery Guild',byGroup.get('guild').length,43],
     ...(earlyGuild?[['Level 99',order.length,11]]:deferredTraining.size?[['Level 99',deferredTraining.size,2]]:[]),
+    ...(questOnDemand?[['Remaining quests',byGroup.get('quests').length,15]]:[]),
     ['Item collection',byGroup.get('items').length,13],
     ['Monster collection',byGroup.get('monsters').length,5],
     ['Pet cleanup',byGroup.get('pets').length,1]
@@ -3824,24 +3841,29 @@ function* completionRoutePlan(save,profile,done,priority) {
     const row=phaseProgress.get(phase);
     return {phase,fraction:(row.weight+row.share*(completed-row.entries)/row.count)/weight};
   };
-  for (const category of ['Act1','Act2']) {
-    phase=category==='Act1'?'Act 1':'Act 2';
-    const story=(storyQuests.get(category)||[])
-      .sort((a,b)=>Number(bare(a.node.id).slice(2))-Number(bare(b.node.id).slice(2)));
-    for (const {node} of story) {quest(node);completed++;yield progress();}
+  function releaseDeliveryReserve(){
+    for(const held of deliveryReserve.values())for(const [id,amount] of held)
+      stock.set(id,qty(stock,id)+amount);
+    deliveryReserve.clear();
   }
-  phase=earlySidePhase;
-  for (const {node} of retainedSides) {quest(node);completed++;yield progress();}
+  if(!questOnDemand){
+    for (const category of ['Act1','Act2']) {
+      phase=category==='Act1'?'Act 1':'Act 2';
+      const story=(storyQuests.get(category)||[])
+        .sort((a,b)=>Number(bare(a.node.id).slice(2))-Number(bare(b.node.id).slice(2)));
+      for (const {node} of story) {quest(node);completed++;yield progress();}
+    }
+    phase=earlySidePhase;
+    for (const {node} of retainedSides) {quest(node);completed++;yield progress();}
+    releaseDeliveryReserve();
+  }
   phase='Side quests';
-  // If a task was skipped (e.g. the route found it already complete), don't
-  // trap these materials in a reservation for the rest of the simulation.
-  for(const held of deliveryReserve.values())for(const [id,amount] of held)
-    stock.set(id,qty(stock,id)+amount);
-  deliveryReserve.clear();
   if(earlyFishing){
+    if(questOnDemand)phase='Early Fishing unlocks';
     const location=publicNode('FishingLocation',publicNode('FishingRecipe','SharkCove')?.data.Location);
     for(const requirement of location?.data.PriorityRequirements||[])if(!test(requirement,location))condition(requirement,location);
-    if(!splitSides&&phaseProgress.has(phase))yield progress();
+    if(questOnDemand){completed++;yield progress();}
+    else if(!splitSides&&phaseProgress.has(phase))yield progress();
   }
   function* finishSkills(target){
     phase=deferredTraining.size&&!earlyGuild?'Pre-Guild training':'Level '+target;
@@ -3868,7 +3890,7 @@ function* completionRoutePlan(save,profile,done,priority) {
       .sort((a,b)=>b.priority-a.priority).map(entry=>entry.row);
   }
   yield* finishSkills(earlyGuild?earlyLevel:99);
-  if(splitSides){
+  if(!questOnDemand&&splitSides){
     phase='Side quests';
     for(const {node} of deferredSides){quest(node);completed++;yield progress();}
   }
@@ -3985,6 +4007,15 @@ function* completionRoutePlan(save,profile,done,priority) {
   }
   if(earlyGuild)yield* finishSkills(99);
   else if(deferredTraining.size){phase='Level 99';for(const skill of deferredTraining.keys()){train(skill,99);completed++;yield progress();}}
+  if(questOnDemand){
+    phase='Remaining quests';
+    // Complete everything still pending in native story order; any objective
+    // previously completed on demand is skipped by quest()'s canonical memo.
+    const story=[...storyQuests.values()].flat().filter(row=>/^Act/.test(bare(row.node.data.Category)))
+      .sort((a,b)=>Number(bare(a.node.id).slice(2))-Number(bare(b.node.id).slice(2)));
+    for(const {node} of [...story,...sideQuests]){quest(node);completed++;yield progress();}
+    releaseDeliveryReserve();
+  }
   phase='Item collection';
   const chestPairs=features.includes('shared-chest-cleanup')?[
     ['WurmHunt','WurmChest','WurmCoat','WurmDagger'],

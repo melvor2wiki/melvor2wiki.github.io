@@ -231,7 +231,7 @@ function completionGuidePage(params) {
         [...subtotals].map(([label,timing])=>[label,completionTime(timing.active),completionTime(timing.benchmark),
           completionTime(Math.max(0,...timing.lanes.values())),
           number(missingByScope.get(label)?.length||0)]))+
-      '<p>Passive queues run alongside active work when their unlocks and supplies are ready. Combat benchmarks are listed separately because effects, supplies and deaths can change their real duration. The totals cover estimated steps only and are not a full completion ETA. Rows marked Rate unavailable are not counted as zero and still need to be done.</p>');
+      '<p>Passive queues run alongside active work when their unlocks and supplies are ready. Combat benchmarks are listed separately because effects, supplies and deaths can change their real duration. The totals cover estimated steps only and are not a full completion ETA. Rows marked Rate unavailable are not counted as zero and still need to be done.</p>'+(save&&!save.demo?'<p>Quests needed for a specific unlock can appear with that step. Remaining quests come later so you can reuse progress and materials. An unestimated step is not free.</p>':''));
     phaseField.innerHTML=combatOption('','All phases')+
       [...new Set(planned.steps.map(step=>step.phase))].map(phase=>combatOption(phase,phase)).join('');
     phaseField.disabled=routeQuery.disabled=false;
@@ -278,7 +278,7 @@ function completionGuidePage(params) {
       }
       // A late-game save benefits more from the battle benchmarks than from rebuilding the early Guild order.
       const published=typeof completionPublishedPriority==='string'?completionPublishedPriority:'source-aware';
-      const priority=completionGuideRoutePriority(published,Boolean(save));
+      const priority=completionGuideRoutePriority(published,Boolean(save))+(save&&!save.demo?'+quest-order=unlocks-first':'');
       const run=completionRoutePlan(save,profile,isDone,priority);
       const started=performance.now();
       let checkpoint=started, lastUpdate=0, lastPhase='';
