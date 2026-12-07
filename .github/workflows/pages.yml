@@ -33,6 +33,7 @@ jobs:
           npm run prerender
           npm run test:seo
           node tests/seo-browser.cjs
+          node tests/cooking-stock.cjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         id: upload

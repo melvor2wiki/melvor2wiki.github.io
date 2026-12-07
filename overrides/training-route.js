@@ -247,7 +247,112 @@ function trainingChoice(action,skill,level,profile,supply,chestVariant) {
   return {action,rate:(xp+supplyXP)*xpMultiplier/(active+prep),active,prep,inputs,tool,lockpickSource};
 }
 
+/* Personalized Cooking substitutes finite bank quantities before pricing input
+   chains. The bounded level-by-level beam compares supply + actual expected
+   attempt time and retains alternatives that save ingredients for later. */
+function trainingCookingPlan(profile,candidates=readerCandidates('Cooking'),modelFor) {
+  const relevant=new Set(candidates.flatMap(action=>(guideV2Node(action)?.data.Ingredients?.Items||[]).map(x=>x.Item)));
+  const stock=new Map([...profile.inventory.stock].filter(([id,qty])=>relevant.has(id)&&Number.isSafeInteger(qty)&&qty>0));
+  const startingXP=Math.max(trainingXP(profile.from),profile.currentXP??0);
+  let routes=[{stock,seconds:0,log:[],banked:0,xp:startingXP}],reached=profile.from;
+  const lvl=(id,level)=>id==='Cooking'?level:profile.supportLevel?.(id)??profile.support;
+  const initial=profile.from;
+  for(let level=initial;level<profile.to;level++){
+    const goal=trainingXP(level+1),levelFor=id=>lvl(id,level);
+    const candidatesAtLevel=candidates.flatMap(action=>{
+      const n=guideV2Node(action);
+      if(!n||action.level>level||!trainingEligible(n,levelFor,false))return [];
+      const recurring=moneyRecurringInputs(n);
+      if(!recurring||n.data.Ingredients?.Currencies?.some(x=>bare(x.Currency)!=='GoldPieces'))return [];
+      const v=profile.savedValues?.(n)||(()=>0);
+      const clamp=x=>Math.min(1,Math.max(0,x));
+      const success=clamp((69+Math.max(0,level+v('FlatProficiency')))/(69+Math.max(0,n.data.Difficulty+v('FlatDifficulty'))));
+      const pay=(1-clamp(v('PreservationChance')))*(1-(1-success)*clamp(v('PreservationChanceOnFail')));
+      const cost=q=>Math.max(1,Math.trunc(q*(1+v('PercentIngredientCost'))));
+      const xp=Math.max(0,(action.xp+v('FlatXPGained'))*(1+v('PercentXPGained')))*(1+profile.xpBonus/100);
+      const active=Math.max(.25,Math.floor(n.data.BaseInterval*(1+v('PercentInterval'))+v('FlatInterval'))/1000)*(1-profile.speed/100);
+      if(!(success>0&&xp>0&&active>0))return [];
+      const items=new Map();
+      for(const row of recurring)items.set(row.Item,(items.get(row.Item)||0)+cost(row.Quantity));
+      const cash=(n.data.Ingredients?.Currencies||[]).reduce((sum,x)=>sum+cost(x.Quantity),0);
+      return [{action,items,cash,success,xp,active,pay}];
+    });
+    let model;
+    const source=()=>model ||= modelFor?.(level)||moneySourceModel(profile.support,'Cooking',level,false,{
+      levelFor,eligible:n=>trainingEligible(n,levelFor,false)
+    });
+    function project(state,choice,wins){
+      if(!(wins>0))return null;
+      const turns=wins/choice.success, payTurns=1+(turns-1)*choice.pay, remaining=new Map(state.stock),used=new Map(),inputs=[];
+      let prep=0,cash=choice.cash*payTurns;
+      for(const [id,qty] of choice.items){
+        const required=payTurns*qty, owned=Math.min(remaining.get(id)||0,required),missing=required-owned;
+        if(owned>0){remaining.set(id,remaining.get(id)-owned);used.set(id,owned);}
+        if(missing>1e-8){
+          const path=source().paths.get(id);
+          if(!path)return null;
+          prep+=missing*path.seconds;cash+=missing*path.cash;inputs.push({qty:missing,path});
+        }
+      }
+      if(cash>0){
+        const gp=source().gpPerSecond;
+        if(!(gp>0))return null;
+        prep+=cash/gp;
+      }
+      const elapsed=turns*choice.active+prep;
+      if(!Number.isFinite(elapsed))return null;
+      return {stock:remaining,seconds:state.seconds+elapsed,xp:state.xp+wins*choice.xp,
+        banked:state.banked+[...used.values()].reduce((a,b)=>a+b,0),
+        log:[...state.log,{action:choice.action,from:level,to:level+1,xp:wins*choice.xp,
+          seconds:elapsed,prep,inputs,used}]};
+    }
+    const next=[];
+    for(const state of routes){
+      if(state.xp>=goal){next.push(state);continue;}
+      const wins=(s,c)=>Math.max(1,Math.ceil((goal-s.xp)/c.xp-1e-9));
+      for(const c of candidatesAtLevel){
+        const direct=project(state,c,wins(state,c));
+        if(direct)next.push(direct);
+        // Consider exhausting one already-owned partial stack then finish
+        // this level with the strongest legal alternative. Never pre-farm
+        // for a recipe that won't unlock until a later level.
+        if(!c.items.size||c.cash)continue;
+        const bankTurns=Math.min(...[...c.items].map(([id,q])=>(state.stock.get(id)||0)/q));
+        const maxWins=bankTurns<1?0:c.pay===0?wins(state,c):Math.floor((1+(bankTurns-1)/c.pay)*c.success+1e-9);
+        if(maxWins<=0||maxWins>=wins(state,c))continue;
+        const part=project(state,c,maxWins);
+        if(!part)continue;
+        for(const finish of candidatesAtLevel){
+          const crossed=project(part,finish,wins(part,finish));
+          if(crossed)next.push(crossed);
+        }
+      }
+    }
+    if(!next.length)break;
+    // Keep distinct balances: routes that spend different ingredients have
+    // different future costs. Cap the search; this is not a global optimum.
+    next.sort((a,b)=>a.seconds-b.seconds||b.banked-a.banked||b.xp-a.xp);
+    const seen=new Set();
+    routes=next.filter(s=>{
+      const k=Math.round(s.xp*100)+'/'+[...s.stock.values()].map(q=>Math.round(q*100)).join(',');
+      if(seen.has(k)||seen.size>=8)return false;
+      seen.add(k);return true;
+    });
+    reached=level+1;
+  }
+  const best=routes[0],ranges=[];
+  for(const step of best.log){
+    const paths=moneyRouteSteps(step.inputs), key=JSON.stringify([step.action.id,paths.map(x=>x.path.node.key),[...step.used.keys()]]);
+    const prev=ranges.at(-1),range=prev?.key===key?prev:{...step,key,xp:0,seconds:0,prep:0,used:new Map(),steps:paths};
+    range.to=step.to;range.xp+=step.xp;range.seconds+=step.seconds;range.prep+=step.prep;
+    for(const [id,qty] of step.used)range.used.set(id,(range.used.get(id)||0)+qty);
+    if(range!==prev)ranges.push(range);
+  }
+  return {ranges,seconds:best.seconds,reached,cookingStock:true};
+}
+
 function trainingPlan(skill,profile) {
+  if(skill==='Cooking'&&profile.inventory?.loaded)return trainingCookingPlan(profile);
   const candidates=readerCandidates(skill), ranges=[];
   const chests=new Map((profile.chests||[]).map(chest=>[chest.node.id,chest]));
   let seconds=0,reached=profile.from;
@@ -360,10 +465,12 @@ function trainingStartPlanner(skill) {
       bait:Number(values.get('bait')),
       xpBonus:Number(values.get('xpBonus')),speed:Number(values.get('speed')),
       chestKeys:new Set(chests.filter(({key})=>inventory.stock.has(key.id)).map(({key})=>key.id)),chests,inventory,
+      supportLevel:loadedSave?id=>wikiSaveLevel(loadedSave.skills.get(id)||0):null,
       allowLockpicks:values.has('allowLockpicks'),
       distractionMods:trainingDistractionMods(groups,new Set(values.getAll('locationBonus'))),
       stealth:Number(values.get('stealth')),hunting:Number(values.get('hunting')),pickSources,savedValues,savedThieving};
     form.querySelector('[data-training-save-mode]').textContent=savedProfile?
+      skill==='Cooking'?'Using your bank and Cooking bonuses from the save. Times include expected failed cooks; supply rates for other skills are base-rate estimates.':
       'Using permanent bonuses from your save where modeled. Finite consumables and supply-chain boosts are not automatically included in the full training route.':
       '';
     pickSources.clear();
@@ -392,7 +499,7 @@ function trainingStartPlanner(skill) {
     });
     const anyRequirements=unlocks.some(value=>value!=='—');
     const anyBanked=ranges.some(range=>range.banked);
-    result.innerHTML=heading+(anyBanked?'<p>Supply gathering is excluded from the marked ranges.</p>':'')+
+    result.innerHTML=heading+(plan.cookingStock?'<p>Banked ingredients are allocated once, as needed; only shortages are gathered. Quantities are estimates, not exact roll counts.</p>':'')+(anyBanked?'<p>Supply gathering is excluded from the marked ranges.</p>':'')+
       table(['Level','Train on','XP/s','Total time',...(skill==='Fishing'?['Bait used']:[]),...(anyRequirements?['Extra unlocks']:[]),...(supplies?['Supply time','Supply sources']:[])],
         ranges.map((range,i)=>[
           {html:range.from+' → '+range.to,sort:range.from,numeric:true},
@@ -401,6 +508,7 @@ function trainingStartPlanner(skill) {
           ...(anyRequirements?[unlocks[i]]:[]),
           ...(supplies?[range.prep>0?trainingTime(range.prep):'—',
             range.banked?'Banked supplies':[
+              ...(range.used?[...range.used].map(([id,qty])=>'From bank: '+guideV2Num(qty)+' × '+guideV2Ref('Item',id)):[]),
               ...(range.lockpickSource?['Lockpick: '+link(range.lockpickSource,true)]:[]),
               ...range.steps.map(x=>link(x.path.node,true))
             ].join('<br>')||'—']:[])
@@ -417,8 +525,8 @@ function trainingStartPlanner(skill) {
     savedProfile=save?wikiSaveProfile(save):null;
     form.querySelector('[data-training-extra]').open=!savedProfile;
     importedValues.clear(); thievingValues.clear();
+    if(skill==='Cooking'||skill==='Thieving')inventory=trainingChestInventory(save);
     if(skill==='Thieving'){
-      inventory=trainingChestInventory(save);
       const active=new Set(save?groups.flatMap(({location,distractions})=>distractions
         .filter(distraction=>trainingDistractionUnlocked(save,savedProfile,distraction))
         .map(distraction=>location.id+'|'+distraction.id)):[]);
