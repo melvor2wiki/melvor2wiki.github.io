@@ -5073,6 +5073,24 @@ function reserveActions(hits,p,missBudget) {
               return q?.seconds>0&&q.actions>0&&Number.isFinite(q.seconds)?[
                 {node:recipe,item,wanted,seconds:q.seconds,ingredients:[]}]:[];
             }
+            // Grain Mill runs passively. Charge the whole elapsed time here until an explicit
+            // schedule can prove overlap; restrict to already held ingredients and verified model.
+            const mill=stack.length===1&&bait&&stack[0]===bait.id&&item.id===n('Grain')&&
+              recipe.data.Product?.Item===item.id?grainMillModel(recipe):null;
+            if(mill){
+              const repetitions=Math.ceil(wanted/mill.quantity);
+              const components=mill.cost.Items||[], seen=new Set(), allowed=new Set(['Wheat','Corn','Flax'].map(n));
+              if(!Number.isSafeInteger(repetitions)||repetitions<1||mill.cost.Currencies?.length||!components.length||
+                components.some(row=>!allowed.has(row.Item)||seen.has(row.Item)||!seen.add(row.Item)||
+                  !Number.isSafeInteger(row.Quantity*repetitions)||row.Quantity<1))return [];
+              const ingredients=components.map(row=>{
+                const seed=publicNode('Item',row.Item), required=row.Quantity*repetitions;
+                return ready(seed)&&qty(stock,row.Item)>=required?
+                  {node:seed,item:seed,wanted:required,seconds:0,ingredients:[],fromBank:true}:null;
+              });
+              return ingredients.every(Boolean)?[{node:recipe,item,wanted,repetitions,ingredients,
+                seconds:mill.seconds*repetitions}]:[];
+            }
             if(!['ArtisanRecipe','CookingRecipe'].includes(recipe.type)||!inputs(recipe).Items?.length||
                recipe.data.Products?.length!==1)return [];
             const output=recipe.data.Products[0];
@@ -6163,6 +6181,11 @@ function completionRouteStep(step,named) {
         if(make){
           parts.push('Get '+named(p.item)+' ×'+number(p.remaining)+' from '+named(make.node)+
             (make.ingredients?.length?' ('+make.ingredients.map(i=>named(i.item)+' ×'+number(i.count)+(i.fromBank?' set aside':'')).join(' · ')+')':''));
+          for(const ingredient of make.ingredients||[])if(ingredient.node?.type==='GrainMillRecipe'){
+            parts.push('Mill '+named(ingredient.item)+' ×'+number(ingredient.count)+' with '+named(ingredient.node)+
+              ' · '+number(ingredient.repetitions)+' batches · Set aside '+ingredient.ingredients
+                .map(i=>named(i.item)+' ×'+number(i.count)).join(' · '));
+          }
           for(const ingredient of make.ingredients||[])if(ingredient.huntMode){
             parts.push('Hunt '+named(ingredient.node)+' ×'+number(ingredient.repetitions)+' ('+escape(ingredient.huntMode)+') to supply '+named(ingredient.item)+
               (ingredient.ingredients?.length?' · Reserve '+ingredient.ingredients.map(x=>named(x.item)+' ×'+number(x.count)).join(' · '):''));
