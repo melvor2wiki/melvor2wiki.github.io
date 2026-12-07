@@ -3699,6 +3699,25 @@ function* completionRoutePlan(save,profile,done,priority) {
   }
   const storyQuests=Map.groupBy(byGroup.get('quests'),row=>bare(row.node.data.Category));
   const sideQuests=byGroup.get('quests').filter(r=>!/^Act/.test(bare(r.node.data.Category)));
+  const deferredSides=sideQuests.filter(({node})=>{
+    if(!features.includes('native-defer-optional-side-quests')||
+       [1,2].includes(save?.quests.get(node.id)?.status)||
+       node.data.Rewards?.Items?.length||node.data.Rewards?.CustomRewards)return false;
+    const currency=node.data.Rewards?.Currency?.length?node.data.Rewards.Currency:(node.data.Rewards?.Currencies||[]);
+    const tasks=(node.data.Steps||[]).flatMap(step=>step.TasksInOrder||[]);
+    if(!tasks.length||tasks.some(t=>t.Goals?.length||t.ConditionGoals?.length||t.Costs?.Currencies?.length||
+      t.Costs?.Items?.length!==1||t.Costs.Items[0].Quantity!==1||
+      !['NormalLog','OakLog'].includes(bare(t.Costs.Items[0].Item))))return false;
+    return currency.length===1&&currency[0].Quantity<=100&&currency[0].Currency===namespaced('GoldPieces')&&
+      // Only currently audited no-unlock/non-prerequisite quests. Do not
+      // defer an unknown quest definition or any native dependent node.
+      ['SeedsofSustenance','PackingLunch','MorallyEthicalGraverobbing','LifesABeach','MageintheMaking',
+       'HarvestFestival','SettingDownRoots','AGlitteringTrap','TheFourSentries','TheSealedGrove'].includes(bare(node.id))&&
+      !(incoming.get(node.key)||[]).some(ref=>ref.from!==node&&ref.role!=='reference'&&ref.role!=='reward');
+  });
+  const retainedSides=sideQuests.filter(row=>!deferredSides.includes(row));
+  const splitSides=deferredSides.length>0;
+  const earlySidePhase=splitSides?'Active and prerequisite side quests':'Side quests';
   // Large training steps do more computation than individual collection entries.
   const earlyGuild=priority==='balanced'||overlapGuild;
   const earlyLevel=overlapGuild?85:65;
@@ -3709,8 +3728,9 @@ function* completionRoutePlan(save,profile,done,priority) {
   const phases=[
     ['Act 1',storyQuests.get('Act1')?.length||0,7],
     ['Act 2',storyQuests.get('Act2')?.length||0,4],
-    ['Side quests',sideQuests.length,4],
+    [earlySidePhase,retainedSides.length,splitSides?2:4],
     ...(earlyGuild?[['Level '+earlyLevel,order.length,12]]:[[deferredTraining.size?'Pre-Guild training':'Level 99',order.length,23]]),
+    ...(splitSides?[['Side quests',deferredSides.length,retainedSides.length?2:4]]:[]),
     ['Mastery Guild',byGroup.get('guild').length,43],
     ...(earlyGuild?[['Level 99',order.length,11]]:deferredTraining.size?[['Level 99',deferredTraining.size,2]]:[]),
     ['Item collection',byGroup.get('items').length,13],
@@ -3735,8 +3755,9 @@ function* completionRoutePlan(save,profile,done,priority) {
       .sort((a,b)=>Number(bare(a.node.id).slice(2))-Number(bare(b.node.id).slice(2)));
     for (const {node} of story) {quest(node);completed++;yield progress();}
   }
+  phase=earlySidePhase;
+  for (const {node} of retainedSides) {quest(node);completed++;yield progress();}
   phase='Side quests';
-  for (const {node} of sideQuests) {quest(node);completed++;yield progress();}
   // If a task was skipped (e.g. the route found it already complete), don't
   // trap these materials in a reservation for the rest of the simulation.
   for(const held of deliveryReserve.values())for(const [id,amount] of held)
@@ -3745,7 +3766,7 @@ function* completionRoutePlan(save,profile,done,priority) {
   if(earlyFishing){
     const location=publicNode('FishingLocation',publicNode('FishingRecipe','SharkCove')?.data.Location);
     for(const requirement of location?.data.PriorityRequirements||[])if(!test(requirement,location))condition(requirement,location);
-    yield progress();
+    if(!splitSides&&phaseProgress.has(phase))yield progress();
   }
   function* finishSkills(target){
     phase=deferredTraining.size&&!earlyGuild?'Pre-Guild training':'Level '+target;
@@ -3772,6 +3793,10 @@ function* completionRoutePlan(save,profile,done,priority) {
       .sort((a,b)=>b.priority-a.priority).map(entry=>entry.row);
   }
   yield* finishSkills(earlyGuild?earlyLevel:99);
+  if(splitSides){
+    phase='Side quests';
+    for(const {node} of deferredSides){quest(node);completed++;yield progress();}
+  }
   phase='Mastery Guild';
   if(earlyGloves){
     const gloves=publicNode('Item','BanditGloves');
