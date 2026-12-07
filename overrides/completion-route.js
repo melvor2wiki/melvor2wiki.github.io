@@ -11,6 +11,22 @@ function completionMiningQuantityDistribution(base,additional,doubling,shatter){
   }
   return masses;
 }
+function completionWoodCounterCycle(hp,weak,dbl,instant){
+  if(!Number.isSafeInteger(hp)||hp<1||hp>512)return null;
+  const w=3+Math.floor(.1*hp);
+  const hits=[Md(1,(1-weak)*(1-dbl)),Md(2,(1-weak)*dbl),Md(w,weak*(1-dbl)),Md(2*w,weak*dbl)].filter(x=>x.prob>0);
+  function Md(damage,prob){return {damage,prob};}
+  const actions=[0,1],damage=[0,1],instants=[0,0];
+  for(let h=2;h<=hp;h++){
+    actions[h]=1; damage[h]=instant*h; instants[h]=instant;
+    for(const {damage:j,prob} of hits){
+      const k=Math.max(0,h-j), p=prob*(1-instant);
+      actions[h]+=p*actions[k]; damage[h]+=p*(j+damage[k]); instants[h]+=p*instants[k];
+    }
+  }
+  return {actions:actions[hp],damage:damage[hp],instants:instants[hp],
+    maxCycleDamage:hp+(hp===1||instant===1?0:Math.max(...hits.map(x=>x.damage))-1)};
+}
 function completionMiningExpectedBreaks(quantity,dist){
   if(!Number.isSafeInteger(quantity)||quantity<0||quantity>2000000)return null;
   const nonzero=[...dist].filter(([n,p])=>n>0&&p>0);
@@ -3272,6 +3288,7 @@ function* completionRoutePlan(save,profile,done,priority) {
     return quoted||null;
   }
   function objective(owner,goal,count,credit=false) {
+    const entrySteps=steps.length;
     if (!(count>0)) return true;
     const d=goal.Data||{}, t=bare(goal.Type), id=bare(d.Component?.Entity);
     if(t==='SpendPrayerCurrency'&&prayerTurnObjective(owner,goal,count))return false;
@@ -3914,6 +3931,149 @@ function* completionRoutePlan(save,profile,done,priority) {
             'Stuns are included; supervised time assumes food is already available. '+
             (tool?'Restore the previous toolbelt afterward. ':'')+'Stop at the actual Guild counter.'});
         return false;
+      }
+    }
+    if(features.includes('native-mining-early-breaks')&&owner===activeGuild&&t==='MiningEarlyBreak'&&
+       id==='Mining'&&d.Component?.Component==='Action'&&!d.Conditions?.length&&
+       Number.isSafeInteger(count)&&count>0&&count<=250000){
+      const picks=(byType.get('MiningRecipe')||[]).flatMap(node=>{
+        if((d.Recipe&&d.Recipe!==node.id)||!node.data.Product?.Item||!node.data.BaseInterval||
+           inputs(node).Items?.length||inputs(node).Currencies?.length||
+           !completionRouteGates(node).every(group=>group.some(req=>test(req,node))))return [];
+        const mods=bonusesFor(node,'Mining'), timing=miningCycle(node,{...mods,
+          FlatInterval:(mods.FlatInterval||0)+(mods.GlobalFlatActionInterval||0),
+          PercentInterval:(mods.PercentInterval||0)+(mods.GlobalPercentActionInterval||0)});
+        if(!(timing?.p>0&&timing.interval>0))return [];
+        // The native handler rolls before the guaranteed threshold check.
+        // On this path only the independent success marks WasEarly.
+        return [{node,timing,seconds:timing.interval*count/timing.p}];
+      }).sort((a,b)=>a.seconds-b.seconds||a.node.id.localeCompare(b.node.id));
+      if(picks.length){
+        const {node,timing,seconds}=picks[0];
+        add('Mine early breaks',node,{target:owner,amount:count,seconds,extra:{goal,count,
+          earlyMining:{chance:timing.p,expectedSwings:count/timing.p,interval:timing.interval}},
+          note:'Only random breaks count. Guaranteed breaks from a full prospecting bar do not add progress. '+
+            'Keep mining until the Guild counter reaches its target; the swing count is an average.'});
+        return false;
+      }
+    }
+    if(features.includes('native-wood-counter-timing')&&owner===activeGuild&&
+       ['WoodcuttingDamageTree','WoodcuttingInstantCut'].includes(t)&&
+       id==='Woodcutting'&&d.Component?.Component==='Action'&&!d.Conditions?.length&&
+       Number.isSafeInteger(count)&&count>0&&count<=2000000){
+      const instant=t==='WoodcuttingInstantCut';
+      const candidates=(byType.get('WoodcuttingRecipe')||[]).flatMap(node=>{
+        if((d.Recipe&&d.Recipe!==node.id)||!node.data.Product?.Item||!node.data.BaseInterval||!node.data.BaseMaxHealth||
+           inputs(node).Items?.length||inputs(node).Currencies?.length||node.data.OvergrowthEffects?.length||
+           !completionRouteGates(node).every(group=>group.some(req=>test(req,node))))return [];
+        const mods=bonusesFor(node,'Woodcutting');
+        const cap=(p)=>Math.max(0,Math.min(1,p||0));
+        const hp=Math.max(1,Math.ceil((node.data.BaseMaxHealth+(mods.FlatMaxHealth||0))*(1+(mods.PercentMaxHealth||0))));
+        const cycle=completionWoodCounterCycle(hp,cap(mods.WeakSpotChance),cap(mods.DoubleDamageChance),cap(mods.InstantCutChance));
+        const time=actionStats(node).seconds;
+        if(!cycle||!(time>0)||instant&&!(cycle.instants>0))return [];
+        // For total raw damage, complete the final tree conservatively. Wald
+        // plus the bounded final-tree overshoot upper bounds the expected time.
+        const seconds=instant?count*time/cycle.instants:(count+cycle.maxCycleDamage-1)*time/cycle.damage;
+        return Number.isFinite(seconds)&&seconds>0?[{node,cycle,seconds}]:[];
+      }).sort((a,b)=>a.seconds-b.seconds||a.node.id.localeCompare(b.node.id));
+      if(candidates.length){
+        const {node,cycle,seconds}=candidates[0];
+        add(instant?'Cut trees instantly':'Deal damage to trees',node,{target:owner,amount:count,seconds,
+           extra:{goal,count,woodCounter:{cycle,instant,upperExpected:!instant}},
+           note:instant?'Only actual instant-cut rolls count, not the last ordinary hit on a tree. Stop at the in-game Guild counter.':
+             'Counts raw damage per swing, including weak spots and double damage. Conservative estimate allows for the final full tree. Stop at the Guild target.'});
+        return false;
+      }
+    }
+    if(steps.length===entrySteps&&features.includes('native-funded-harpy-kill-stop')&&features.includes('trial-harpy-haste')&&
+      t==='CombatKillEnemy'&&owner===activeGuild&&['AttackTask22','AttackTask23','DefenceTask24'].includes(bare(owner.id))&&
+      !owner.data.TriggerGoal&&!owner.data.ConditionGoal&&d.Component?.Entity===namespaced('Combat')&&d.Component.Component==='Action'&&
+      Number.isInteger(count)&&count>0&&count<=2000&&!d.Enemy&&!d.PlayerStance&&clauses.length===2&&simpleCombat) {
+      const enemy=publicNode('Enemy','Harpy'), area=publicNode('CombatArea','ToweringDivide'), n=namespaced;
+      const stats=payload.monsters.enemies.Harpy, cap=clause('EnemyCombatLevelCondition');
+      const defence=bare(owner.id)==='DefenceTask24';
+      const opposite=clauses.find(c=>bare(c.Type)===(defence?'CharacterUsingStance':'CharacterUsingCombatStyle'))?.Data;
+      const ready=x=>x&&completionRouteGates(x).every(g=>g.some(r=>test(r,x)));
+      const trout=publicNode('Item','Trout'), raw=publicNode('Item','RawTrout'),
+        stove=publicNode('CookingRecipe','Trout'), spot=publicNode('FishingRecipe','PebbleBank');
+      const exact=cap?.Component?.Entity===n('Combat')&&cap.Component.Component==='Enemy'&&
+        cap.MinCombatLevel===50&&cap.MaxCombatLevel===59&&stats.combatLevel>=50&&stats.combatLevel<=59&&
+        opposite?.Component?.Entity===n('Combat')&&(defence?
+          opposite.Component.Component==='Player'&&opposite.Stance===n('Block')&&stance===n('Block')&&!d.PlayerCombatStyle:
+          opposite.Component.Component==='Enemy'&&opposite.Style===n('Ranged')&&d.PlayerCombatStyle===n('Melee')&&
+          publicNode('AttackStance',enemy?.data.Stances[0]?.Stance)?.data.CombatStyle===opposite.Style);
+      const source=(item,wanted,node,skill)=>{
+        const matches=item&&node?candidatesFor(item.id,skill).filter(x=>x.node===node):[];
+        return matches.length===1?itemOption(item,wanted,skill,new Set(),matches[0]):null;
+      };
+      const foodOffers=[...((byType.get('CookingRecipe')||[]).flatMap(recipe=>{
+        const cost=recipe.data.Ingredients, rows=recipe.data.Products||[], p=rows[0], row=cost?.Items?.[0];
+        if(rows.length!==1||p.Quantity!==1||p.Chance!==1||cost.Items?.length!==1||row.Quantity!==1||cost.Currencies?.length||
+          !ready(recipe))return [];
+        const cooked=publicNode('Item',p.Item), fresh=publicNode('Item',row.Item);
+        const food=cooked?.data.Capabilities?.[n('Food')];
+        if(!food?.BaseHealing||!ready(cooked)||!fresh||!bare(fresh.id).startsWith('Raw'))return [];
+        if(cooked!==trout&&!features.includes('native-funded-harpy-best-fish'))return [];
+        const options=candidatesFor(fresh.id,'Fishing').flatMap(method=>{
+          const water=method.node;
+          if(water.type!=='FishingRecipe'||!ready(water)||inputs(water).Items?.length||inputs(water).Currencies?.length)return [];
+          const quote=wanted=>{
+            const c=source(cooked,wanted,recipe,'Cooking'),rawCount=Math.ceil(c?.actions||0);
+            const catchFish=rawCount?itemOption(fresh,rawCount,'Fishing',new Set(),method):null;
+            return c?.seconds>0&&catchFish?.seconds>0&&Number.isFinite(c.seconds+catchFish.seconds)?
+              {rawCount,seconds:c.seconds+catchFish.seconds}:null;
+          };
+          const sample=quote(128);
+          return sample?[{cooked,fresh,water,quote,efficiency:128*food.BaseHealing/sample.seconds}]:[];
+        }).sort((x,y)=>y.efficiency-x.efficiency||Number(y.water===spot)-Number(x.water===spot));
+        if(cooked===trout){
+          const original=options.find(x=>x.water===spot);
+          return original?[original]:[];
+        }
+        return options.slice(0,1);
+      })).sort((x,y)=>y.efficiency-x.efficiency)];
+      const stockedFoods=foodOffers.slice(0,features.includes('native-funded-harpy-best-fish')?4:1);
+      const safeTrout=foodOffers.find(f=>f.cooked===trout);
+      if(safeTrout&&!stockedFoods.includes(safeTrout))stockedFoods.push(safeTrout);
+      if(exact&&ready(enemy)&&ready(area)&&area.data.Enemies.includes(enemy.id)&&completionHarpyMechanic(enemy,area)){
+        const candidates=[true,'minimal','offensive'].flatMap(mode=>
+          setupFor(enemy,area,n('Melee'),defence?n('Block'):null,null,false,0,mode,true,true).slice(0,8));
+        const configs=new Set();
+        const quotes=candidates.flatMap(({player:original})=>{
+          const input=original.input;
+          if(input.prayer||input.prayer2||input.utilities?.length||input.spell||original.ammo||original.runes.length||
+            !input.equipment.every(item=>ready(item)&&(qty(stock,item.id)>0||equipped.has(item.id)))||
+            input.stance.data.CombatStyle!==n('Melee')||
+            (defence&&input.stance.id!==n('Block')))return [];
+          const config=JSON.stringify([input.stance.id,input.equipment.map(x=>x.id).sort()]);
+          if(configs.has(config))return [];
+          configs.add(config);
+          return [null,...stockedFoods].flatMap(offer=>{
+            const player=combatPlannerBuild({...input,tier:1,food:offer?.cooked||null});
+            if(player.invalid.length||player.unsupported.size)return [];
+            const first=fightWithSetup(enemy,area,player,8,600), n=first?.kills;
+            if(!(n>0)||first.deaths)return [];
+            const horizon=Math.max(600,Math.ceil(1.5*count/n)*600);
+            if(horizon>48000)return [];
+            const sim=fightWithSetup(enemy,area,player,64,horizon,{type:'CombatKillEnemy',count});
+            if(sim?.completions!==64||sim.deaths!==0||sim.kills!==count)return [];
+            const reserve=Math.ceil(sim.maxFood||0), quote=reserve?offer?.quote(reserve):{rawCount:0,seconds:0};
+            if(!quote)return [];
+            return [{player,sim,horizon,reserve,quote,offer,total:sim.time+quote.seconds}];
+          });
+        }).sort((a,b)=>a.total-b.total);
+        const pick=quotes[0];
+        if(pick){
+          add('Complete objective',enemy,{target:owner,seconds:pick.total,extra:{goal,count,area,style:n('Melee'),
+            stance:pick.player.input.stance,combat:pick.player.input,combatGear:[...pick.player.input.slots.values()],
+            harpyFundedKills:{trialHorizon:pick.horizon,trials:64,deaths:0,kills:count,battleSeconds:pick.sim.time,
+              prepSeconds:pick.quote.seconds,foodReserve:pick.reserve,rawCount:pick.quote.rawCount,food:pick.offer?.cooked,spot:pick.offer?.water}},
+            note:'Exactly '+count+' eligible Harpy kills with the listed owned gear. All 64 sampled trips reached the kill counter alive with Rapid Dive haste modeled. '+
+              (pick.reserve?'Fish at '+pick.offer.water.name+' (roughly '+pick.quote.rawCount+' '+pick.offer.fresh.name+') and cook at least '+pick.reserve+
+              ' '+pick.offer.cooked.name+' first; check and refill if needed. ':'No replacement items were used in those trials. ')+'This is not an idle guarantee.'});
+          return false;
+        }
       }
     }
     add('Complete objective',owner,{extra:{goal,count},note:'Follow the exact trigger and targets shown here.'});
