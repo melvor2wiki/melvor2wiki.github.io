@@ -498,10 +498,10 @@ function combatSimulatorTrip(c) {
   const threshold=idleRoundEven(player.hp*player.threshold);
   const damageOf=(n,factor,armour)=>Math.max(1,Math.floor(n*factor-armour));
   let deaths=0,kills=0,damage=0,prayerXP=0,food=0,swings=0,enemySwings=0,maxTaken=0,lowest=player.hp,damageTaken=0,aliveTime=0;
-  let completions=0,maxFood=0;
+  let completions=0,maxFood=0,maxSwings=0;
   for(let trial=0;trial<trials;trial++){
     let hp=player.hp,time=Math.min(tripSeconds,player.spawn),progress=0;
-    const foodStart=food;
+    const foodStart=food, swingsStart=swings;
     const goalMet=()=>completionGoal&&progress>=completionGoal.count;
     while(hp>0&&time<tripSeconds&&!goalMet()){
       let targetHP=stats.hitpoints,pa=player.armour,ea=stats.armour||0,chain=0,hasteTurns=0,ensnaredTurns=0,vinesTurns=0,ward=nightfang?.ward||0;
@@ -559,10 +559,12 @@ function combatSimulatorTrip(c) {
       if(hp<=0){deaths++;break;}
     }
     maxFood=Math.max(maxFood,food-foodStart);
+    if(completionGoal?.traceSwings)maxSwings=Math.max(maxSwings,swings-swingsStart);
     aliveTime+=time;
     if(goalMet())completions++;
   }
   return {node:target,area,advanced,reward,probability,incoming,matchup,time:completionGoal?aliveTime/trials:tripSeconds,trials,completions,
+    ...(completionGoal?.traceSwings?{maxSwings}:{}),
     kills:kills/trials,deaths:deaths/trials,survival:1-deaths/trials,xpDamage:damage/trials,
     prayerXP:prayerXP/trials,food:food/trials,swings:swings/trials,enemySwings:enemySwings/trials,damageTaken:damageTaken/trials,
     aliveTime:aliveTime/trials,maxTaken,lowest,maxFood};
