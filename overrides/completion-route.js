@@ -113,6 +113,52 @@ function* completionRoutePlan(save,profile,done,priority) {
   for (const [id,value] of xp) levels.set(id,wikiSaveLevel(value));
   const memo=(group,row)=>finished.has(row.node.key)||done(group,row);
   const qty=(map,id)=>map.get(id)||0;
+  // An active quest's current delivery already has a claim on saved stock.
+  // Reserve only items actually present in the imported bank; don't let
+  // optional training or another recipe spend them before this hand-in.
+  const deliveryReserve=new Map();
+  if(save){
+    // A recorded active/completed quest certifies mandatory prerequisite
+    // quests even if an older save omitted those entries. Restrict proof to
+    // native hard, non-alternative QuestComplete gates, never visual hints;
+    // never override an explicitly recorded incomplete quest.
+    const verifiedQuests=new Set();
+    function previousQuests(node){
+      if(!node||verifiedQuests.has(node.id))return;
+      verifiedQuests.add(node.id);
+      const gates=node.data.Requirements||[];
+      for(const [i,req] of gates.entries()){
+        const data=req.Data;
+        if(!data||data.IsOr||gates[i+1]?.Data?.IsOr||
+           !['QuestComplete','QuestCompleted'].includes(bare(req.Type))||
+           data.Component?.Entity!==namespaced('Quests')||bare(data.Component?.Component)!=='Quests')continue;
+        const prior=publicNode('Quest',data.Quest), saved=prior&&save.quests.get(prior.id);
+        if(!prior||saved&&saved.status!==3)continue;
+        finished.add(prior.key);
+        previousQuests(prior);
+      }
+    }
+    for(const [id,q] of save.quests)if([1,2,3].includes(q.status))previousQuests(publicNode('Quest',id));
+    for(const {node} of byGroup.get('quests')||[]){
+      const track=save.quests.get(node.id), category=bare(node.data.Category);
+      if(![1,2].includes(track?.status)||(/^Act/.test(category)&&!['Act1','Act2'].includes(category)))continue;
+      for(const [i,step] of (node.data.Steps||[]).entries()){
+        const saved=track.steps.get(String(step.Id??i));
+        if(saved?.status!==1)continue;
+        const tasks=step.TasksInOrder||[];
+        const nextIdx=tasks.findIndex((t,j)=>saved.tasks.get(String(t.Id??j))?.status!==2);
+        if(nextIdx<0)continue;
+        const task=tasks[nextIdx], held=new Map();
+        for(const entry of task.Costs?.Items||[]){
+          const reserve=Math.min(qty(stock,entry.Item),Math.max(0,entry.Quantity));
+          if(!reserve||!Number.isFinite(reserve))continue;
+          stock.set(entry.Item,qty(stock,entry.Item)-reserve);
+          held.set(entry.Item,qty(held,entry.Item)+reserve);
+        }
+        if(held.size)deliveryReserve.set(JSON.stringify([node.id,i,nextIdx]),held);
+      }
+    }
+  }
   const addStock=(id,amount)=>{ if (id&&amount>0) {found.add(id);stock.set(id,qty(stock,id)+amount);} };
   function grant(id,amount,modeled=true) {
     if (!id||!(amount>0)) return;
@@ -1054,9 +1100,12 @@ function* completionRoutePlan(save,profile,done,priority) {
     goldState=state;
     return goldRoute=fastest;
   }
-  function supplies(cost,count=1) {
+  function supplies(cost,count=1,reserved=null) {
     for (const item of cost.Items||[]) {
-      const node=publicNode('Item',item.Item), required=Math.ceil(item.Quantity*count);
+      const node=publicNode('Item',item.Item), full=Math.ceil(item.Quantity*count);
+      const held=Math.min(full,(reserved?.get(item.Item)||0));
+      if(held)reserved.set(item.Item,qty(reserved,item.Item)-held);
+      const required=full-held;
       if (node&&required>0) {
         obtain(node,required);
         stock.set(node.id,Math.max(0,qty(stock,node.id)-required));
@@ -2673,8 +2722,13 @@ function* completionRoutePlan(save,profile,done,priority) {
 
         }
         if (t.Costs?.Items?.length||t.Costs?.Currencies?.length) {
-          batchQuestMetals(t.Costs);
-          supplies(t.Costs);
+          const reserveKey=JSON.stringify([node.id,i,j]), reserved=deliveryReserve.get(reserveKey);
+          // Quote only the remainder, and keep the banked part unavailable to
+          // nested Smithing inputs until this exact objective consumes it.
+          const funding=reserved?{...t.Costs,Items:(t.Costs.Items||[]).map(row=>({...row,Quantity:Math.max(0,row.Quantity-qty(reserved,row.Item))})).filter(row=>row.Quantity>0)}:t.Costs;
+          batchQuestMetals(funding);
+          supplies(t.Costs,1,reserved);
+          deliveryReserve.delete(reserveKey);
           add('Hand in materials',node,{seconds:1,extra:{cost:t.Costs}});
         }
       }
@@ -3500,6 +3554,11 @@ function* completionRoutePlan(save,profile,done,priority) {
   }
   phase='Side quests';
   for (const {node} of sideQuests) {quest(node);completed++;yield progress();}
+  // If a task was skipped (e.g. the route found it already complete), don't
+  // trap these materials in a reservation for the rest of the simulation.
+  for(const held of deliveryReserve.values())for(const [id,amount] of held)
+    stock.set(id,qty(stock,id)+amount);
+  deliveryReserve.clear();
   if(earlyFishing){
     const location=publicNode('FishingLocation',publicNode('FishingRecipe','SharkCove')?.data.Location);
     for(const requirement of location?.data.PriorityRequirements||[])if(!test(requirement,location))condition(requirement,location);
