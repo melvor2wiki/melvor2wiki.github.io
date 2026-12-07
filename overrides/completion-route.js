@@ -807,7 +807,7 @@ function* completionRoutePlan(save,profile,done,priority) {
     n.data.DefaultBuyLimit>0&&n.data.Provides?.Bonuses?.Component?.some(x=>x.Value&&
       /Interval|XPGained|DoubleDamage|Break|Stealth|Proficiency|Success|MaxHealth/.test(x.Stat?.Name||''))),
     n=>bare(n.data.Provides.Bonuses.Component[0].LocalContext?.Component?.Entity));
-  function bonusesFor(node,id,item) {
+  function bonusesFor(node,id,item,toolOverride=null) {
     const totals={};
     const position={Recipe:node.id,Constellation:node.id,Category:node.data.Category,Subcategory:node.data.Subcategory,
       RecipeType:node.data.RecipeType,Location:node.data.Location,Item:item};
@@ -839,7 +839,8 @@ function* completionRoutePlan(save,profile,done,priority) {
         }
       }
     }
-    const tools=[...toolSlots].filter(([slot])=>slot.startsWith(id+'/')).map(([,item])=>item);
+    const toolState=toolOverride?new Map([...toolSlots,[toolOverride.slot,toolOverride.item.id]]):toolSlots;
+    const tools=[...toolState].filter(([slot])=>slot.startsWith(id+'/')).map(([,item])=>item);
     const active=[...new Set(tools.concat([...combatSlots.values()]))].map(item=>publicNode('Item',item)).filter(Boolean);
     const records=active.map(x=>x.data.Capabilities?.['MelvorBase:Toolbelt']||x.data.Capabilities?.['MelvorBase:Equipment'])
       .filter(cap=>cap&&!cap.ConsumesOn?.length).map(cap=>cap.Bonuses);
@@ -3105,10 +3106,33 @@ function* completionRoutePlan(save,profile,done,priority) {
     }
     return 0;
   }
+  const verifiedStandalonePrayer = new Map();
   function prayerTurnObjective(owner,goal,count) {
+    if(!features.includes('native-funded-prayer-defiance')||!['PrayerTask10','PrayerTask27','PrayerTask44'].includes(bare(owner.id)))
+      return quotePrayerTurnObjective(owner,goal,count);
+    const candidates=[quotePrayerTurnObjective(owner,goal,count,'Guard',true),quotePrayerTurnObjective(owner,goal,count,'Defiance',true)]
+      .filter(Boolean).sort((a,b)=>a.seconds-b.seconds);
+    return candidates.length?candidates[0].apply():false;
+  }
+  function quotePrayerTurnObjective(owner,goal,count,prayerName='Guard',quoteOnly=false) {
+    const id=bare(owner.id), pairs={PrayerTask10:'PrayerTask9',PrayerTask27:'PrayerTask26',PrayerTask44:'PrayerTask43'};
+    const predecessor=pairs[id], isLinked=features.includes('native-funded-prayer-linked')&&Boolean(predecessor);
+    if(isLinked){
+      if(owner.data.LinkedTask!==namespaced(predecessor))return false;
+      const previous=tasksById.get(owner.data.LinkedTask)?.node;
+      const currentGoal=goal.Data||{}, previousGoal=previous?.data.Goal?.Data;
+      if(!previousGoal||previous.data.Goal.Type!==goal.Type||previousGoal.MaxProgress!==3000||currentGoal.MaxProgress!==20000||
+        previous.data.TriggerGoal||owner.data.TriggerGoal||!memo('guild',tasksById.get(owner.data.LinkedTask)))return false;
+      const {MaxProgress:x,...priorContract}=previousGoal,{MaxProgress:y,...currentContract}=currentGoal;
+      if(JSON.stringify(priorContract)!==JSON.stringify(currentContract))return false;
+      const validPrior=verifiedStandalonePrayer.get(previous.id)===3000||
+        save?.mastery.get('Prayer')?.get(previous.id)?.progress>=3000;
+      const ownProgress=save?.mastery.get('Prayer')?.get(owner.id)?.progress||0;
+      if(!validPrior||count!==20000-Math.max(3000,ownProgress))return false;
+    }
     if(!features.includes('native-funded-prayer-guard')||owner!==activeGuild||
-       !['PrayerTask9','PrayerTask11','PrayerTask26','PrayerTask43','PrayerTask45'].includes(bare(owner.id))||owner.data.LinkedTask||owner.data.TriggerGoal||
-       !Number.isInteger(count)||count<=0||count>10000)return false;
+       (!isLinked&&!['PrayerTask9','PrayerTask11','PrayerTask26','PrayerTask43','PrayerTask45'].includes(id))||(!isLinked&&owner.data.LinkedTask)||owner.data.TriggerGoal||
+       !Number.isInteger(count)||count<=0||count>(isLinked?17000:10000))return false;
     const d=goal.Data||{}, conditions=d.Conditions||[], cap=conditions.find(c=>bare(c.Type)==='EnemyCombatLevelCondition')?.Data;
     const style=conditions.find(c=>bare(c.Type)==='CharacterUsingCombatStyle')?.Data;
     if(d.Currency!==namespaced('PrayerPoints')||d.UseBaseCost!==true||d.Component?.Entity!==namespaced('Combat')||
@@ -3116,10 +3140,10 @@ function* completionRoutePlan(save,profile,done,priority) {
       c.Component.Component!=='Enemy')||!['Ranged','Magic','Melee'].includes(bare(style.Style))||cap.MaxCombatLevel!=null)return false;
     const pinned={PrayerTask9:['BugSwarm','GreenMangroves'],PrayerTask11:['BugSwarm','GreenMangroves'],
       PrayerTask26:['JackOLantern','CorruptedFarmlands'],PrayerTask43:['MangroveStrider','GreenMangroves'],
-      PrayerTask45:['MangroveCaterpillar','GreenMangroves']}[bare(owner.id)];
+      PrayerTask45:['MangroveCaterpillar','GreenMangroves']}[isLinked?predecessor:id];
     const target=publicNode('Enemy',pinned[0]), area=publicNode('CombatArea',pinned[1]);
     const fuel=publicNode('Enemy','GiantChicken'), fuelArea=publicNode('CombatArea','CorruptedFarmlands');
-    const prayer=publicNode('Prayer','Guard'), bone=publicNode('Item','BigBone'), trout=publicNode('Item','Trout');
+    const expectedCost=prayerName==='Defiance'?6:1, prayer=publicNode('Prayer',prayerName), bone=publicNode('Item','BigBone'), trout=publicNode('Item','Trout');
     const raw=publicNode('Item','RawTrout'), fish=publicNode('FishingRecipe','PebbleBank'), cook=publicNode('CookingRecipe','Trout');
     const ready=n=>n&&completionRouteGates(n).every(group=>group.some(req=>test(req,n)));
     const simple=(e,a)=>ready(e)&&ready(a)&&!a.data.Effect&&!a.data.Darkness&&!a.data.Passives?.length&&
@@ -3130,7 +3154,7 @@ function* completionRoutePlan(save,profile,done,priority) {
       !prayer||(prayer.data.UnlockRequirements||[]).some(req=>!test(req,prayer))||
       prayer.data.ConsumesOn?.Type!==namespaced('AttackTurn')||prayer.data.ConsumesOn.Data?.Character?.Component!=='Enemy'||
       prayer.data.ConsumesOn.Data.Character.Entity!==namespaced('Combat')||prayer.data.Cost?.Currency!==d.Currency||
-      prayer.data.Cost.Quantity!==1||prayer.data.Bonuses?.CombatEffect?.length||
+      prayer.data.Cost.Quantity!==expectedCost||prayer.data.Bonuses?.CombatEffect?.length||
       !bone||bone.data.Capabilities?.[namespaced('Bury')]?.CurrencyGain?.Quantity!==6||
       bone.data.Capabilities[namespaced('Bury')].CurrencyGain.Currency!==d.Currency||
       !fuel.data.Drops?.FixedItems?.some(x=>x.Item===bone.id&&x.MinQuantity===1&&x.MaxQuantity===1))return false;
@@ -3174,7 +3198,7 @@ function* completionRoutePlan(save,profile,done,priority) {
       const c=source(trout,foodCount,cook,'Cooking'), n=Math.ceil(c?.actions||0), f=source(raw,n,fish,'Fishing');
       return c?.seconds>0&&f?.seconds>0&&Number.isFinite(c.seconds+f.seconds)?{rawCount:n,seconds:c.seconds+f.seconds}:null;
     };
-    const charges=count, bones=Math.ceil((charges+1)/6);
+    const charges=Math.ceil(count/expectedCost), bones=Math.ceil((charges*expectedCost+expectedCost)/6);
     // Acquire the entire separate stack; do not assume there are spare,
     // already-buried points in the player or planner wallet.
     const fuelPlans=plans(fuel,fuelArea,false).flatMap(player=>{
@@ -3190,7 +3214,7 @@ function* completionRoutePlan(save,profile,done,priority) {
       const first=fightWithSetup(target,area,player,8,600), n=first?.enemySwings;
       if(!(n>0)||first.deaths)return [];
       const horizon=Math.max(600,Math.ceil(1.5*charges/n)*600);
-      if(horizon>72000)return [];
+      if(horizon>(isLinked?144000:72000))return [];
       const sim=fightWithSetup(target,area,player,64,horizon,{type:'PrayerEnemyTurns',count:charges});
       const budget=Math.ceil(sim?.maxFood||0), quote=quoteFood(budget);
       return sim?.completions===64&&!sim.deaths&&quote?[{player,sim,budget,quote,total:sim.time+quote.seconds}]:[];
@@ -3199,17 +3223,53 @@ function* completionRoutePlan(save,profile,done,priority) {
     if(!hit)return false;
     const reserve=f.budget+hit.budget, meals=quoteFood(reserve);
     if(!meals)return false;
-    add('Complete objective',target,{target:owner,seconds:f.sim.time+hit.sim.time+meals.seconds+1,
+    const seconds=f.sim.time+hit.sim.time+meals.seconds+1;
+    const apply=()=>{
+    add('Complete objective',target,{target:owner,seconds,
       extra:{goal,count,area,combat:hit.player.input,combatGear:[...hit.player.input.slots.values()],
-        prayerTurns:{prayer,walletReserve:bones*6,charges,bones,fuel,fuelArea,fuelCombat:f.player.input,
+        prayerTurns:{prayer,walletReserve:bones*6,charges,...(expectedCost!==1?{progressPerTurn:expectedCost}:{}),bones,fuel,fuelArea,fuelCombat:f.player.input,
           prepSeconds:f.sim.time+meals.seconds+1,prayerSeconds:hit.sim.time,foodReserve:reserve,
           rawTrout:meals.rawCount,trials:64,deaths:0}},
-      note:'Separate supplies: use '+f.player.input.weapon.name+' ('+f.player.input.stance.name+') to defeat '+bones+
-        ' Giant Chickens, bury all Big Bones for '+bones*6+' Prayer Points, then equip Guard and the listed setup against '+target.name+'. '+
+      note:(isLinked?'Finish the linked predecessor and check that its 3,000 progress carried over first. ':'')+'Separate supplies: use '+f.player.input.weapon.name+' ('+f.player.input.stance.name+') to defeat '+bones+
+        ' Giant Chickens, bury all Big Bones for '+bones*6+' Prayer Points, then equip '+prayer.name+' and the listed setup against '+target.name+'. '+
         (reserve?'Fish at Pebble Bank (roughly '+meals.rawCount+' Raw Trout) and cook at least '+reserve+
           ' Trout before both fights; recheck and restock if needed. ':'No replacement food was used in the sampled trials. ')+
-        'Only enemy turn starts advance this modeled prayer counter. Keep Guard affordable and stop at the actual Guild target. Not an idle guarantee.'});
+        'Only enemy turn starts advance this modeled prayer counter. Keep '+prayer.name+' affordable and stop at the actual Guild target. Not an idle guarantee.'});
+    verifiedStandalonePrayer.set(owner.id,d.MaxProgress);
     return true;
+    };
+    return quoteOnly?{seconds,apply}:apply();
+  }
+  function separateJewelleryQuote(d,goal,count){
+      const gem=bare(d.Subcategory)==='CraftingDiamondJewellery'?'Diamond':'Jadestone';
+      const ready=n=>n&&completionRouteGates(n).every(group=>group.some(req=>test(req,n)));
+      const quoted=(byType.get('ArtisanRecipe')||[]).filter(n=>ready(n)&&guildMatchesCraft(goal,n)).flatMap(n=>{
+        const cost=recipeCost(n,count).cost, materials=cost.Items||[], craft=actionStats(n).seconds;
+        const names=materials.map(x=>bare(x.Item));
+        if(materials.length!==2||!names.includes(gem)||!names.some(k=>k==='SilverBar'||k==='GoldBar')||
+           cost.Currencies?.length||!(craft>0))return [];
+        const supplies=[];
+        for(const row of materials){
+          const key=bare(row.Item), product=publicNode('ArtisanRecipe',key), prod=product?.data.Products;
+          const raw=key===gem?'Uncut'+gem:key.replace(/Bar$/,'Ore'), rock=key===gem?gem:raw;
+          const vein=publicNode('MiningRecipe',rock), item=publicNode('Item',raw);
+          const input=product&&inputs(product), required=row.Quantity*count;
+          if(![product,vein].every(ready)||!item||!(required>0)||prod?.length!==1||
+             prod[0].Item!==row.Item||prod[0].Chance!==1||prod[0].Quantity!==1||
+             input.Items?.length!==1||input.Items[0].Item!==item.id||input.Currencies?.length||
+             vein.data.Product?.Item!==item.id||inputs(vein).Items?.length||inputs(vein).Currencies?.length)return [];
+          const stat=bonusesFor(product,skillFor(product),row.Item), cycle=actionStats(product).seconds;
+          const per=Math.max(1,Math.trunc((1+(stat.FlatProductQuantity||0))*(1+(stat.PercentProductQuantity||0))));
+          const batches=Math.ceil(required/per), sourceCost=recipeCost(product,batches).cost;
+          const quantity=sourceCost.Items?.[0]?.Quantity*batches;
+          const matches=candidatesFor(item.id,'Mining').filter(x=>x.node===vein&&x.method?.roll==='Product');
+          const mining=quantity>0&&matches.length===1?itemOption(item,quantity,'Mining',new Set(),matches[0]):null;
+          if(!(mining?.seconds>0&&cycle>0&&Number.isFinite(mining.seconds)))return [];
+          supplies.push({vein,item,quantity,product,required,batches,seconds:mining.seconds+cycle*batches});
+        }
+        return [{node:n,supplies,seconds:craft*count+supplies.reduce((sum,p)=>sum+p.seconds,0)}];
+      }).sort((a,b)=>a.seconds-b.seconds||a.node.id.localeCompare(b.node.id))[0];
+    return quoted||null;
   }
   function objective(owner,goal,count,credit=false) {
     if (!(count>0)) return true;
@@ -3775,6 +3835,87 @@ function* completionRoutePlan(save,profile,done,priority) {
         return false;
       }
     }
+    if(features.includes('native-thieving-target-estimates')&&owner===activeGuild&&t==='ThievingPickpocketTargetType'&&
+       id==='Thieving'&&d.Component?.Component==='Action'&&!d.Conditions?.length&& d.Location&&
+       ['NPC','Chest','Heist'].includes(bare(d.TargetType))&&Number.isSafeInteger(count)&&count>0&&count<=100000){
+      // A failure neither advances nor resets a stage. The Guild consumes
+      // ThievingActionComplete only once after the recipe's final stage.
+      const unlocked=n=>n&&completionRouteGates(n).every(group=>group.some(req=>test(req,n)));
+      const keys={LockedThugChest:'ThugChestKey',LockedRanchersChest:'RanchersChestKey',
+        LockedBankChest:'BankChestKey',LockedBeastChest:'BeastChestKey'};
+      const slots=(game.EntityConfig[namespaced('Thieving')]?.ToolbeltSlots||[]).map(row=>publicNode('ToolbeltSlot',row.Id));
+      const target=(byType.get('ThievingRecipe')||[]).flatMap(n=>{
+        const cfg=n.data;
+        if(cfg.Category!==d.Location||cfg.RecipeType!==d.TargetType||!cfg.ShowInMilestones||
+          cfg.Ingredients?.Currencies?.length||!(cfg.Stages>0&&cfg.BaseInterval>0))return [];
+        const key=keys[bare(n.id)]&&publicNode('Item',keys[bare(n.id)]),
+          cap=key?.data.Capabilities?.[namespaced('Toolbelt')];
+        const chest=bare(cfg.RecipeType)==='Chest';
+        const pick=chest&&publicNode('Item','Lockpick'), access=chest&&cfg.AccessRequirements;
+        const pickCap=pick?.data?.Capabilities?.[namespaced('Toolbelt')], consume=pickCap?.ConsumesOn;
+        if(chest){
+          if(!features.includes('native-thieving-chest-supply')||!key||!pick||cfg.Stages!==1||cfg.Ingredients?.Items?.length||
+            access?.length!==2||access.some((req,i)=>bare(req.Type)!=='ToolbeltItemEquipped'||
+             req.Data?.Component?.Entity!==namespaced('Thieving')||req.Data?.Component?.Component!=='Toolbelt'||
+             req.Data?.Quantity!==1||req.Data?.Item!==(i?key.id:pick.id)||Boolean(req.Data?.IsOr)!==Boolean(i))||
+            !pickCap?.CanEquipQuantity||consume?.length!==1||consume[0].Type!==namespaced('ThievingActionPerformed')||
+            consume[0].Data?.RecipeType!==cfg.RecipeType||consume[0].Data?.Recipe||consume[0].Data?.SuccessfulActionOnly||
+            consume[0].Data?.FailedActionOnly||consume[0].Data?.Chance!=null||consume[0].Data?.Conditions?.length||
+            consume[0].Data?.Component?.Entity!==namespaced('Thieving')||consume[0].Data?.Component?.Component!=='Action'||
+            !completionRouteGates(n).every(group=>group.some(req=>test(req,n)||access.includes(req))))return [];
+        }else if(!unlocked(n)||moneyRecurringInputs(n)?.length!==0)return [];
+        const ownsKey=key&&unlocked(key)&&(qty(stock,key.id)>0||equipped.has(key.id))&&!cap?.ConsumesOn?.length&&
+          cap?.Bonuses?.Component?.some(m=>m.Stat?.Name==='FlatStealth'&&m.Value===500&&m.LocalContext?.Recipe===n.id&&
+            !m.Condition&&!m.Scaling&&!m.FromContext)&& (cap.Requirements||[]).every(req=>test(req,key));
+        const matchedEquipped=ownsKey&&[...toolSlots].some(([slot,v])=>slot.startsWith('Thieving/')&&v===key.id);
+        const replacements=ownsKey&&!matchedEquipped?slots.filter(slot=>slot?.data.FitsType===cap.FitsInSlot&&unlocked(slot)&&
+          !completionRouteGates(n).flat().some(req=>bare(req.Type)==='ToolbeltItemEquipped'&&
+          req.Data?.Item===toolSlots.get('Thieving/'+slot.id))).map(slot=>({slot:'Thieving/'+slot.id,item:key})): [];
+        const viablePickSlots=chest&&!matchedEquipped&&!replacements.length&&unlocked(pick)&&
+          (pickCap.Requirements||[]).every(req=>test(req,pick))?slots.filter(slot=>slot?.data.FitsType===pickCap.FitsInSlot&&
+            unlocked(slot)).map(slot=>({slot:'Thieving/'+slot.id,item:pick})): [];
+        if(chest&&!matchedEquipped&&!replacements.length&&!viablePickSlots.length)return [];
+        const plans=replacements.length?replacements:viablePickSlots.length?viablePickSlots:[null];
+        return plans.flatMap(tool=>{
+          const mods=bonusesFor(n,'Thieving',null,tool);
+          const timing=thievingTiming(n,level('Thieving'),{...mods,
+            FlatInterval:(mods.FlatInterval||0)+(mods.GlobalFlatActionInterval||0),
+            PercentInterval:(mods.PercentInterval||0)+(mods.GlobalPercentActionInterval||0)});
+          if(!(timing.seconds>0&&Number.isFinite(timing.seconds)&&timing.chance>0)||
+             timing.chance<1&&cfg.Damage>=level('Hitpoints')*10&&(mods.DamageAvoidanceChance||0)<1)return [];
+          const usedKey=tool?.item===key||matchedEquipped?key:null;
+          let pickPlan=null;
+          if(chest&&!usedKey){
+            const required=Math.ceil(timing.attempts*count), preferred=new Set(['Thug','ThugChief','Bandit','BanditLeader','StolenGoods','PalaceGuard','Hunter']);
+            pickPlan=candidatesFor(pick.id,'Thieving').flatMap(source=>{
+              const owner=source.node;
+              if(!preferred.has(bare(owner.id))||!unlocked(owner)||moneyRecurringInputs(owner)?.length!==0||
+                source.method?.roll!=='CommonDropTable'||source.method?.trigger!=='stage')return [];
+              const quote=itemOption(pick,required,'Thieving',new Set([n.key]),source);
+              const mods=bonusesFor(owner,'Thieving');
+              if(!(quote?.seconds>0&&Number.isFinite(quote.seconds))||
+                 owner.data.Damage>=level('Hitpoints')*10&&thievingTiming(owner,level('Thieving'),mods).chance<1&&
+                 (mods.DamageAvoidanceChance||0)<1)return [];
+              return [{node:owner,required,seconds:quote.seconds}];
+            }).sort((a,b)=>a.seconds-b.seconds||a.node.id.localeCompare(b.node.id))[0];
+            if(!pickPlan)return [];
+          }
+          return [{n,tool,usedKey,timing,pickPlan,seconds:timing.seconds*count+(pickPlan?.seconds||0)+(tool?2:0)}];
+        });
+      }).sort((a,b)=>a.seconds-b.seconds||a.n.id.localeCompare(b.n.id))[0];
+      if(target){
+        const {n,usedKey,tool,timing,pickPlan,seconds}=target;
+        add('Complete objective',n,{target:owner,amount:count,seconds,extra:{goal,count,
+          thievingTarget:{usedKey,...(pickPlan?{pickPlan}:{}),success:timing.chance,tries:timing.attempts*count,stages:timing.wins}},
+          note:'Finish '+count+' full '+bare(d.TargetType).toLowerCase()+' actions here; individual stages do not advance this task. '+
+            (usedKey?'Equip '+usedKey.name+' for this target. ':'')+
+            (pickPlan?'Gather about '+pickPlan.required+' Lockpicks from '+pickPlan.node.name+
+              ' before starting. Failed attempts also consume them; replenish if needed. ':'No lockpicks needed. ')+
+            'Stuns are included; supervised time assumes food is already available. '+
+            (tool?'Restore the previous toolbelt afterward. ':'')+'Stop at the actual Guild counter.'});
+        return false;
+      }
+    }
     add('Complete objective',owner,{extra:{goal,count},note:'Follow the exact trigger and targets shown here.'});
   }
   function shopPurchase(node,count=node.data.DefaultBuyLimit||1,payback=null) {
@@ -4165,6 +4306,52 @@ function* completionRoutePlan(save,profile,done,priority) {
   }
   if(earlyGuild)yield* finishSkills(99);
   else if(deferredTraining.size){phase='Level 99';for(const skill of deferredTraining.keys()){train(skill,99);completed++;yield progress();}}
+  if(features.includes('native-deferred-jewellery-timing')){
+    // The rank search can retain these goal-only nodes as unpriced dead ends
+    // while no matching recipe is available. Preserve its actual state.
+    // Present each entire native link chain only when it can be done.
+    const expected={CraftingDiamondJewellery:['CraftingTask33','CraftingTask34','CraftingTask35','CraftingTask36','CraftingTask84'],
+      CraftingJadestoneJewellery:['CraftingTask37','CraftingTask38','CraftingTask39','CraftingTask40','CraftingTask41']};
+    const moving=[];
+    for(const [family,ids] of Object.entries(expected)){
+      const members=ids.map(id=>publicNode('MasteryGuildTask',id));
+      if(members.some((n,i)=>!n||n.data.TriggerGoal||n.data.ConditionGoal||
+        (n.data.LinkedTask||null)!==(i?members[i-1]?.id:null)||
+        n.data.Goal?.Type!==namespaced('ArtisanCreateRecipe')||
+        n.data.Goal.Data?.Component?.Entity!==namespaced('Crafting')||
+        n.data.Goal.Data?.Component?.Component!=='Action'||n.data.Goal.Data?.Category||
+        n.data.Goal.Data?.Subcategory!==namespaced(family)||n.data.Goal.Data?.UseOutputQuantity||
+        n.data.Goal.Data?.Conditions?.length)||
+        (byType.get('MasteryGuildTask')||[]).some(n=>members.some(m=>m.id===n.data.LinkedTask)&&!members.includes(n)))continue;
+      const matches=members.map(n=>steps.filter(s=>s.guildTask===n));
+      if(matches.some(s=>s.length!==1))continue;
+      const chain=matches.map(a=>a[0]);
+      const plans=chain.map((s,i)=>{
+        const goal=members[i].data.Goal, count=s.extra?.count;
+        if(s.node!==members[i]||s.extra?.goal!==goal||s.context||s.seconds!==null||
+           s.action!=='Complete objective'||s.phase!=='Pre-Guild training'||
+           count!==goal.Data.MaxProgress-(i?members[i-1].data.Goal.Data.MaxProgress:0))return null;
+        return separateJewelleryQuote(goal.Data,goal,count);
+      });
+      if(plans.some(p=>!p))continue;
+      for(let i=0;i<chain.length;i++){
+        const s=chain[i], {node,supplies,seconds}=plans[i];
+        const count=s.extra.count;
+        moving.push({...s,phase:'Mastery Guild',node,target:members[i],amount:count,seconds,
+          extra:{...s.extra,independentJewellery:{supplies}},
+          note:'Finish each linked task in order. Separate supplies: '+supplies.map(p=>
+            'mine '+p.quantity+' '+p.item.name+' and make '+p.required+' '+p.product.name).join('; ')+
+            '. Then craft '+count+' × '+node.name+'. Quantities do not assume preservation or use stock reserved for other steps.'});
+      }
+    }
+    if(moving.length){
+      const ids=new Set(moving.map(s=>s.guildTask.id));
+      for(let i=steps.length-1;i>=0;i--)if(steps[i].guildTask&&ids.has(steps[i].guildTask.id))steps.splice(i,1);
+      steps.push(...moving);
+      unknown-=moving.length;
+      steps.forEach((s,i)=>s.number=i+1);
+    }
+  }
   if(questOnDemand){
     phase='Remaining quests';
     // Complete everything still pending in native story order; any objective
