@@ -212,6 +212,65 @@ function* completionRoutePlan(save,profile,done,priority) {
   const stat=(map,statistic,key,id)=>qty(map,id)+(profile?.statistic({Statistic:namespaced(statistic),[key]:id})||0);
   const totalNodeKind=d=>d?.Statistic===namespaced('AstrologyTotalMajorNodesUnlocked')?'Major':
     d?.Statistic===namespaced('AstrologyTotalMinorNodesUnlocked')?'Minor':null;
+  const exactTechBounds=Array.from({length:40},(_,i)=>{
+    const l=i+1,x=Math.pow(2,1/3.25);
+    return Math.floor((l*l-l+600*(Math.pow(2,l/3.25)-x)/(x-1))/6);
+  });
+  function exactTechniqueXP(){
+    const total=new Map(save?.techniques||[]);
+    for(const step of steps){
+      const {action,node:course,target:path,amount,seconds}=step;
+      if(!/^Train .+ on Simple Path$/.test(action)||!(seconds>0&&Number.isFinite(seconds))||
+        course?.type!=='AgilityCourse'||!course.data.GivesTechniqueXP||path?.type!=='AgilityCoursePath'||
+        !course.data.Paths?.includes(path.id)||!Number.isSafeInteger(amount)||amount<=0||!(path.data.BaseTechniqueExperience>0))continue;
+      const ob=path.data.Obstacles.map(id=>publicNode('AgilityObstacle',id)?.data);
+      const technique=ob[0]?.Technique;
+      if(!technique||ob.some(o=>o?.Technique!==technique||o.IsTrap))continue;
+      total.set(technique,qty(total,technique)+amount*path.data.BaseTechniqueExperience);
+    }
+    return total;
+  }
+  function exactTechniqueLevel(total,name){
+    return Math.max(1,exactTechBounds.filter(v=>v<=qty(total,name)).length);
+  }
+  function safeAgilityPath(total,filter){
+    return (byType.get('AgilityCourse')||[]).flatMap(course=>{
+      if(course.data.EntryCost||!completionRouteGates(course).every(group=>group.some(r=>test(r,course))))return [];
+      return (course.data.Paths||[]).flatMap(id=>{
+        const path=publicNode('AgilityCoursePath',id);
+        if(!path||!filter(path,course)||!completionRouteGates(path).every(group=>group.some(r=>test(r,path))))return [];
+        const ob=path.data.Obstacles.map(id=>publicNode('AgilityObstacle',id)?.data);
+        if(!ob.length||ob.some(o=>!o||o.IsTrap||!o.Technique||!(o.BaseInterval>0)||
+          exactTechniqueLevel(total,o.Technique)<o.Difficulty+1))return [];
+        return [{course,path,seconds:ob.reduce((sum,o)=>sum+o.BaseInterval,0)/1000,techniques:ob.map(o=>o.Technique)}];
+      });
+    });
+  }
+  function fundTechnique(node,target){
+    if(!node||!Number.isInteger(target)||target<1||target>40)return false;
+    const total=exactTechniqueXP(), name=node.id, want=exactTechBounds[target-1];
+    let earned=qty(total,name), plan=[];
+    while(earned<want){
+      total.set(name,earned);
+      const l=exactTechniqueLevel(total,name), upper=Math.min(want,exactTechBounds[l]);
+      const best=safeAgilityPath(total,(path,course)=>course.data.GivesTechniqueXP&&
+          bare(path.id).endsWith('SimplePath')&&path.data.BaseTechniqueExperience>0)
+        .filter(row=>row.techniques.every(t=>t===name))
+        .map(row=>{
+          const count=Math.ceil((upper-earned)/row.path.data.BaseTechniqueExperience);
+          return {...row,count,cost:count*row.seconds,rate:row.seconds/row.path.data.BaseTechniqueExperience};
+        }).filter(row=>row.count>0).sort((a,b)=>a.cost-b.cost||a.rate-b.rate)[0];
+      if(!best||!Number.isFinite(best.cost)||plan.length>40)return false;
+      plan.push(best);
+      earned+=best.count*best.path.data.BaseTechniqueExperience;
+    }
+    for(const row of plan)add('Train '+node.name+' on Simple Path',row.course,{target:row.path,amount:row.count,seconds:row.cost,
+      extra:{technique:node.name,targetLevel:target,exactNoTrap:true},
+      note:'Run this unlocked Simple Path with the starting technique already at the required level. No traps, entry fee or unsafe rolls at these levels. Continue until the actual technique target.'});
+    techniqueLevel.set(name,Math.max(qty(techniqueLevel,name),target));
+    if(plan.length)state++;
+    return true;
+  }
   function test(req,n) {
     const d=req.Data||{}, t=bare(req.Type);
     if (t==='Level') return level(d.Component?.Entity)>=(d.Level||1);
@@ -565,6 +624,8 @@ function* completionRoutePlan(save,profile,done,priority) {
           state++;return;
         }
       }
+      if(features.includes('native-agility-climbing40-paid')&&bare(d.Technique)==='Climbing'&&d.Level===40&&
+        bare(d.Component?.Entity)==='Agility'&&fundTechnique(target,d.Level))return;
       const course=courses[0];
       if(target){
         add('Train '+target.name+' to '+d.Level,target,{target:course,extra:{skill:'Agility'},
