@@ -1,3 +1,32 @@
+// Native reward roll per completed rock: optional +1, then double, then
+// Shatter triple. Shatter does not change the probability of breaking a rock.
+function completionMiningQuantityDistribution(base,additional,doubling,shatter){
+  const clamp=x=>Math.min(1,Math.max(0,x));
+  const p=[additional,doubling,shatter].map(clamp), masses=new Map();
+  for(let bit=0;bit<8;bit++){
+    const [a,d,s]=p.map((_,i)=>Boolean(bit&(1<<i)));
+    const n=(base+Number(a))*(d?2:1)*(s?3:1);
+    const mass=p.reduce((v,prob,i)=>v*(bit&(1<<i)?prob:1-prob),1);
+    if(mass>0)masses.set(n,(masses.get(n)||0)+mass);
+  }
+  return masses;
+}
+function completionMiningExpectedBreaks(quantity,dist){
+  if(!Number.isSafeInteger(quantity)||quantity<0||quantity>2000000)return null;
+  const nonzero=[...dist].filter(([n,p])=>n>0&&p>0);
+  const mayProduce=nonzero.reduce((sum,[,p])=>sum+p,0);
+  if(!mayProduce)return null;
+  if(nonzero.length===1)return Math.ceil(quantity/nonzero[0][0])/mayProduce;
+  // Only the last max-yield states are ever read by the recurrence.
+  const span=1+Math.min(quantity,Math.max(...nonzero.map(([n])=>n)));
+  const mean=new Float64Array(span);
+  for(let i=1;i<=quantity;i++){
+    let tail=0;
+    for(const [n,p] of nonzero)if(n<i)tail+=p*mean[(i-n)%span];
+    mean[i%span]=(1+tail)/mayProduce;
+  }
+  return mean[quantity%span];
+}
 /* Plan the playable build in order. Random goals are stop conditions, never promised drops. */
 function completionRouteData() {
   if (completionRouteData.cached) return completionRouteData.cached;
@@ -1274,7 +1303,11 @@ function* completionRoutePlan(save,profile,done,priority) {
       return {flat:values.FlatSpecialProductChance||0,relative:values.IncreasedSpecialProductChance||0,quantity:values.FlatSpecialProductQuantity||0};
     };
     const rolls=dropAdjustedRolls(method,rate,rate.specialFlat!=null?specialMods:undefined);
-    const doubles=['FishingRecipe','WoodcuttingRecipe','ThievingRecipe'].includes(kind)?probability(mods.DoublingChance||0):0;
+    const miningSecondary=kind==='MiningRecipe'&&
+      ['StoneItem','EssenceItem','BarItem','RandomProductsPerHit'].includes(property);
+    const actionMods=miningSecondary?bonusesFor(node,skill):mods;
+    const doubles=(miningSecondary||['FishingRecipe','WoodcuttingRecipe','ThievingRecipe'].includes(kind))?
+      probability(actionMods.DoublingChance||0):0;
     const stealth=kind==='ThievingRecipe'?thievingTiming(node,level(skill),mods):null;
     const fortune=stealth?(mods.FlatFortune||0)+(stealth.chance<1?(mods.FlatFortuneUnderSuccess||0):0):0;
     const quantity=kind==='WoodcuttingRecipe'?(hit?mods.FlatOnHitItemQuantity:cut?mods.FlatOnCutItemQuantity:
@@ -1338,7 +1371,13 @@ function* completionRoutePlan(save,profile,done,priority) {
         }
       }
       if(mill&&node.data.Product.Item===item.id){actions=Math.ceil(count/mill.quantity);per=1;}
-      if(mine?.quantity>0&&count>1)actions=Math.ceil(count/mine.quantity);
+      if(mine?.quantity>0){
+        const base=Math.max(0,(node.data.Product?.Quantity||0)+Math.trunc(mods.FlatProductQuantity||0));
+        const samples=completionMiningQuantityDistribution(base,mods.AdditionalProductQuantityChance||0,
+          mods.DoublingChance||0,mods.ShatterChance||0);
+        const exactSamples=completionMiningExpectedBreaks(count,samples);
+        actions=exactSamples??Math.ceil(count/mine.quantity);
+      }
       if(node.type==='ShopPurchase'&&node.data.DefaultBuyLimit&&actions>node.data.DefaultBuyLimit-qty(purchased,node.id))return null;
       const fromDrop=method?.min?(method.min+(method.max||method.min))/2:null;
       const hitSeconds=/per hit/.test(method?.name||'')?Math.max(.25,
