@@ -468,8 +468,8 @@ function publicItem(n) {
   }
   const open=cap['MelvorBase:Openable'];
   if (open && (open.AlwaysDrops?.length || open.DropTable?.length)) sections.push({id:'contents',title:'Contents',body:
-    (open.AlwaysDrops?.length ? '<h3>Guaranteed Contents</h3>' + publicRows(open.AlwaysDrops,n) : '') +
-    (open.DropTable?.length ? '<h3>Random Contents</h3>' + publicLootTables([{Chance:1,Table:open.DropTable}],n) : '')});
+    (open.AlwaysDrops?.length ? '<h3>Always Drops</h3>' + publicRows(open.AlwaysDrops,n) : '') +
+    (open.DropTable?.length ? publicLootTables([{Chance:1,Table:open.DropTable}],n) : '')});
   const tasks=entityV2Tasks(n); if(tasks)sections.push(tasks);
   const dropSources=dropEstimateSources(refs.filter(r => publicLinkable(r.from) && !/Task|Quest/.test(r.from.type) &&
     (r.role==='source' || r.from.type==='MiningRecipe' && ['BarItem','StoneItem','EssenceItem'].includes(r.path[0]))));
