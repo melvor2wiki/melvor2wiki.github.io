@@ -4111,13 +4111,64 @@ function* completionRoutePlan(save,profile,done,priority) {
       };
       const funding=coins=>{
         if(!coins)return {seconds:0,count:0};
-        return ['Stone','CopperOre','IronOre','SilverOre','GoldOre','MithrilOre','AdamantiteOre',
+        const sources=['Stone','CopperOre','IronOre','SilverOre','GoldOre','MithrilOre','AdamantiteOre',
            'RuniteOre','DawnsteelOre','DragoniteOre','UncutDiamond','UncutJadestone']
           .flatMap(id=>{
             const item=publicNode('Item',id), sale=item?.data.SellsFor;
             const q=sale?.Currency===cash&&sale.Quantity>0?mine(item.id,Math.ceil(coins/sale.Quantity)):null;
             return q?[q]:[];
-          }).sort((a,b)=>a.seconds-b.seconds||a.item.id.localeCompare(b.item.id))[0]||null;
+          });
+        if(features.includes('native-smithing-gold-sources')){
+          for(const [type,skill] of [['FishingRecipe','Fishing'],['WoodcuttingRecipe','Woodcutting']]){
+            for(const node of byType.get(type)||[]){
+              if(!unlocked(node)||moneyRecurringInputs(node)?.length!==0||inputs(node).Currencies?.length)continue;
+              for(const p of skill==='Fishing'?(node.data.RandomProducts||[]):(node.data.Product?[node.data.Product]:[])){
+                const item=publicNode('Item',p.Item), sale=item?.data.SellsFor;
+                if(sale?.Currency!==cash||!(sale.Quantity>0))continue;
+                const count=Math.ceil(coins/sale.Quantity);
+                const r=candidatesFor(item.id,skill).find(s=>s.node===node&&
+                   (skill==='Fishing'?s.method?.roll==='main catch':s.method?.roll==='Product'));
+                const q=r&&itemOption(item,count,skill,new Set(),r);
+                if(q?.seconds>0&&Number.isFinite(q.seconds)&&q.actions>0)sources.push({item,node,count,seconds:q.seconds,focus:q.focus});
+              }
+            }
+          }
+          for(const node of byType.get('ThievingRecipe')||[]){
+            const cfg=node.data;
+            if(!unlocked(node)||!['NPC','Stall','Heist'].includes(bare(cfg.RecipeType))||
+               moneyRecurringInputs(node)?.length!==0||cfg.Ingredients?.Currencies?.length)continue;
+            const v=bonusesFor(node,'Thieving');
+            const t=thievingTiming(node,level('Thieving'),{...v,
+               FlatInterval:(v.FlatInterval||0)+(v.GlobalFlatActionInterval||0),
+               PercentInterval:(v.PercentInterval||0)+(v.GlobalPercentActionInterval||0)});
+            if(!(t.seconds>0&&t.wins>0)||t.chance<1&&!(v.DamageAvoidanceChance>=1))continue;
+            const c=cfg.CurrencyReward, clamp=x=>Math.min(1,Math.max(0,x));
+            let meanGold=0,maxGold=0;
+            if(c?.Currency===cash&&Number.isSafeInteger(c.MinQuantity)&&Number.isSafeInteger(c.MaxQuantity)&&
+                 c.MaxQuantity>=c.MinQuantity&&c.MaxQuantity-c.MinQuantity<=10000){
+              for(let i=c.MinQuantity;i<=c.MaxQuantity;i++){
+                const v1=Math.max(0,Math.floor((i+(v.FlatCurrencyReward||0))*(1+(v.PercentCurrencyReward||0))));
+                meanGold+=v1/(c.MaxQuantity-c.MinQuantity+1);maxGold=Math.max(maxGold,v1);
+              }
+              meanGold*=clamp(cfg.BaseCurrencyLootChance*(1+(v.PercentCurrencyLootChance||0)));
+            }
+            const maxStages=Math.max(1,cfg.Stages+Math.trunc(v.FlatStages||0));
+            const fortune=(v.FlatFortune||0)+(t.chance<1?v.FlatFortuneUnderSuccess||0:0), double=clamp(v.DoublingChance||0);
+            const common=cfg.CommonDropTable||[];
+            const price=item=>{
+              const n=publicNode('Item',item), c=n?.data.SellsFor;
+              return c?.Currency===cash&&c.Quantity>0&&!n.data.IgnoreCompletion?c.Quantity:0;
+            };
+            const meanLoot=moneyWeighted(common,fortune,price)*(1+double)*
+              clamp((cfg.BaseCommonLootChance||0)*(1+(v.PercentCommonLootChance||0)));
+            const maxLoot=Math.max(0,...common.map(r=>Math.floor((r.MaxQuantity??r.Quantity??1)*(1+fortune/100))*
+                 (double>0?2:1)*price(r.Item)));
+            const mean=t.wins*(meanGold+meanLoot), ceiling=maxStages*(maxGold+maxLoot);
+            if(mean>0&&ceiling>0&&Number.isFinite(ceiling))sources.push({type:'pickpocket',node,coins,
+               seconds:(coins+Math.max(0,ceiling-1))*t.seconds/mean,meanGPPerAction:mean,guaranteedNoDamage:true});
+          }
+        }
+        return sources.sort((a,b)=>a.seconds-b.seconds||(a.node||a.rock).id.localeCompare((b.node||b.rock).id))[0]||null;
       };
       const planned=new Set(paidSkipAnvils), candidates=[], gains={};
       const allowMods=new Set(['SkipStepChance','DoublingChance','PreservationChance']);
@@ -4191,8 +4242,11 @@ function* completionRoutePlan(save,profile,done,priority) {
         add('Skip Smithing steps',q.v.node,{target:owner,amount:count,seconds:q.plan.prep+upper*q.dt+materials.seconds,
            extra:{goal,count,smithSkip:{chance:q.p,expectedSkipsPerCraft:q.events,meanCraftsUpper:upper,bars,
              materials,prep:q.plan}},
-           note:(q.plan.buys.length?'Gather and sell '+q.plan.funds.count+' '+q.plan.funds.item.name+
-             '; make '+costText(q.plan.metal)+' and buy '+q.plan.buys.map(n=>n.name).join(' → ')+'. ':
+           note:(q.plan.buys.length?(q.plan.funds.type==='pickpocket'?
+             'Build the coin reserve at '+q.plan.funds.node.name+' by keeping direct GP and selling the common loot from this extra batch. ':
+             'Gather and sell '+q.plan.funds.count+' '+q.plan.funds.item.name+' at '+
+             (q.plan.funds.node||q.plan.funds.rock).name+(q.plan.funds.focus?' (set that priority catch). ':'. '))+
+             'Then make '+costText(q.plan.metal)+' and buy '+q.plan.buys.map(n=>n.name).join(' → ')+'. ':
              paidSkipAnvils.size?'Keep the previously purchased anvil upgrades. ':'')+
              'Gather and smelt about '+bars+' Copper Bars, then run this recipe until the Guild counter updates. '+
              'This is an expected supply estimate using known forging bonuses; restock if needed.'});
@@ -4309,6 +4363,119 @@ function* completionRoutePlan(save,profile,done,priority) {
               (pick.reserve?'Fish at Pebble Bank (roughly '+pick.quote.rawCount+' Raw Trout) and cook at least '+pick.reserve+
               ' Trout first; check and refill if needed. ':'No replacement food was used in the sampled trials. ')+
               'Includes full rune costs for the highest cast count in 64 completed trials with slime healing and the area slow. Check actual runes and kills; not an idle guarantee.'});
+          return false;
+        }
+      }
+    }
+    if(steps.length===entrySteps&&features.includes('native-funded-magic-creeper-kill-stop')&&features.includes('native-creeper-standalone')&&t==='CombatKillEnemy'&&owner===activeGuild&&
+      ['MagicTask51','MagicTask52','MagicTask53'].includes(bare(owner.id))&&
+      !owner.data.TriggerGoal&&!owner.data.ConditionGoal&&d.Component?.Entity===namespaced('Combat')&&d.Component.Component==='Action'&&
+      d.PlayerCombatStyle===namespaced('Magic')&&!d.PlayerStance&&!d.Enemy&&Number.isInteger(count)&&count>0&&count<=1600&&
+      clauses.length===2&&simpleCombat) {
+      const n=namespaced, area=publicNode('CombatArea','GreenMangroves');
+      const group=['CreeperVines','Magic',30,39];
+      const enemy=publicNode('Enemy',group[0]), stats=payload.monsters.enemies[group[0]];
+      const cap=clause('EnemyCombatLevelCondition'), opposite=clause('CharacterUsingCombatStyle');
+      const ready=x=>x&&completionRouteGates(x).every(g=>g.some(r=>test(r,x)));
+      const exact=cap?.Component?.Entity===n('Combat')&&cap.Component.Component==='Enemy'&&
+        opposite?.Component?.Entity===n('Combat')&&opposite.Component.Component==='Enemy'&&opposite.Style===n(group[1])&&
+        cap.MinCombatLevel===group[2]&&cap.MaxCombatLevel===group[3]&&stats.combatLevel>=group[2]&&stats.combatLevel<=group[3]&&
+        publicNode('AttackStance',enemy?.data.Stances[0]?.Stance)?.data.CombatStyle===opposite.Style;
+      const source=(item,wanted,node,skill)=>{
+        const matches=item&&node?candidatesFor(item.id,skill).filter(x=>x.node===node):[];
+        return matches.length===1?itemOption(item,wanted,skill,new Set(),matches[0]):null;
+      };
+      const trout=publicNode('Item','Trout'), raw=publicNode('Item','RawTrout'),
+        stove=publicNode('CookingRecipe','Trout'), spot=publicNode('FishingRecipe','PebbleBank');
+      const meals=reserve=>{
+        if(!reserve)return {seconds:0,rawCount:0};
+        if(!ready(spot)||!ready(stove)||!ready(trout)||inputs(spot).Items?.length||inputs(spot).Currencies?.length||
+          stove.data.Ingredients?.Items?.length!==1||stove.data.Ingredients.Items[0].Item!==raw?.id||
+          stove.data.Ingredients.Items[0].Quantity!==1||stove.data.Ingredients.Currencies?.length)return null;
+        const cook=source(trout,reserve,stove,'Cooking'),rawCount=Math.ceil(cook?.actions||0);
+        const fish=rawCount?source(raw,rawCount,spot,'Fishing'):null;
+        return cook?.seconds>0&&fish?.seconds>0&&Number.isFinite(cook.seconds+fish.seconds)?
+          {rawCount,seconds:cook.seconds+fish.seconds}:null;
+      };
+      const fundedRunes=(spell,casts)=>{
+        const needed=new Map();
+        for(const row of spell.data.RuneCosts||[]){
+          if(!Number.isInteger(row.Quantity)||row.Quantity<=0||!row.Item)return null;
+          needed.set(row.Item,(needed.get(row.Item)||0)+row.Quantity*casts);
+        }
+        if(!needed.size)return null;
+        const paid=[],essence=new Map();
+        let seconds=0;
+        for(const [id,count] of needed){
+          const item=publicNode('Item',id), recipe=publicNode('ArtisanRecipe',id);
+          const raw=recipe?.data.Ingredients?.Items;
+          if(!ready(recipe)||!ready(item)||raw?.length!==1||recipe.data.Ingredients.Currencies?.length||
+            !['RuneEssence','AttunedEssence','PureEssence'].includes(bare(raw[0].Item))||
+            !Number.isInteger(raw[0].Quantity)||raw[0].Quantity<=0||
+            recipe.data.Products?.length!==1||recipe.data.Products[0].Item!==id||recipe.data.Products[0].Chance!==1)return null;
+          const quote=source(item,count,recipe,'Runecrafting');
+          if(!(quote?.seconds>0)||!Number.isFinite(quote.seconds)||!(quote.actions>0))return null;
+          const load=Math.ceil(quote.actions)*raw[0].Quantity;
+          essence.set(raw[0].Item,(essence.get(raw[0].Item)||0)+load);
+          paid.push({item,count,recipe});seconds+=quote.seconds;
+        }
+        const mined=[];
+        for(const [id,count] of essence){
+          const item=publicNode('Item',id), node=publicNode('MiningRecipe',id);
+          if(!ready(item)||!ready(node)||inputs(node).Items?.length||inputs(node).Currencies?.length)return null;
+          const quote=source(item,count,node,'Mining');
+          if(!(quote?.seconds>0)||!Number.isFinite(quote.seconds))return null;
+          seconds+=quote.seconds;mined.push({item,node,count});
+        }
+        return {paid,mined,seconds};
+      };
+      if(exact&&ready(enemy)&&ready(area)&&area.data.Enemies.includes(enemy.id)&&completionCreeperEnsnare(enemy,area)){
+        const configs=new Set();
+        const candidates=[true,'minimal','offensive'].flatMap(mode=>
+          setupFor(enemy,area,n('Magic'),null,null,false,0,mode,
+            mode==='offensive'?'dungeon-offensive':'dungeon-creeper',true).slice(0,8).map(player=>({player})));
+        const quotes=candidates.flatMap(({player:original})=>{
+          const input=original.input;
+          if(input.prayer||input.prayer2||input.utilities?.length||!ready(input.spell)||input.spell.data.AttackOverride||original.ammo||
+            !input.equipment.every(item=>ready(item)&&(qty(stock,item.id)>0||equipped.has(item.id)))||
+            input.stance.data.CombatStyle!==n('Magic'))return [];
+          // Retest the selected staff with more than just the highest apparent
+          // spell; rune cost and payable essence can decide the winner.
+          const spells=[...new Set([input.spell,...['AirStrike','FireStrike','AirBlast','FireBlast','AirWave','FireWave'].map(id=>publicNode('MagicSpell',id))])];
+          return spells.filter(spell=>ready(spell)&&!spell.data.AttackOverride).flatMap(spell=>{
+            const config=JSON.stringify([input.stance.id,spell.id,input.equipment.map(x=>x.id).sort()]);
+            if(configs.has(config))return [];
+            configs.add(config);
+            if(!fundedRunes(spell,1))return [];
+            return [null,...(ready(trout)&&ready(spot)&&ready(stove)?[trout]:[])].flatMap(food=>{
+              const player=combatPlannerBuild({...input,tier:1,food,spell});
+              if(player.invalid.length||player.unsupported.size||player.ammo)return [];
+              const first=combatPlannerFight(enemy,area,player,8,48172,600,{creeperEnsnare:true}), k=first?.kills;
+              if(!(k>0)||first.deaths)return [];
+              const horizon=Math.max(600,Math.ceil(1.5*count/k)*600);
+              if(horizon>48000)return [];
+              const sim=combatPlannerFight(enemy,area,player,64,48172,horizon,{creeperEnsnare:true,
+                completionGoal:{type:'CombatKillEnemy',count,traceSwings:true}});
+              if(sim?.completions!==64||sim.deaths!==0||sim.kills!==count||!Number.isInteger(sim.maxSwings)||sim.maxSwings<=0)return [];
+              const reserve=Math.ceil(sim.maxFood||0), quote=meals(reserve), runes=fundedRunes(spell,sim.maxSwings);
+              if(!quote||!runes||(reserve&&food!==trout))return [];
+              return [{player,spell,sim,horizon,reserve,quote,runes,total:sim.time+quote.seconds+runes.seconds}];
+            });
+          });
+        }).sort((a,b)=>a.total-b.total);
+        const pick=quotes[0];
+        if(pick){
+          const names=rows=>rows.map(x=>x.count+' '+x.item.name).join(' + ');
+          add('Complete objective',enemy,{target:owner,seconds:pick.total,extra:{goal,count,area,style:n('Magic'),
+            stance:pick.player.input.stance,combat:pick.player.input,combatGear:[...pick.player.input.slots.values()],
+            creeperMagicFundedKills:{trialHorizon:pick.horizon,trials:64,deaths:0,kills:count,battleSeconds:pick.sim.time,
+              prepSeconds:pick.quote.seconds+pick.runes.seconds,casts:pick.sim.maxSwings,runes:pick.runes.paid,
+              essence:pick.runes.mined,trout:pick.reserve,rawTrout:pick.quote.rawCount}},
+            note:'Finish the linked Guild objective and check remaining progress. Mine '+names(pick.runes.mined)+
+              ', craft '+names(pick.runes.paid)+' and use '+pick.spell.name+' with the listed owned gear. '+
+              (pick.reserve?'Fish at Pebble Bank (roughly '+pick.quote.rawCount+' Raw Trout) and cook at least '+pick.reserve+
+              ' Trout first; check and refill if needed. ':'No replacement food was used in the sampled trials. ')+
+              'Includes full rune costs for the highest cast count in 64 completed trials with Creeper Vines’ native on-hit slow. Check actual runes and kills; not an idle guarantee.'});
           return false;
         }
       }
