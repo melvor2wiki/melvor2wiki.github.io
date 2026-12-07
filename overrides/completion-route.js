@@ -4696,6 +4696,134 @@ function reserveActions(hits,p,missBudget) {
         return false;
       }
     }
+    function stoneArrowBudget(shots,{minimumFeathers=40,featherChance=.5,missBudget=1/600}={}){
+  if(!Number.isSafeInteger(shots)||shots<1||shots>1000000||!Number.isSafeInteger(minimumFeathers)||minimumFeathers<1)
+    throw new RangeError("shots or feather quantity");
+  const arrows=Math.ceil(shots/4), blanks=Math.ceil(4*arrows/10), tips=Math.ceil(4*arrows/10);
+  const logs=Math.ceil(10*blanks/20), stone=2*tips, feathers=blanks;
+  const featherDrops=Math.ceil(feathers/minimumFeathers);
+  const failReserve=reserveActions(featherDrops,featherChance,missBudget);
+  if (!(failReserve>0))return null;
+  return {shots, arrows, arrowCount:4*arrows, blanks, tips, logs, stone, feathers,
+    featherDrops, chickenKillBudget: failReserve+featherDrops-1, missBudget};
+}
+    if(steps.length===entrySteps&&features.includes('native-funded-ranged-creeper-kill-stop')&&t==='CombatKillEnemy'&&owner===activeGuild&&
+      ['RangedTask15','RangedTask16','RangedTask17'].includes(bare(owner.id))&&!owner.data.TriggerGoal&&!owner.data.ConditionGoal&&
+      d.Component?.Entity===namespaced('Combat')&&d.Component.Component==='Action'&&d.PlayerCombatStyle===namespaced('Ranged')&&
+      !d.Enemy&&!d.PlayerStance&&clauses.length===2&&simpleCombat&&Number.isSafeInteger(count)&&count>0&&count<=1500){
+      const n=namespaced,e=publicNode('Enemy','CreeperVines'), a=publicNode('CombatArea','GreenMangroves'),
+        chicken=publicNode('Enemy','GiantChicken'), farm=publicNode('CombatArea','CorruptedFarmlands'),
+        ammo=publicNode('Item','StoneArrows'), trout=publicNode('Item','Trout'), raw=publicNode('Item','RawTrout'),
+        stove=publicNode('CookingRecipe','Trout'), spot=publicNode('FishingRecipe','PebbleBank'),
+        stone=publicNode('MiningRecipe','Stone'),tree=publicNode('WoodcuttingRecipe','NormalTree');
+      const unlocked=x=>x&&completionRouteGates(x).every(g=>g.some(req=>test(req,x)));
+      const cap=clause('EnemyCombatLevelCondition'), opposite=clause('CharacterUsingCombatStyle'),
+        levelBand=payload.monsters.enemies.CreeperVines.combatLevel;
+      const styleValid=cap?.Component?.Entity===n('Combat')&&cap.Component.Component==='Enemy'&&
+        cap.MinCombatLevel===30&&cap.MaxCombatLevel===39&&levelBand>=30&&levelBand<=39&&
+        opposite?.Component?.Entity===n('Combat')&&opposite.Component.Component==='Enemy'&&opposite.Style===n('Magic')&&
+        publicNode('AttackStance',e?.data.Stances[0]?.Stance)?.data.CombatStyle===opposite.Style;
+      const source=(node,id,wanted,skill)=> {
+        if(!unlocked(node)||!unlocked(publicNode('Item',id)))return null;
+        const matching=candidatesFor(n(id),skill).filter(x=>x.node===node);
+        if(matching.length!==1)return null;
+        const q=itemOption(publicNode('Item',id),wanted,skill,new Set(),matching[0]);
+        return q?.seconds>0&&Number.isFinite(q.seconds)&&q.actions>0?q:null;
+      };
+      const haul=r=>{
+        if(!r)return {seconds:0,rawCount:0};
+        if(!unlocked(stove)||!unlocked(spot)||!unlocked(trout)||inputs(spot).Items?.length||inputs(spot).Currencies?.length||
+          inputs(stove).Items?.length!==1||inputs(stove).Items[0].Item!==raw?.id||inputs(stove).Items[0].Quantity!==1||
+          inputs(stove).Currencies?.length)return null;
+        const prep=source(stove,'Trout',r,'Cooking'), rawCount=Math.ceil(prep?.actions||0),
+          f=rawCount?source(spot,'RawTrout',rawCount,'Fishing'):null;
+        return prep&&f?{seconds:prep.seconds+f.seconds,rawCount}:null;
+      };
+      const craft=(id,wanted,skill,output,ingredients)=>{
+        const node=publicNode('ArtisanRecipe',id), rec=node?.data.Products?.[0], cost=node&&inputs(node);
+        if(!unlocked(node)||skillFor(node)!==skill||node.data.Steps!==(['StoneArrows','StoneArrowtips'].includes(id)?2:1)||node.data.Products?.length!==1||rec.Item!==n(id)||
+          rec.Chance!==1||rec.Quantity!==output||cost.Currencies?.length||cost.Items?.length!==ingredients.length||
+          !ingredients.every(([id,qty])=>cost.Items.some(row=>row.Item===n(id)&&row.Quantity===qty)))return null;
+        const a=actionStats(node);
+        return a.seconds>0&&Number.isFinite(a.seconds)?{node,seconds:a.seconds*wanted}:null;
+      };
+      const untouched=chicken?.data.Drops?.ItemTables, table=untouched?.length===1&&untouched[0];
+      const feathers=table?.Table.find(row=>row.Item===n('Feathers'));
+      const exactFuel=table?.Chance===1&&table.Table.length===2&&feathers?.MinQuantity===40&&feathers.MaxQuantity===70&&
+        feathers.Weight>0&&table.Table.every(row=>row.Weight===feathers.Weight)&&chicken.data.Passives?.length===0;
+      const cheapSupply=!inputs(tree).Items?.length&&!inputs(tree).Currencies?.length&&
+        !inputs(stone).Items?.length&&!inputs(stone).Currencies?.length&&tree.data.Product?.Item===n('NormalLog')&&
+        stone.data.Product?.Item===n('Stone');
+      if(styleValid&&exactFuel&&cheapSupply&&unlocked(ammo)&&unlocked(e)&&unlocked(a)&&a.data.Enemies.includes(e.id)&&
+        unlocked(chicken)&&unlocked(farm)&&farm.data.Enemies.includes(chicken.id)&&completionCreeperEnsnare(e,a)){
+        const candidates=(target,place,style,ammunition=null)=>{
+          const seen=new Set();
+          return [true,'minimal','offensive'].flatMap(mode=>setupFor(target,place,n(style),null,null,false,0,mode,'dungeon-creeper',true).slice(0,8))
+            .flatMap(original=>{
+              const i=original.input, slots=new Map(i.slots);
+              if(i.prayer||i.prayer2||i.spell||i.utilities?.length||original.runes.length||original.style!==style)return [];
+              if(ammunition){if(!original.ammo||combatEquipCap(original.ammo)?.AmmoType!==n('Arrows'))return [];slots.set(n('Ammo'),ammunition);}
+              else if(original.ammo)return [];
+              const equipment=[...slots.values()];
+              if(equipment.some(item=>!unlocked(item)||(item!==ammunition&&qty(stock,item.id)<1&&!equipped.has(item.id))))return [];
+              const cfg=JSON.stringify([i.stance.id,equipment.map(x=>x.id).sort()]);
+              if(seen.has(cfg))return [];seen.add(cfg);
+              return [null,...(unlocked(stove)&&unlocked(spot)&&unlocked(trout)?[trout]:[])].flatMap(food=>{
+                const player=combatPlannerBuild({...i,slots,equipment,tier:1,food});
+                if(player.invalid.length||player.unsupported.size||player.ammo!==ammunition||player.runes.length)return [];
+                const first=combatPlannerFight(target,place,player,8,48172,600,{creeperEnsnare:target===e});
+                return first?.kills>0&&!first.deaths?[{player,k:first.kills}]:[];
+              });
+            });
+        };
+        const battle=(target,place,offer,k,trace)=>{
+          const horizon=Math.max(600,600*Math.ceil(1.7*k/offer.k));
+          if(horizon>48000)return null;
+          const fight=combatPlannerFight(target,place,offer.player,64,48172,horizon,{creeperEnsnare:target===e,
+            completionGoal:{type:'CombatKillEnemy',count:k,traceSwings:trace}});
+          if(fight?.completions!==64||fight.deaths!==0||fight.kills!==k||!(fight.time>0))return null;
+          const food=Math.ceil(fight.maxFood||0), quote=haul(food);
+          return quote?{fight,horizon,food,quote,player:offer.player,total:fight.time+quote.seconds}:null;
+        };
+        const suppliers=candidates(chicken,farm,'Melee');
+        const supplyCache=new Map();
+        const supply=k=>{
+          if(!supplyCache.has(k))supplyCache.set(k,suppliers.map(x=>battle(chicken,farm,x,k,false)).filter(Boolean)
+             .sort((x,y)=>x.total-y.total)[0]||null);
+          return supplyCache.get(k);
+        };
+        const best=candidates(e,a,'Ranged',ammo).flatMap(x=>{
+          const plan=battle(e,a,x,count,true);
+          if(!plan||!Number.isSafeInteger(plan.fight.maxSwings)||plan.fight.maxSwings<1)return [];
+          const q=stoneArrowBudget(plan.fight.maxSwings);
+          if(!q)return [];
+          const components=[craft('StoneArrows',q.arrows,'Fletching',4,[['StoneArrowtips',4],['HeadlessArrows',4]]),
+            craft('StoneArrowtips',q.tips,'Smithing',10,[['Stone',2]]),
+            craft('HeadlessArrows',q.blanks,'Fletching',10,[['ArrowShaft',10],['Feathers',1]]),
+            craft('ArrowShaft',q.logs,'Fletching',20,[['NormalLog',1]]),
+            source(stone,'Stone',q.stone,'Mining'),source(tree,'NormalLog',q.logs,'Woodcutting')];
+          if(components.some(y=>!y))return [];
+          const seller=supply(q.chickenKillBudget);
+          if(!seller)return [];
+          const paid=components.reduce((s,p)=>s+p.seconds,0)+seller.total;
+          return [{plan,q,seller,paid,total:plan.total+paid}];
+        }).sort((x,y)=>x.total-y.total)[0];
+        if(best){
+          const {plan,q,seller,paid,total}=best;
+          add('Complete objective',e,{target:owner,seconds:total,extra:{goal,count,area:a,style:n('Ranged'),
+            stance:plan.player.input.stance,combat:plan.player.input,combatGear:[...plan.player.input.slots.values()],
+            creeperRangedFundedKills:{trialHorizon:plan.horizon,trials:64,deaths:0,kills:count,battleSeconds:plan.fight.time,
+              prepSeconds:paid+plan.quote.seconds,budget:q,supplyWeapon:seller.player.input.weapon,supplyStance:seller.player.input.stance,
+              supplyGear:[...seller.player.input.slots.values()],supplyFood:seller.food,battleFood:plan.food}},
+            note:'Make '+q.arrowCount+' Stone Arrows: mine '+q.stone+' Stone, chop '+q.logs+' Normal Logs, and collect at least '+q.feathers+
+              ' Feathers from Giant Chicken (budget '+q.chickenKillBudget+' kills with '+seller.player.input.weapon.name+
+              ', '+seller.player.input.stance.name+'). '+(seller.food||plan.food?'Cook '+(seller.food+plan.food)+
+              ' Trout first; roughly '+(seller.quote.rawCount+plan.quote.rawCount)+' Raw Trout at Pebble Bank. ':'')+
+              'Check supplies before switching to Creeper Vines. The estimate includes its Slow effect.'});
+          return false;
+        }
+      }
+    }
     add('Complete objective',owner,{extra:{goal,count},note:'Follow the exact trigger and targets shown here.'});
   }
   function shopPurchase(node,count=node.data.DefaultBuyLimit||1,payback=null) {
