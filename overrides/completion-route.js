@@ -3105,9 +3105,116 @@ function* completionRoutePlan(save,profile,done,priority) {
     }
     return 0;
   }
+  function prayerTurnObjective(owner,goal,count) {
+    if(!features.includes('native-funded-prayer-guard')||owner!==activeGuild||
+       !['PrayerTask9','PrayerTask11','PrayerTask26','PrayerTask43','PrayerTask45'].includes(bare(owner.id))||owner.data.LinkedTask||owner.data.TriggerGoal||
+       !Number.isInteger(count)||count<=0||count>10000)return false;
+    const d=goal.Data||{}, conditions=d.Conditions||[], cap=conditions.find(c=>bare(c.Type)==='EnemyCombatLevelCondition')?.Data;
+    const style=conditions.find(c=>bare(c.Type)==='CharacterUsingCombatStyle')?.Data;
+    if(d.Currency!==namespaced('PrayerPoints')||d.UseBaseCost!==true||d.Component?.Entity!==namespaced('Combat')||
+      d.Component?.Component!=='Prayer'||conditions.length!==2||[cap,style].some(c=>!c||c.IsOr||c.Component?.Entity!==namespaced('Combat')||
+      c.Component.Component!=='Enemy')||!['Ranged','Magic','Melee'].includes(bare(style.Style))||cap.MaxCombatLevel!=null)return false;
+    const pinned={PrayerTask9:['BugSwarm','GreenMangroves'],PrayerTask11:['BugSwarm','GreenMangroves'],
+      PrayerTask26:['JackOLantern','CorruptedFarmlands'],PrayerTask43:['MangroveStrider','GreenMangroves'],
+      PrayerTask45:['MangroveCaterpillar','GreenMangroves']}[bare(owner.id)];
+    const target=publicNode('Enemy',pinned[0]), area=publicNode('CombatArea',pinned[1]);
+    const fuel=publicNode('Enemy','GiantChicken'), fuelArea=publicNode('CombatArea','CorruptedFarmlands');
+    const prayer=publicNode('Prayer','Guard'), bone=publicNode('Item','BigBone'), trout=publicNode('Item','Trout');
+    const raw=publicNode('Item','RawTrout'), fish=publicNode('FishingRecipe','PebbleBank'), cook=publicNode('CookingRecipe','Trout');
+    const ready=n=>n&&completionRouteGates(n).every(group=>group.some(req=>test(req,n)));
+    const simple=(e,a)=>ready(e)&&ready(a)&&!a.data.Effect&&!a.data.Darkness&&!a.data.Passives?.length&&
+      !e.data.Attacks?.length&&!e.data.Passives?.length&&!payload.monsters.enemies[bare(e.id)]?.ward&&
+      e.data.Stances?.length===1&&e.data.Stances[0].Weight>0&&a.data.Enemies.includes(e.id);
+    if(!simple(target,area)||!simple(fuel,fuelArea)||payload.monsters.enemies[bare(target.id)].combatLevel<cap.MinCombatLevel||
+      publicNode('AttackStance',target.data.Stances[0].Stance)?.data.CombatStyle!==style.Style||
+      !prayer||(prayer.data.UnlockRequirements||[]).some(req=>!test(req,prayer))||
+      prayer.data.ConsumesOn?.Type!==namespaced('AttackTurn')||prayer.data.ConsumesOn.Data?.Character?.Component!=='Enemy'||
+      prayer.data.ConsumesOn.Data.Character.Entity!==namespaced('Combat')||prayer.data.Cost?.Currency!==d.Currency||
+      prayer.data.Cost.Quantity!==1||prayer.data.Bonuses?.CombatEffect?.length||
+      !bone||bone.data.Capabilities?.[namespaced('Bury')]?.CurrencyGain?.Quantity!==6||
+      bone.data.Capabilities[namespaced('Bury')].CurrencyGain.Currency!==d.Currency||
+      !fuel.data.Drops?.FixedItems?.some(x=>x.Item===bone.id&&x.MinQuantity===1&&x.MaxQuantity===1))return false;
+    function plans(enemy,place,withPrayer){
+      const ranked=['minimal','offensive'].flatMap(mode=>setupFor(enemy,place,namespaced('Melee'),null,null,false,0,mode,true).slice(0,8));
+      const borrowed=['StoneSword','CopperSword','RuneDagger'].flatMap(id=>{
+        const item=publicNode('Item',id);
+        if(!ready(item)||(qty(stock,item.id)<1&&!equipped.has(item.id)))return [];
+        const type=publicNode('WeaponType',item.data.Capabilities?.[namespaced('Weapon')]?.Type);
+        const stance=(type?.data.Stances||[]).map(id=>publicNode('AttackStance',id)).find(s=>
+          s?.data.CombatStyle===namespaced('Melee')&&ready(s));
+        if(!stance)return [];
+        const levels=Object.fromEntries(['Attack','Strength','Defence','Hitpoints','Ranged','Magic','Prayer','Slayer'].map(k=>[k,level(k)]));
+        return [{player:combatPlannerBuild({levels,slots:new Map([[namespaced('Weapon'),item]]),
+          equipment:[item],weapon:item,stance,tier:1,food:null})}];
+      });
+      return [...ranked,...borrowed].flatMap(p=>{
+          const input=p.player.input, bonuses=[input.stance.data.Bonuses,prayer.data.Bonuses,
+            ...input.equipment.map(item=>combatEquipCap(item).Bonuses),
+            ...p.player.activeSets.map(s=>s.bonuses),input.food?.data.Capabilities?.[namespaced('Food')]?.Bonuses?.Modifiers,
+            ...(input.passives||[]).map(x=>x.bonuses)];
+          if(p.player.ammo||p.player.runes.length||bonuses.flatMap(b=>[...(b?.Global||[]),...(b?.Component||[])])
+            .some(mod=>/PrayerCost/.test(mod.Stat?.Name||'')&&mod.Value>0))return [];
+          // Compare a no-food trip and one with separately gathered, paid
+          // Trout. Use only native base Auto Eat (not an assumed purchase).
+          return [null,...(ready(cook)&&ready(fish)?[trout]:[])].flatMap(f=>{
+            const player=combatPlannerBuild({...input,tier:1,food:f,prayer:withPrayer?prayer:null});
+            return player.invalid.length||player.unsupported.size?[]:[player];
+          });
+        });
+    }
+    const source=(item,wanted,node,skill)=>{
+      const matches=item&&node?candidatesFor(item.id,skill).filter(x=>x.node===node):[];
+      return matches.length===1?itemOption(item,wanted,skill,new Set(),matches[0]):null;
+    };
+    const quoteFood=foodCount=>{
+      if(!foodCount)return {rawCount:0,seconds:0};
+      if(!ready(fish)||!ready(cook)||!ready(trout)||inputs(fish).Items?.length||inputs(fish).Currencies?.length||
+        cook.data.Ingredients?.Items?.length!==1||cook.data.Ingredients.Items[0].Item!==raw.id||
+        cook.data.Ingredients.Items[0].Quantity!==1||cook.data.Ingredients.Currencies?.length)return null;
+      const c=source(trout,foodCount,cook,'Cooking'), n=Math.ceil(c?.actions||0), f=source(raw,n,fish,'Fishing');
+      return c?.seconds>0&&f?.seconds>0&&Number.isFinite(c.seconds+f.seconds)?{rawCount:n,seconds:c.seconds+f.seconds}:null;
+    };
+    const charges=count, bones=Math.ceil((charges+1)/6);
+    // Acquire the entire separate stack; do not assume there are spare,
+    // already-buried points in the player or planner wallet.
+    const fuelPlans=plans(fuel,fuelArea,false).flatMap(player=>{
+      const first=fightWithSetup(fuel,fuelArea,player,8,600), n=first?.kills;
+      if(!(n>0)||first.deaths)return [];
+      const horizon=Math.max(600,Math.ceil(1.5*bones/n)*600);
+      const sim=fightWithSetup(fuel,fuelArea,player,64,horizon,{type:'CombatKillEnemy',count:bones});
+      const budget=Math.ceil(sim?.maxFood||0), quote=quoteFood(budget);
+      return sim?.completions===64&&!sim.deaths&&quote?[{player,sim,budget,quote,total:sim.time+quote.seconds+1}]:[];
+    }).sort((a,b)=>a.total-b.total);
+    if(!fuelPlans.length)return false;
+    const battlePlans=plans(target,area,true).flatMap(player=>{
+      const first=fightWithSetup(target,area,player,8,600), n=first?.enemySwings;
+      if(!(n>0)||first.deaths)return [];
+      const horizon=Math.max(600,Math.ceil(1.5*charges/n)*600);
+      if(horizon>72000)return [];
+      const sim=fightWithSetup(target,area,player,64,horizon,{type:'PrayerEnemyTurns',count:charges});
+      const budget=Math.ceil(sim?.maxFood||0), quote=quoteFood(budget);
+      return sim?.completions===64&&!sim.deaths&&quote?[{player,sim,budget,quote,total:sim.time+quote.seconds}]:[];
+    }).sort((a,b)=>a.total-b.total);
+    const f=fuelPlans[0], hit=battlePlans[0];
+    if(!hit)return false;
+    const reserve=f.budget+hit.budget, meals=quoteFood(reserve);
+    if(!meals)return false;
+    add('Complete objective',target,{target:owner,seconds:f.sim.time+hit.sim.time+meals.seconds+1,
+      extra:{goal,count,area,combat:hit.player.input,combatGear:[...hit.player.input.slots.values()],
+        prayerTurns:{prayer,walletReserve:bones*6,charges,bones,fuel,fuelArea,fuelCombat:f.player.input,
+          prepSeconds:f.sim.time+meals.seconds+1,prayerSeconds:hit.sim.time,foodReserve:reserve,
+          rawTrout:meals.rawCount,trials:64,deaths:0}},
+      note:'Separate supplies: use '+f.player.input.weapon.name+' ('+f.player.input.stance.name+') to defeat '+bones+
+        ' Giant Chickens, bury all Big Bones for '+bones*6+' Prayer Points, then equip Guard and the listed setup against '+target.name+'. '+
+        (reserve?'Fish at Pebble Bank (roughly '+meals.rawCount+' Raw Trout) and cook at least '+reserve+
+          ' Trout before both fights; recheck and restock if needed. ':'No replacement food was used in the sampled trials. ')+
+        'Only enemy turn starts advance this modeled prayer counter. Keep Guard affordable and stop at the actual Guild target. Not an idle guarantee.'});
+    return true;
+  }
   function objective(owner,goal,count,credit=false) {
     if (!(count>0)) return true;
     const d=goal.Data||{}, t=bare(goal.Type), id=bare(d.Component?.Entity);
+    if(t==='SpendPrayerCurrency'&&prayerTurnObjective(owner,goal,count))return false;
     if(features.includes('native-mq14-observations')&&t==='AstrologyObserveEvent'&&activeQuest===owner&&owner.id===namespaced('MQ14')&&
       ['MQ14Ceedyr','MQ14Iridan','MQ14Syllia'].includes(bare(d.Event||''))&&!d.Conditions?.length){
       const event=publicNode('AstrologyObservationEvent',d.Event), candidates=(byType.get('AstrologyConstellation')||[])
@@ -3615,6 +3722,57 @@ function* completionRoutePlan(save,profile,done,priority) {
           // Keep the existing route's downstream inventory, levels and Guild credit unchanged.
           return false;
         }
+      }
+    }
+    if(features.includes('native-independent-wizard')&&owner===activeGuild&&t==='ArtisanCreateRecipe'&&
+       id==='Runecrafting'&&d.Component?.Component==='Action'&&!d.Conditions?.length&&!d.UseOutputQuantity&&
+       ['IntermediateWizardGear','AdvancedWizardGear'].includes(bare(d.Category||''))&&
+       Number.isSafeInteger(count)&&count>0&&count<=4000){
+      const ready=n=>n&&completionRouteGates(n).every(group=>group.some(req=>test(req,n)));
+      const silk=publicNode('Item','Silk'), stall=publicNode('ThievingRecipe','CraftingStall');
+      const essence=publicNode('Item','RuneEssence'), mine=publicNode('MiningRecipe','RuneEssence');
+      const direct=(item,qty,n)=>{
+        if(!ready(n)||!item||!(qty>0)||inputs(n).Items?.length||inputs(n).Currencies?.length)return null;
+        const matching=candidatesFor(item.id,skillFor(n)).filter(src=>src.node===n&&src.method?.p>0);
+        const timing=matching.length===1?itemOption(item,qty,skillFor(n),new Set(),matching[0]):null;
+        return timing?.node===n&&timing.seconds>0&&Number.isFinite(timing.seconds)?{item,node:n,qty,seconds:timing.seconds}:null;
+      };
+      const quote=(byType.get('ArtisanRecipe')||[]).filter(n=>ready(n)&&guildMatchesCraft(goal,n)).flatMap(n=>{
+        const stockItems=inputs(n).Items||[];
+        if(!stockItems.length||inputs(n).Currencies?.length||stockItems.some(x=>
+          !['Silk','AirRune','WaterRune','EarthRune','FireRune'].includes(bare(x.Item))||
+          !Number.isSafeInteger(x.Quantity)||x.Quantity<=0))return [];
+        const base=actionStats(n).seconds;
+        if(!(base>0))return [];
+        // Full quantities use the ingredient discount, but not expected preservation
+        // or bank stock assigned to the rest of the walkthrough.
+        const cost=recipeCost(n,count).cost.Items||[];
+        const cloth=direct(silk,cost.filter(x=>x.Item===silk?.id).reduce((sum,x)=>sum+x.Quantity*count,0),stall);
+        if(!cloth)return [];
+        const runes=[];
+        for(const entry of cost.filter(x=>x.Item!==silk.id)){
+          const rune=publicNode('ArtisanRecipe',entry.Item), wanted=entry.Quantity*count;
+          if(!ready(rune)||rune.data.Products?.length!==1||
+             rune.data.Products[0].Item!==entry.Item||rune.data.Products[0].Chance!==1||
+             rune.data.Products[0].Quantity!==1||inputs(rune).Items?.length!==1||
+             inputs(rune).Items[0].Item!==essence?.id||inputs(rune).Currencies?.length)return [];
+          const mods=bonusesFor(rune,'Runecrafting',entry.Item), seconds=actionStats(rune).seconds;
+          const per=Math.max(1,Math.trunc((1+(mods.FlatProductQuantity||0))*(1+(mods.PercentProductQuantity||0))));
+          const batches=Math.ceil(wanted/per), materials=recipeCost(rune,batches).cost.Items||[];
+          if(!(seconds>0&&materials.length===1&&materials[0].Quantity>0))return [];
+          runes.push({node:rune,wanted,batches,essence:batches*materials[0].Quantity,seconds:batches*seconds});
+        }
+        const stones=direct(essence,runes.reduce((sum,r)=>sum+r.essence,0),mine);
+        if(!stones)return [];
+        return [{n,cloth,stones,runes,seconds:count*base+cloth.seconds+stones.seconds+runes.reduce((sum,r)=>sum+r.seconds,0)}];
+      }).sort((a,b)=>a.seconds-b.seconds||a.n.id.localeCompare(b.n.id))[0];
+      if(quote){
+        const {n,cloth,stones,runes,seconds}=quote;
+        add('Complete objective',n,{target:owner,amount:count,seconds,extra:{goal,count,independentWizard:{cloth,stones,runes}},
+          note:'Separate supplies: thieve '+cloth.qty+' Silk from '+stall.name+', mine '+stones.qty+' Rune Essence, then create '+
+            runes.map(r=>r.wanted+' '+r.node.name).join(' + ')+'. Finish '+count+' crafts of '+n.name+
+            '. Material quantities do not assume preservation or use stock reserved for other steps.'});
+        return false;
       }
     }
     add('Complete objective',owner,{extra:{goal,count},note:'Follow the exact trigger and targets shown here.'});
@@ -4525,6 +4683,9 @@ function completionRouteStep(step,named) {
     options.stance?'Stance '+named(options.stance):'',
     options.combat?(/^Normal-attack benchmark|^Wave-by-wave benchmark/.test(note)?'Benchmarked with ':'Simulated with ')+[options.combat.weapon,options.combat.stance,options.combat.spell,options.combat.food].filter(Boolean).map(node=>named(node)).join(' / '):'',
     options.combatGear?'Exact tested equipment: '+options.combatGear.map(node=>named(node)).join(' / ')+' (other slots empty).':'',
+    options.prayerTurns?'Bone farming setup: '+[options.prayerTurns.fuel,options.prayerTurns.fuelArea,
+      options.prayerTurns.fuelCombat?.stance].filter(Boolean).map(named).join(' · ')+' · '+
+      (options.prayerTurns.fuelCombat?.equipment||[]).filter(Boolean).map(named).join(' / ')+' (other slots empty; prayer off).':'',
     options.sale?'Sell '+named(options.sale):'',
     options.coinSupplies?.length?'Food sources '+options.coinSupplies.map(node=>named(node)).join(' / '):'',
     options.species?'Required species '+named(options.species):'',

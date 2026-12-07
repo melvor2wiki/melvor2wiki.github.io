@@ -530,6 +530,7 @@ function combatSimulatorTrip(c) {
           if(hit>=ea)ea=0;
         }else{
           enemySwings++;
+          if(completionGoal?.type==='PrayerEnemyTurns')progress++;
           const canApply=harpyHaste&&random()<harpyHaste.chance, hits=random()<incoming;
           if(harpyHaste){
             // Native ReapplyEffect returns false for a live TurnCountingEffect.
