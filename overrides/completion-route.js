@@ -4995,7 +4995,9 @@ function reserveActions(hits,p,missBudget) {
       const simpleMod=m=>m&&Number.isFinite(m.Value)&&!m.Condition&&!m.FromContext&&!m.Scaling&&
         (!m.LocalContext?.Animal||m.LocalContext.Animal===animal.id)&&(!m.LocalContext?.Location||m.LocalContext.Location===location.id)&&
         (!m.LocalContext?.Tool||m.LocalContext.Tool===cfg.Tool)&&(!m.LocalContext?.TrapType||m.LocalContext.TrapType===cfg.TrapType);
-      if(ready(animal)&&ready(location)&&(!cfg.Tool||ready(tool))&&!cfg.IsScarySpider&&
+      // Arachnophobia only changes icons. First batch protects existing Pitfall commitments.
+      const supportedArachno=bare(d.Animal)==='GiantSpider'&&count<=10||bare(d.Animal)==='BlackFangSpider'&&count<=40;
+      if(ready(animal)&&ready(location)&&(!cfg.Tool||ready(tool))&&(!cfg.IsScarySpider||supportedArachno)&&
         cfg.BaseTrackSuccessChance===.5&&cfg.BaseTrapSuccessChance===.4&&
         location.data.BaseSurveyInterval>0&&cfg.BaseMinTrackingSteps>0&&cfg.BaseMaxTrackingSteps>=cfg.BaseMinTrackingSteps&&
         cfg.BaseMinTrackInterval>0&&cfg.BaseMaxTrackInterval>=cfg.BaseMinTrackInterval&&
