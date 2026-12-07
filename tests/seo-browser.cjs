@@ -657,14 +657,30 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     await completionTab.evaluate(bytes=>wikiSaveCache('write',new File([new Uint8Array(bytes)],'completion.sav')),Array.from(completionSave));
     await completionTab.goto(base+'completion-guide/');
     await completionTab.locator('.completion-active-quests').getByRole('link',{name:'Sand in the Wind'}).waitFor();
-    const completionSkills=await completionTab.locator('#completion-next tbody tr td:first-child').evaluateAll(async cells=>
-      Promise.all(cells.map(async cell=>{
-        const image=cell.querySelector('img.icon');
+    const completionSkills=await completionTab.locator('#completion-next tbody tr td:first-child').evaluateAll(async cells=>{
+      const bundles=await Promise.all(performance.getEntriesByType('resource').map(e=>e.name)
+        .filter(url=>/\/(?:combat|guide)-icons\.js(?:\?|$)/.test(url)).map(url=>import(url)));
+      const arts=Object.assign({},...bundles.map(module=>module.default));
+      return Promise.all(cells.map(async cell=>{
+        const image=cell.querySelector('img.icon'), label=cell.textContent.trim();
+        const skill=(byType.get('Skill')||[]).find(node=>node.name===label);
         if (image) await image.decode();
-        return [cell.textContent.trim(),Boolean(image?.getAttribute('src')?.startsWith('data:image/webp;base64,') && image.naturalWidth)];
-      })));
-    assert.deepEqual(completionSkills.map(([label])=>label).sort(),[...iconSkills,'Thieving'].sort());
-    assert.deepEqual(completionSkills.filter(([,ok])=>!ok),[],'Every recommended skill renders its bundled game icon without a per-skill image request');
+        const official=skill&&privateWikiIcon(skill,arts), src=image?.getAttribute('src');
+        return [label,Boolean(official&&official===src&&src.startsWith('data:image/webp;base64,')&&image.naturalWidth)];
+      }));
+    });
+    const allCompletionSkills=['Agility','Astrology','Attack','Beastcrafting','Cooking','Crafting','Defence',
+      'Farming','Firemaking','Fishing','Fletching','Herblore','Hitpoints','Hunting','Magic','Mining','Prayer',
+      'Ranching','Ranged','Runecrafting','Slayer','Smithing','Strength','Thieving','Woodcutting'];
+    assert.equal(completionSkills.length,25);
+    assert.deepEqual(completionSkills.map(([label])=>label).sort(),allCompletionSkills.sort());
+    assert.deepEqual(completionSkills.filter(([,ok])=>!ok),[],'Every skill renders its bundled official game icon without a per-skill image request');
+    const nextLevelOrder=await completionTab.locator('#completion-next tbody tr td:last-child').evaluateAll(cells=>
+      cells.map(td=>td.hasAttribute('data-sort')?Number(td.getAttribute('data-sort')):null));
+    const timedNextLevels=nextLevelOrder.filter(seconds=>Number.isFinite(seconds));
+    assert(timedNextLevels.length>=11,'Keep previously modeled next levels');
+    assert(timedNextLevels.every((seconds,i)=>i===0||seconds>=timedNextLevels[i-1]),'Known times start in ascending order');
+    assert.deepEqual(nextLevelOrder.slice(0,timedNextLevels.length),timedNextLevels,'Unknown entries are not ranked ahead of modeled times');
     assert.equal(await completionTab.locator('#completion-simple').isVisible(),false);
     assert.equal(await completionTab.locator('#completion-walkthrough').isVisible(),false);
     for(const width of [1241,390]){

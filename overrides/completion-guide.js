@@ -150,7 +150,6 @@ function completionGuidePage(params) {
   const root=guide.querySelector('#completion-simple'), outline=guide.querySelector('#completion-next');
   const fresh=guide.querySelector('#completion-fresh');
   let save=null, profile=null, saveKey=null, request=0, kit={}, iconLoad, previewFresh=false;
-  const configuredSkills=byType.get('Skill')||[];
   const quickMode=guide.querySelector('#completion-quick-mode'), fullMode=guide.querySelector('#completion-full-mode');
   const walkthrough=guide.querySelector('#completion-walkthrough'), phaseField=guide.querySelector('#completion-phase');
   const routeQuery=guide.querySelector('#completion-step-query'), routeSummary=guide.querySelector('#completion-route-summary');
@@ -346,14 +345,10 @@ function completionGuidePage(params) {
     outline.hidden=!save;
     if (save) {
       const advice=wikiLocalSaveState().analysis ||= wikiSaveAdvice(save);
-      const rows=configuredSkills.map(node=>[node,advice.training.get(bare(node.id))?.[0]]).filter(([,a])=>Number.isFinite(a?.time))
-        .sort((a,b)=>a[1].time-b[1].time).slice(0,12);
       const active=(byType.get('Quest')||[]).filter(node=>[1,2].includes(save.quests.get(node.id)?.status));
       const gold=advice.gold[0];
       put(outline.lastElementChild,(active.length?'<p class="completion-active-quests">Active quests: '+active.slice(0,8).map(node=>named(node)).join(' · ')+'</p>':'')+
-        (rows.length?'<h3>Quickest next levels</h3>'+table(['Skill','Next level','Train on','Effective XP/s','Time'],rows.map(([node,a])=>
-          [named(node),numericCell(a.level+1),named(a.node),
-            numericCell((trainingXP(a.level+1)-save.skills.get(bare(node.id)))/a.time),completionTime(a.time)]),true):'')+
+        wikiSaveNextLevelTable(save,advice,named)+
         (gold?'<p>Best modeled gold route now '+named(gold.entry.n)+' · '+wikiSaveGP(gold.rate)+'/h. <a href="#/save">See the supply breakdown</a></p>':''));
     } else outline.lastElementChild.replaceChildren();
     const log=guide.querySelector('#completion-progress');

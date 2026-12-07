@@ -22,14 +22,7 @@ function wikiSaveItemCounts(items) {
 }
 
 function wikiSaveTraining(save,analysis) {
-  const {training,profile}=analysis;
-  const rows = [...save.skills].map(([skill,xp]) => {
-    const level=profile.levelFor(skill), candidates=training.get(skill)||[], best=candidates[0];
-    const guide = payload.guides.skills[skill] ? '<a href="'+escape(route('guide',{id:skill}))+'">Training guide</a>' : '—';
-    return [wikiSaveRef('Skill',skill),numericCell(level),trainingWholeXPCell(xp),level===99?'Max level':trainingWholeXPCell(Math.ceil(trainingXP(level+1)-xp)),
-      best?link(best.node,true):guide,best?trainingWholeXPCell(best.activeRate*3600):'—',
-      best?.sustain?trainingWholeXPCell(best.sustain*3600):'—',wikiSaveDuration(best?.time)];
-  });
+  const {training}=analysis;
   const comparisons = [...training].map(([skill,choices]) => wikiSaveDetails(escape(human(skill)),
     table(['Action','Avg. action time','XP/h in action','XP/h incl. supplies','Actions from bank','Time to next level','Supply route'],choices.slice(0,12).map(choice => [
       link(choice.node,true),wikiSaveDuration(choice.activeTime),trainingWholeXPCell(choice.activeRate*3600),choice.sustain?trainingWholeXPCell(choice.sustain*3600):'—',
@@ -38,9 +31,9 @@ function wikiSaveTraining(save,analysis) {
     ]),true)));
   return wikiSaveSection('save-training','Skills and training',
     '<p>Each recommendation targets your next level. Recipes use your bank first, then count the time to replace materials. Thieving counts unsuccessful attempts, stuns and replenishing food. The table compares repeatable methods with readable requirements.</p>'+
-    table(['Skill','Level','XP','XP to next level','Train on','XP/h in action','XP/h incl. supplies','Time to next level'],rows,true)+
+    wikiSaveNextLevelTable(save,analysis,(node,art=true)=>link(node,art),true)+
     (comparisons.length?'<h3>Compare unlocked actions</h3>'+comparisons.join(''):'')+
-    '<p>Estimates use base rates plus supported Mining and Thieving bonuses. Farming, Ranching, Hunting, Agility and combat depend on additional state. See their skill guides and your recorded combat rates below.</p>');
+    '<p>Use the training guides for skills whose saved state does not support a comparable next-level estimate.</p>');
 }
 
 function wikiSaveMoney(analysis) {
