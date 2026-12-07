@@ -76,15 +76,18 @@ function completionGuideStory(save,named) {
     ['Food and steady upgrades',all('Skill',['Fishing','Cooking','Farming']),
       all('Item',['RawSardine','Shrimp'])+' / '+all('ShopPurchase',['CopperReel','SprinklersI']),
       'Fish the 15 sardines while the quest objective is active. Keep food for the next fights. Start plots early and buy watering automation when you can keep the plots supplied.'],
-    ['Finish Act 1',all('Quest',['MQ3','MQ4','MQ5','MQ6','MQ7','MQ8']),
+    ['Prepare before the next bottleneck',all('Skill',['Mining','Smithing','Agility','Hunting']),
+      all('ShopPurchase',['CopperPickaxeHead','CopperAxeHead'])+' / '+ref('Item','HobforgeGloves'),
+      'Before a long gather or fight, compare doing it now with getting a useful tool, bonus or safer setup first. Use banked items for hand-ins; only gather the shortfall. A goal that says to gain an item while active still needs a new drop.'],
+    ['Act 1: take the unlock you need',all('Quest',['MQ3','MQ4','MQ5','MQ6','MQ7','MQ8']),
       all('Item',['ClimbingHook','SulfurProtectionGloves','VolatileFireRune','SilverBar']),
       'Make the climbing kit for Misty Reconnaissance, then solve Rocky Rumble and Dungeon Breakout. Finish the braziers and defeat the Ringleader before moving to the desert.'],
-    ['Open Act 2',all('Quest',['MQ9','MQ10','MQ11','MQ12']),
+    ['Act 2: open the next useful area',all('Quest',['MQ9','MQ10','MQ11','MQ12']),
       all('Item',['CactiFilter','FilteredVial','GasMask','ConfiscatedVisitorPass']),
       'Gather scarab fibre and webbing during The Path to Melvor. Prepare the water filter and Gas Mask before the cave, then pickpocket the visitor passes.'],
-    ['Finish Act 2',all('Quest',['MQ13','MQ14','MQ15','MQ16','MQ17']),
+    ['Return for the late story unlocks',all('Quest',['MQ13','MQ14','MQ15','MQ16','MQ17']),
       ref('AstrologyConstellation','Syllia')+' / '+ref('Item','PotionOfRebirth'),
-      'Unlock two major Syllia nodes for The Sunken Tower. Bring its potion and finish both Agility courses, then defeat Talm.'],
+      'These quests are still required for 100%, not an instruction to rush all of them. Work on prerequisites and worthwhile upgrades first when a quest grind is slow. For The Sunken Tower, unlock two major Syllia nodes, bring its potion and finish both Agility courses before Talm.'],
     ['Build for long fights',all('Skill',['Hitpoints','Defence','Slayer','Prayer']),
       all('ShopPurchase',['AutoEat2','AutoEat3']),
       'Reach the Hitpoints requirements and clear Venom Pit and Blackstone Gauntlet the required number of times. Use Combat Planner to find a setup for each harder dungeon.'],
@@ -99,7 +102,8 @@ function completionGuideStory(save,named) {
       '<a href="#/pets">Pets</a> / <a href="#/money">Money Making Guide</a>',
       'Collect missing recipes, dungeon loot and guild tasks. Leave standalone pet grinds for last so every earlier XP gain gets a chance first.']
   ];
-  return table(['When','Prioritize','Keep or unlock','What to do'],blocks);
+  return '<p>Use this as a list of checkpoints, not a quest-first priority list. Start a quest early if it unlocks something you need for the next stretch. Otherwise, train with useful rewards or gather shared supplies first. Return to complete all remaining quests for 100%.</p>'+
+    table(['Checkpoint','Work on','Keep or unlock','What to do'],blocks);
 }
 
 function completionTime(seconds) {

@@ -2877,6 +2877,36 @@ function* completionRoutePlan(save,profile,done,priority) {
     const items=inputs(node);
     return Boolean(items.Items?.length||items.Currencies?.length);
   }
+  function matchingRareQuestHunt(task,observed) {
+    if(!features.includes('quest-share-rare-hunt-loot')||!observed)return null;
+    const {goal,row}=observed, d=goal.Data||{};
+    const animal=publicNode('HuntingAnimal',d.Animal), species=publicNode('HuntingAnimalSpecies',d.Species);
+    if(!animal||!species||d.WithoutFail||d.UsingBait||d.Conditions?.length||
+      goal.Type!==namespaced('HuntingTrapAnimal')||d.Component?.Entity!==namespaced('Hunting')||
+      d.Component.Component!=='Action'||d.MaxProgress!==1||!animal.data.RareSpecies?.some(x=>x.Species===species.id))return null;
+    const stockable=(species.data.ExtraProducts||[]).filter(x=>x.Quantity===1&&x.Chance===1&&!x.IsCollectable);
+    if(!stockable.length)return null;
+    return {row,species,animal,stockable};
+  }
+  function deferQuestKillToLoot(owner,goals,goal,savedTask) {
+    if(!features.includes('quest-share-kill-loot')||goal.Type!==namespaced('CombatKillEnemy'))return null;
+    const d=goal.Data||{}, next=goals[goals.indexOf(goal)+1], t=next?.Data;
+    if(!d.Enemy||d.Conditions?.length||d.PlayerCombatStyle||d.PlayerStance||d.MaxProgress!==1||
+       !t?.Item||next.Type!==namespaced('ActionGainItem')||t.Conditions?.length||t.MaxProgress!==1||
+       d.Component?.Entity!==namespaced('Combat')||d.Component.Component!=='Action'||
+       t.Component?.Entity!==namespaced('Combat')||t.Component.Component!=='Loot'||
+       (savedTask?.goals.get(String(t.Id))?.progress||0)>0||savedTask?.goals.get(String(t.Id))?.complete)return null;
+    const item=publicNode('Item',t.Item), enemy=publicNode('Enemy',d.Enemy);
+    if(!item||!enemy||running.has(enemy.key)||
+       !completionRouteGates(enemy).every(g=>g.some(r=>test(r,enemy))))return null;
+    const area=(places.get(enemy.id)||[]).find(n=>n.type==='CombatArea'&&reachable(n)&&
+      completionRouteGates(n).every(group=>group.some(req=>test(req,n))));
+    if(!area)return null;
+    const chosen=itemOption(item,1,'Combat');
+    if(chosen?.node!==enemy||chosen.method?.trigger!=='per kill'||chosen.method.low!==1||
+       chosen.method.high!==1||chosen.method.rolls?.length!==1||!(chosen.actions>=1))return null;
+    return {goal,next,item,enemy};
+  }
   function quest(node) {
     if (!node||running.has(node.key)||memo('quests',{node})) return;
     running.add(node.key);
@@ -2894,13 +2924,58 @@ function* completionRoutePlan(save,profile,done,priority) {
         if(savedTask?.status===2)continue;
         activeTask=j;
         for(const req of t.ConditionGoals||[]) condition(req,node);
+        let trackedRareHunt=null, pendingKill=null;
         for (const goal of t.Goals||[]) {
           const stored=savedTask?.goals.get(String(goal.Data?.Id));
           if(!stored?.complete){
             const priorGoalId=activeGoalId;
             activeGoalId=goal.Data?.Id==null?null:JSON.stringify([node.id,i,j,String(goal.Data.Id)]);
-            try{objective(node,goal,Math.max(0,(goal.Data?.MaxProgress??1)-(stored?.progress||0)));}
+            const before=steps.length, remaining=Math.max(0,(goal.Data?.MaxProgress??1)-(stored?.progress||0));
+            if(!pendingKill&&remaining===1){
+              const overlaps=deferQuestKillToLoot(node,t.Goals,goal,savedTask);
+              if(overlaps){
+                pendingKill=overlaps;
+                activeGoalId=priorGoalId;
+                continue;
+              }
+            }
+            try{objective(node,goal,remaining);}
             finally{activeGoalId=priorGoalId;}
+            const appended=steps.slice(before), d=goal.Data||{};
+            if(pendingKill?.next===goal){
+              const {enemy,item,goal:kill}=pendingKill;
+              const actual=appended.find(r=>r.node===enemy&&r.target===item&&r.action==='Fight until drop'&&
+                r.amount===1&&r.extra?.method?.trigger==='per kill'&&r.seconds>0&&Number.isFinite(r.seconds));
+              if(actual){
+                actual.extra.questJointKill=enemy;
+                actual.note+=' This quest task counts the kill and the new loot together; no separate fight is needed.';
+              }else{
+                const saveGoalId=activeGoalId;
+                activeGoalId=JSON.stringify([node.id,i,j,String(kill.Data.Id)]);
+                try{objective(node,kill,1);}
+                finally{activeGoalId=saveGoalId;}
+              }
+              pendingKill=null;
+            }
+            if(remaining===1&&appended.length===1&&appended[0].seconds===null&&
+               appended[0].action==='Complete objective'&&appended[0].extra?.goal===goal){
+              trackedRareHunt=matchingRareQuestHunt(t,{goal,row:appended[0]})||trackedRareHunt;
+            }
+            if(trackedRareHunt&&remaining===1&&goal.Type===namespaced('ActionGainItem')&&
+              d.Component?.Entity===namespaced('Hunting')&&d.Component.Component==='Action'&&!d.Conditions?.length&&
+              trackedRareHunt.stockable.some(x=>x.Item===d.Item)){
+              const actual=appended.find(r=>r.node===trackedRareHunt.animal&&r.target?.id===d.Item&&
+                r.amount===1&&r.extra?.species===trackedRareHunt.species&&r.seconds>0&&Number.isFinite(r.seconds));
+              if(actual){
+                const i=steps.indexOf(trackedRareHunt.row);
+                steps.splice(i,1);
+                for(let j=i;j<steps.length;j++)steps[j].number=j+1;
+                unknown--;
+                actual.extra.questJointSpecies=trackedRareHunt.species;
+                actual.note+=' Catch the named variant with this quest objective active and leave bank space for its loot. The same catch advances both quest counters.';
+                trackedRareHunt=null;
+              }
+            }
           }
 
         }
