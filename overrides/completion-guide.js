@@ -120,10 +120,9 @@ function completionGuideRoutePriority(published,hasSave) {
   return published.split('+').flatMap(flag=>{
     if(flag==='griffin-batch-quote'||flag==='beast-matched-quotes')return [];
     if(!flag.startsWith('defer-extra='))return [flag];
-    // Keep the later Runecrafting cap on imported saves: the earlier cap
-    // only improved the fresh route in the paired benchmark.
+    // Leave the last Runecrafting levels to useful rune production and guild tasks.
     const remaining=flag.slice(12).split(',').filter(rule=>!rule.startsWith('Beastcrafting:')&&!(deferHerblore&&rule.startsWith('Herblore:')))
-      .map(rule=>rule==='Runecrafting:87'?'Runecrafting:91':rule);
+      .map(rule=>rule==='Runecrafting:87'?'Runecrafting:84':rule);
     return remaining.length?['defer-extra='+remaining.join(',')]:[];
   }).join('+');
 }

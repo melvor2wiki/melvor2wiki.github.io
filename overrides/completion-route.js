@@ -1956,6 +1956,17 @@ function* completionRoutePlan(save,profile,done,priority) {
       return true;
     }
     let option=itemOption(item,remaining,forceSkill);
+    // The verified saved route crafts these supplies after training to 85
+    // rather than adding an encounter whose special effects are not simulated.
+    if(save&&phase==='Mastery Guild'&&!forceSkill&&item.id===namespaced('BloodRune')&&
+       option?.node.key==='Enemy/MelvorBase:DarkWizard'&&
+       ['CraftingTask130','CraftingTask131'].includes(bare(activeGuild?.id||''))){
+      const alternative=itemOption(item,remaining,'Runecrafting',new Set([option.node.key]));
+      if(alternative?.node.key==='ArtisanRecipe/MelvorBase:BloodRune'&&alternative.seconds>0&&Number.isFinite(alternative.seconds)){
+        option=alternative;
+      }
+    }
+
     if(features.includes('prefer-verified-spectre-upgrade')&&phase==='Item collection'&&!forceSkill&&
       item.id===namespaced('SpectreBolts')&&option?.node.id===namespaced('CharitableGiftOfCeedyr')){
       const upgrade=publicNode('ItemUpgrade','SpectreBolts');
