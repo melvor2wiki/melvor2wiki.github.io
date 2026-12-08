@@ -6223,14 +6223,71 @@ function reserveActions(hits,p,missBudget) {
     // or the recipe's replaced normal output. Use proven durable Mining bonuses.
     const craftSeconds=crafts*r.Steps*r.BaseInterval/1000;
     const miningMods=bonusesFor(stone,'Mining',material);
-    const mining=miningCycle(stone,{
-      PercentIncreaseRockBreakChance:miningMods.PercentIncreaseRockBreakChance||0,
+
+    const stoneAt=bonus=>miningCycle(stone,{
+      PercentIncreaseRockBreakChance:(miningMods.PercentIncreaseRockBreakChance||0)+bonus,
       FlatMinimumProspecting:miningMods.FlatMinimumProspecting||0,
       FlatInterval:(miningMods.FlatInterval||0)+(miningMods.GlobalFlatActionInterval||0),
       PercentInterval:(miningMods.PercentInterval||0)+(miningMods.GlobalPercentActionInterval||0)
     });
-    const miningSeconds=stoneNeed*mining?.active/mining?.quantity;
+    let mining=stoneAt(0), miningSeconds=stoneNeed*mining?.active/mining?.quantity;
+    // Dedicated supplies. Do not spend or count inventory, coins or outputs from other objectives.
+    const n=namespaced, cash=n('GoldPieces'), validFor=new Set();
+    const fundingQuote=bestGoldRoute();
+    const stableFishing=fundingQuote?.sellCatch&&fundingQuote.rate>0&&Number.isFinite(fundingQuote.rate)&&
+      fundingQuote.node?.type==='FishingRecipe'&&open(fundingQuote.node)&&
+      moneyRecurringInputs(fundingQuote.node)?.length===0&&!inputs(fundingQuote.node).Currencies?.length;
+    const plans=[]; let selection=null;
+    let bonus=0,gold=0,prep=0;
+    for(const id of ['Copper','Iron','Steel','Mithril','Adamant','Rune','Dawnsteel']){
+      const shop=publicNode('ShopPurchase',id+'PickaxeHead');
+      if(!activeShopPurchase(shop)||shop.data.DefaultBuyLimit!==1)break;
+      if(qty(purchased,shop.id)>0){validFor.add(shop.id);continue;}
+      if(!stableFishing||!completionRouteGates(shop).every(g=>g.some(r=>test(r,shop)||
+        bare(r.Type)==='ShopPurchase'&&r.Data.Amount===1&&validFor.has(r.Data.ShopPurchase))))break;
+      const costs=shop.data.Costs, part=costs?.Items?.[0], price=costs?.Currencies?.[0];
+      if(costs.Items.length!==1||!Number.isSafeInteger(part.Quantity)||part.Quantity<1||
+        costs.Currencies.length!==1||price.Currency!==cash||!(price.Quantity>0))break;
+      const bar=publicNode('ArtisanRecipe',part.Item), d=bar?.data, ins=d?.Ingredients, output=d?.Products?.[0];
+      if(!open(bar)||skillFor(bar)!=='Smithing'||d.Steps!==1||!(d.BaseInterval>0)||
+        d.Products.length!==1||output.Item!==part.Item||output.Quantity!==1||output.Chance!==1||
+        !ins?.Items?.length||ins.Currencies?.length)break;
+      const ores=ins.Items.map(row=>{
+        const rock=publicNode('MiningRecipe',row.Item), src=rock?.data, gen=rock&&miningCycle(rock);
+        if(!open(rock)||inputRowsInvalid(rock)||!(gen?.active>0)||src.Product?.Item!==row.Item||
+          src.Product.Quantity!==1||!Number.isSafeInteger(row.Quantity)||row.Quantity<1)return null;
+        return {node:rock,item:publicNode('Item',row.Item),quantity:row.Quantity*part.Quantity,
+           seconds:gen.active*row.Quantity*part.Quantity};
+      });
+      if(ores.some(x=>!x?.item))break;
+      const modifiers=shop.data.Provides?.Bonuses?.Component||[];
+      if(!modifiers.length||modifiers.some(z=>z.Stat?.Name!=='PercentIncreaseRockBreakChance'||
+         z.LocalContext?.Component?.Entity!==n('Mining')||z.LocalContext.Component.Component!=='Action'||
+         !(z.Value>0)||z.Condition||z.Scaling||z.FromContext||
+         Object.entries(z.LocalContext).some(([k,v])=>v&&!['Component','Category'].includes(k))))break;
+      bonus+=modifiers.filter(z=>!z.LocalContext.Category||z.LocalContext.Category===m.Category)
+        .reduce((sum,z)=>sum+z.Value,0);
+      gold+=price.Quantity;
+      prep+=part.Quantity*d.BaseInterval/1000+ores.reduce((sum,z)=>sum+z.seconds,0)+1;
+      plans.push({shop,bar,count:part.Quantity,ores});
+      validFor.add(shop.id);
+      const option=stoneAt(bonus), cost=prep+gold/fundingQuote.rate, optionMining=stoneNeed*option?.active/option?.quantity;
+      if(Number.isFinite(optionMining+cost)&&optionMining+cost<miningSeconds+(selection?.cost||0)){
+        selection={plans:[...plans],gold,cost,funding:fundingQuote.node};
+        mining=option;
+        miningSeconds=optionMining;
+      }
+    }
+    function inputRowsInvalid(node){const d=inputs(node);return Boolean(d.Items?.length||d.Currencies?.length);}
+
     if(!(crafts>0&&craftSeconds>0&&miningSeconds>0&&Number.isFinite(craftSeconds+miningSeconds)))return false;
+    if(selection){
+      const express=selection.plans.map(row=>row.shop.name+': '+row.count+' '+row.bar.name+
+        ' (mine '+row.ores.map(x=>x.quantity+' '+x.item.name).join(' + ')+')').join('; ');
+      add('Fund Mining upgrades for Sacrificial Anvil',selection.plans.at(-1).shop,{target:selection.funding,
+        amount:selection.gold,seconds:selection.cost,extra:{anvilPickaxeFunding:selection},
+        note:'Fish and sell a separate batch to fund '+selection.gold+' GP. With normal Smithing output, make the bars and buy the heads in order: '+express+'. Only then start mining Stone for the Anvil.'});
+    }
     add('Collect Sacrificial Anvil pieces',recipe,{target:mode,seconds:craftSeconds+miningSeconds,
       extra:{anvilBatch:{crafts,stoneNeed,craftSeconds,miningSeconds,miningBreakChance:mining.p,miningSwings:mining.swings,collectibles:pieces.map(({row})=>row.node)}},
       note:'Enable Sacrificial Anvil in Smithing and craft Stone Arrowtips. Mine Stone in batches as needed, keep bank space free, and stop once you have every piece listed. Drops are random; existing Stone or bonuses can shorten the estimate.'});
