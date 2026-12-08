@@ -123,7 +123,7 @@ function completionGuideRoutePriority(published,hasSave) {
     // Leave the last Runecrafting levels to useful rune production and guild tasks.
     const remaining=flag.slice(12).split(',').filter(rule=>!rule.startsWith('Beastcrafting:')&&!(deferHerblore&&rule.startsWith('Herblore:')))
       .map(rule=>rule==='Runecrafting:87'?'Runecrafting:84':rule);
-    if(!remaining.some(rule=>rule.startsWith('Smithing:')))remaining.push('Smithing:95');
+    if(!remaining.some(rule=>rule.startsWith('Smithing:')))remaining.push('Smithing:91');
     return remaining.length?['defer-extra='+remaining.join(',')]:[];
   }).join('+');
 }
