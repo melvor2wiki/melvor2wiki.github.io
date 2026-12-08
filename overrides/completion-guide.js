@@ -209,7 +209,8 @@ function completionGuidePage(params) {
     const rows=planned.steps.filter(step=>{
       if(phase&&step.phase!==phase)return false;
       if(Number.isFinite(wikiParseWholeNumber(query)))return step.number===wikiParseWholeNumber(query);
-      const label=[step.action,step.node?.name,step.target?.name,step.context?.quest.name,step.guildTask?.name].filter(Boolean).join(' ').toLowerCase();
+      const label=[step.action,step.node?.name,step.target?.name,step.context?.quest.name,step.guildTask?.name,
+        ...(step.extra?.anvilBatch?.collectibles||[]).map(node=>node.name)].filter(Boolean).join(' ').toLowerCase();
       return words.every(word=>label.includes(word));
     });
     const limit=40, start=routePage*limit;

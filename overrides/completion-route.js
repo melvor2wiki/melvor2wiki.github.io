@@ -11,6 +11,34 @@ function completionMiningQuantityDistribution(base,additional,doubling,shatter){
   }
   return masses;
 }
+// Expected stopping round for mutually exclusive weighted drops. Group
+// missing coupons by identical weight and account for finishing a full
+// two-roll craft even when its first roll awards the last missing piece.
+function completionAnvilBatch(missingWeights, allWeight, collectibleProbability) {
+  const groups=new Map();
+  for(const weight of missingWeights)groups.set(weight,(groups.get(weight)||0)+1);
+  const probabilities=[...groups.keys()].map(w=>w/allWeight*collectibleProbability);
+  const cache=new Map();
+  const solve=counts=>{
+    const key=counts.join(',');
+    if(cache.has(key))return cache.get(key);
+    let q=0, rolls=1, oddTransitions=0;
+    for(const [i,n] of counts.entries()){
+      if(!n)continue;
+      const chance=n*probabilities[i];
+      const next=[...counts]; next[i]--;
+      const rest=solve(next);
+      q+=chance;
+      rolls+=chance*rest.rolls;
+      oddTransitions+=chance*(1-rest.odd);
+    }
+    const result=q>0?{rolls:rolls/q,odd:(1-q+oddTransitions)/(2-q)}:{rolls:0,odd:0};
+    cache.set(key,result);
+    return result;
+  };
+  const result=solve([...groups.values()]);
+  return (result.rolls+result.odd)/2;
+}
 function completionWoodCounterCycle(hp,weak,dbl,instant){
   if(!Number.isSafeInteger(hp)||hp<1||hp>512)return null;
   const w=3+Math.floor(.1*hp);
@@ -5322,7 +5350,12 @@ function reserveActions(hits,p,missBudget) {
       if(credited===maximum)add('Verify guild progress',skill,{target:node,seconds:0,extra:{goal},
         note:bare(goal.Type)==='ActionGainItemValue'?'Expected value from earlier loot covers this milestone. Check the in-game counter; no sale required.':'The earlier batch already reached this milestone.'});
     } else if (!node.data.ConditionGoal) {
-      add('Verify guild task',skill,{target:node,seconds:node.data.TriggerGoal&&test(node.data.TriggerGoal,node)?1:null,extra:{task:node}});
+      // An unresolved requirement already describes the only work for a trigger-only
+      // task. Do not count the same requirement twice as unknown work.
+      const trigger=node.data.TriggerGoal, unresolved=trigger&&!test(trigger,node)&&
+        steps.slice(firstStep).some(step=>step.action==='Meet requirement'&&
+          step.node===node&&step.extra?.condition===trigger&&step.seconds==null);
+      if(!unresolved)add('Verify guild task',skill,{target:node,seconds:trigger&&test(trigger,node)?1:null,extra:{task:node}});
     }
     finished.add(node.key);
     if (measuredGoal&&(!node.data.ConditionGoal||test(node.data.ConditionGoal,node))&&
@@ -5653,6 +5686,87 @@ function reserveActions(hits,p,missBudget) {
       steps.push(...moving);
       unknown-=moving.length;
       steps.forEach((s,i)=>s.number=i+1);
+    }
+  }
+
+  // These six linked counters gain nothing until an actual instant-cut source is equipped.
+  // Fund the Elite set after the route's verified Agility training. Do not assign new Guild
+  // points retroactively or claim any incidental Woodcutting loot or progress.
+  {
+    const n=namespaced, valid=x=>x&&completionRouteGates(x).every(g=>g.some(r=>test(r,x)));
+    const ids=['EliteWoodcuttingHat','EliteWoodcuttingBody','EliteWoodcuttingPants'];
+    const pieces=ids.map(id=>publicNode('Item',id));
+    const set=publicNode('EquipmentSetBonus','EliteWoodcuttingGear');
+    const perk=set?.data.Bonuses?.[0]?.Modifiers?.Component?.[0];
+    const rows=steps.filter(s=>s.phase==='Mastery Guild'&&s.seconds===null&&s.action==='Complete objective'&&
+      s.node===s.guildTask&&!s.context&&s.extra?.goal?.Type===n('WoodcuttingInstantCut'));
+    const mark=publicNode('Item','AgilityMark');
+    const checks=rows.length===6&&rows.reduce((sum,z)=>sum+z.extra.count,0)===100000&&
+      rows.every((z,i)=>!z.node.data.TriggerGoal&&!z.node.data.ConditionGoal&&
+        (!i?!z.node.data.LinkedTask:z.node.data.LinkedTask===rows[i-1].node.id)&&
+        !z.extra.goal.Data.Recipe&&!z.extra.goal.Data.Conditions?.length)&&
+      set.data.Bonuses.length===1&&set.data.Bonuses[0].ItemCount===3&&
+      set.data.Bonuses[0].Modifiers.Component.length===1&&
+      perk?.Stat?.Name==='InstantCutChance'&&perk.Value===.02&&!perk.Condition&&!perk.FromContext&&!perk.Scaling&&
+      perk.LocalContext?.Component?.Entity===n('Woodcutting')&&perk.LocalContext?.Component?.Component==='Action'&&
+      Object.entries(perk.LocalContext).every(([k,v])=>k==='Component'||!v);
+    if(checks){
+      const picks=pieces.map((item,i)=>{
+        const sale=publicNode('ShopPurchase',ids[i]), cap=item?.data.Capabilities?.[n('Toolbelt')];
+        const slot=(game.EntityConfig[n('Woodcutting')].ToolbeltSlots||[]).map(r=>publicNode('ToolbeltSlot',r.Id))
+          .find(x=>x?.data.FitsType===cap?.FitsInSlot&&valid(x));
+        const cost=sale?.data.Costs, owned=item&&(qty(stock,item.id)>0||equipped.has(item.id));
+        if(!valid(item)||!slot||!set.data.Items.includes(item.id)||!cap||cap.ConsumesOn?.length||
+           cap.Requirements?.some(r=>!test(r,item))||
+           (!owned&&(!activeShopPurchase(sale)||!valid(sale)||cost.Items?.length!==1||
+             cost.Items[0].Item!==mark.id||cost.Items[0].Quantity!==7000||cost.Currencies?.length||
+             sale.data.Provides?.Items?.length!==1||sale.data.Provides.Items[0].Item!==item.id||
+             sale.data.Provides.Items[0].Quantity!==1)))return null;
+        return {item,sale,slot,owned};
+      });
+      const needed=picks.every(Boolean)?picks.filter(x=>!x.owned).length*7000:0;
+      const gap=Math.max(0,needed-qty(stock,mark.id));
+      const farming=gap>0?safeAgilityPath(exactTechniqueXP(),x=>x.data.RandomObstacleProducts?.length===1&&
+        x.data.RandomObstacleProducts[0].Item===mark.id).flatMap(x=>{
+          const reward=x.path.data.RandomObstacleProducts[0];
+          const passes=1+Math.ceil(gap/reward.Quantity)/reward.Chance;
+          return reward.Quantity>0&&reward.Chance>0&&reward.Chance<=1&&Number.isFinite(passes)?
+            [{...x,passes,time:x.seconds*passes}]:[];
+        }).sort((a,b)=>a.time-b.time)[0]:null;
+      // Use base cut speed without bonuses from the set or other gear. The
+      // probability of an actual instant event is per swing, not per tree.
+      const tree=(byType.get('WoodcuttingRecipe')||[]).filter(x=>valid(x)&&x.data.Product?.Item&&
+        x.data.BaseInterval>0&&!x.data.OvergrowthEffects?.length&&!inputs(x).Items?.length&&!inputs(x).Currencies?.length)
+        .sort((a,b)=>a.data.BaseInterval-b.data.BaseInterval||a.id.localeCompare(b.id))[0];
+      if(picks.every(Boolean)&&new Set(picks.map(x=>x.slot.id)).size===3&&tree&&(!gap||farming)){
+        const was=phase;phase='Mastery Guild';
+        if(gap){
+          add('Collect Agility Marks',farming.course,{target:farming.path,amount:gap,seconds:farming.time,
+            extra:{eliteInstantFunding:{cost:needed,agilityPath:farming.path,marks:mark}},
+            note:'Use this no-trap path at the already trained technique levels. Stop only when the displayed mark cost is in the bank. The time is the expected top-up, not a guaranteed number of runs.'});
+          addStock(mark.id,gap);
+        }
+        for(const x of picks){
+          if(!x.owned){
+            stock.set(mark.id,qty(stock,mark.id)-7000);
+            addStock(x.item.id,1);
+            add('Buy Woodcutting set piece',x.sale,{target:x.item,amount:1,seconds:1,extra:{cost:x.sale.data.Costs}});
+          }
+          add('Equip in toolbelt',x.item,{amount:1,seconds:1});
+        }
+        for(const old of rows){
+          const count=old.extra.count;
+          add('Cut trees instantly',tree,{target:old.node,amount:count,seconds:count*tree.data.BaseInterval/(1000*perk.Value),
+            extra:{...old.extra,eliteInstant:{chance:perk.Value,set,pieces}},
+            note:'Wear all three displayed Elite Woodcutting pieces. Only the instant-cut roll counts. Stop at this linked Guild milestone. This estimate uses the base timer and the 2% set bonus only.'});
+          steps.at(-1).guildTask=old.guildTask;
+        }
+        add('Restore your Woodcutting loadout',publicNode('Skill','Woodcutting'),{seconds:3});
+        for(const old of rows)steps.splice(steps.indexOf(old),1);
+        unknown-=rows.length;
+        steps.forEach((s,i)=>s.number=i+1);
+        phase=was;
+      }
     }
   }
   if(questOnDemand){
@@ -6079,11 +6193,55 @@ function reserveActions(hits,p,missBudget) {
     }
     return true;
   }
+  function collectSacrificialAnvil(item) {
+    const mode=publicNode('SacrificialAnvilRewardMode','SacrificialAnvil');
+    const d=mode?.data;
+    if(!d?.Collectables?.some(x=>x.Item===item.id) ||
+      !d.UnlockRequirements?.length || !d.UnlockRequirements.every(req=>test(req,mode)))return false;
+    const recipe=publicNode('ArtisanRecipe','StoneArrowtips'), stone=publicNode('MiningRecipe','Stone');
+    const r=recipe?.data, m=stone?.data, material=namespaced('Stone');
+    const open=n=>n&&completionRouteGates(n).every(group=>group.some(req=>test(req,n)));
+    if(!r||!m||!open(recipe)||!open(stone)||
+      !game.EntityConfig[namespaced('Smithing')]?.Recipes?.some(entry=>entry.Id===recipe.id)||
+      (d.AllowedCategories?.length&&!d.AllowedCategories.includes(r.Category))||
+      d.DisallowedCategories?.includes(r.Category)||r.Steps!==2||!(r.BaseInterval>0)||
+      r.Ingredients?.Items?.length!==1||r.Ingredients.Currencies?.length||
+      r.Ingredients.Items[0]?.Item!==material||r.Ingredients.Items[0].Quantity!==2||
+      m.Product?.Item!==material||m.Product.Quantity!==1||!(m.BaseInterval>0)||
+      !(m.BaseProductChance>0&&m.BaseProductChance<=1))return false;
+    const itemRows=byGroup.get('items')||[];
+    const rowsById=new Map(itemRows.map(row=>[row.node.id,row]));
+    const pieces=d.Collectables.map(drop=>({drop,row:rowsById.get(drop.Item)}))
+      .filter(({row})=>row&&!memo('items',row)&&!found.has(row.node.id)&&qty(stock,row.node.id)<1);
+    const allWeight=d.Collectables.reduce((sum,drop)=>sum+drop.Weight,0);
+    const poolWeight=d.BonusXpWeight+d.BonusSaleValueWeight+d.CollectableWeight;
+    if(!pieces.length||!Number.isSafeInteger(poolWeight)||!(d.CollectableWeight>0&&d.CollectableWeight<poolWeight)||
+      !d.Collectables.every(drop=>Number.isSafeInteger(drop.Weight)&&drop.Weight>0&&drop.MinQuantity===1&&drop.MaxQuantity===1))return false;
+    const crafts=completionAnvilBatch(pieces.map(({drop})=>drop.Weight),allWeight,d.CollectableWeight/poolWeight);
+    const stoneNeed=crafts*r.Ingredients.Items[0].Quantity;
+    // No credit for existing banked Stone, preservation, temporary boosts,
+    // or the recipe's replaced normal output. Use proven durable Mining bonuses.
+    const craftSeconds=crafts*r.Steps*r.BaseInterval/1000;
+    const miningMods=bonusesFor(stone,'Mining',material);
+    const mining=miningCycle(stone,{
+      PercentIncreaseRockBreakChance:miningMods.PercentIncreaseRockBreakChance||0,
+      FlatMinimumProspecting:miningMods.FlatMinimumProspecting||0,
+      FlatInterval:(miningMods.FlatInterval||0)+(miningMods.GlobalFlatActionInterval||0),
+      PercentInterval:(miningMods.PercentInterval||0)+(miningMods.GlobalPercentActionInterval||0)
+    });
+    const miningSeconds=stoneNeed*mining?.active/mining?.quantity;
+    if(!(crafts>0&&craftSeconds>0&&miningSeconds>0&&Number.isFinite(craftSeconds+miningSeconds)))return false;
+    add('Collect Sacrificial Anvil pieces',recipe,{target:mode,seconds:craftSeconds+miningSeconds,
+      extra:{anvilBatch:{crafts,stoneNeed,craftSeconds,miningSeconds,miningBreakChance:mining.p,miningSwings:mining.swings,collectibles:pieces.map(({row})=>row.node)}},
+      note:'Enable Sacrificial Anvil in Smithing and craft Stone Arrowtips. Mine Stone in batches as needed, keep bank space free, and stop once you have every piece listed. Drops are random; existing Stone or bonuses can shorten the estimate.'});
+    for(const {row} of pieces)addStock(row.node.id,1);
+    return true;
+  }
   for(const [i,row] of byGroup.get('items').entries()) {
     if(!memo('items',row)&&!found.has(row.node.id)){
       if(qty(stock,row.node.id)>0){
         add('Check item collection',row.node,{seconds:1,note:'Expected from an earlier loot batch. If missing, open Item Sources and finish the drop.'});
-      }else{
+      }else if(!collectSacrificialAnvil(row.node)){
         const pair=chestPairs.find(pair=>pair.first===row.node||pair.second===row.node);
         const first=steps.length;
         const isHide=bare(row.node.id)==='ToragHide';
@@ -6220,6 +6378,9 @@ function completionRouteStep(step,named) {
     options.tameHunt?.sharedProduct&&options.tameHunt.sharedProduct!==step.target?
       'Also keep '+named(options.tameHunt.sharedProduct):'',
 
+    options.anvilBatch?'Average estimate: '+completionTime(options.anvilBatch.craftSeconds)+' Smithing + '+
+      completionTime(options.anvilBatch.miningSeconds)+' Mining. Collect together: '+
+      options.anvilBatch.collectibles.map(entity=>named(entity)).join(' · '):'',
     options.grainMill?number(options.grainMill.quantity)+' per cycle · '+number(options.grainMill.cycles)+
       ' cycles at '+completionTime(options.grainMill.interval)+' each. Uses the shared mill queue.':'',
     options.firemakingEvent?named(options.firemakingEvent.event)+' · '+publicChanceDisplay(options.firemakingEvent.chance)+
