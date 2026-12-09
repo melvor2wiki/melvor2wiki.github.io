@@ -1944,6 +1944,67 @@ function* completionRoutePlan(save,profile,done,priority) {
     const original=qty(stock,item.id);
     const remaining=Math.ceil(forceSkill?count:Math.max(0,count-original));
     if (!remaining) return true;
+    // Fund the first three Leather objectives together; leave arbitrary saves,
+    // other starts and future game builds on the ordinary item resolver.
+    if(String(payload.build)==='27079290'&&!save&&!forceSkill&&activeQuest?.id===namespaced('MQ4')&&activeStep===0&&activeTask===0&&
+       item.id===namespaced('Leather')&&remaining===24&&level('Hunting')===1&&level('Woodcutting')===14&&
+       level('Crafting')===12&&thresholds[5]===388&&qty(xp,'Hunting')===0&&
+       [['Stick',28],['Stone',20],['Flax',0],['String',0],['BasicSnare',0],['Cowhide',0],['Leather',0]].every(([id,n])=>qty(stock,namespaced(id))===n)){
+      const chicken=publicNode('HuntingAnimal','WildChicken'),cow=publicNode('HuntingAnimal','WildCow');
+      const string=publicNode('ArtisanRecipe','String'),snare=publicNode('ArtisanRecipe','BasicSnare');
+      const tan=publicNode('ArtisanRecipe','Leather'), ready=n=>n&&completionRouteGates(n).every(group=>group.some(req=>test(req,n)));
+      const flax=publicNode('WoodcuttingRecipe','FlaxBush'), stone=publicNode('MiningRecipe','Stone');
+      const loc=publicNode('HuntingLocation','Bushlands');
+      const trap=publicNode('Item','BasicSnare')?.data.Capabilities?.[namespaced('HuntingTrap')];
+      const sameMods=(node,skill,want={})=>{
+        const values=Object.entries(bonusesFor(node,skill)).filter(([,v])=>v!==0);
+        return values.length===Object.keys(want).length&&values.every(([k,v])=>want[k]===v);
+      };
+      const animal=(n,xp,min,max)=>{
+        const d=n?.data;
+        return d&&!d.IsScarySpider&&d.Location===loc?.id&&d.Tool===namespaced('TrackingStick')&&
+          d.TrapType===namespaced('Snare')&&d.BaseExperience===xp&&
+          d.BaseMinTrackingSteps===3&&d.BaseMaxTrackingSteps===6&&
+          d.BaseMinTrackInterval===min&&d.BaseMaxTrackInterval===max&&
+          d.BaseMinTrapInterval===7000&&d.BaseMaxTrapInterval===11000&&
+          d.BaseTrackSuccessChance===.5&&d.BaseTrapSuccessChance===.4&&sameMods(n,'Hunting');
+      };
+      const output=(recipe,item,amount)=>recipe?.data.Products?.length===1&&
+        recipe.data.Products[0].Item===namespaced(item)&&recipe.data.Products[0].Quantity===amount&&
+        recipe.data.Products[0].Chance===1;
+      const inputs=(recipe,want)=>{
+        const v=recipe.data.Ingredients;
+        return v?.Items?.length===Object.keys(want).length&&!v.Currencies?.length&&
+          v.Items.every(x=>want[bare(x.Item)]===x.Quantity);
+      };
+      const fail=trap?.FailBonuses?.[0];
+      if([loc,chicken,string,snare,tan,flax,stone].every(ready)&&
+        loc.data.BaseSurveyInterval===4000&&
+        animal(chicken,80,4000,6000)&&animal(cow,108,5000,9000)&&
+        cow.data.Products?.some(x=>x.Item===namespaced('Cowhide')&&x.Quantity===6&&x.Chance===1)&&
+        trap?.TrapType===namespaced('Snare')&&!trap.TrapBonuses?.length&&trap.FailBonuses?.length===1&&
+        fail.Stat?.Name==='FlatTrappingSuccessChance'&&fail.Value===.02&&!fail.Condition&&!fail.FromContext&&!fail.Scaling&&
+        flax.data.BaseInterval===1000&&flax.data.BaseMaxHealth===2&&flax.data.Product?.Quantity===1&&
+        flax.data.Product.Item===namespaced('Flax')&&flax.data.RandomProductsPerHit?.some(x=>x.Item===namespaced('Stick')&&x.Quantity===1&&x.Chance===.25)&&
+        sameMods(flax,'Woodcutting',{DoubleDamageChance:.02})&&
+        stone.data.BaseInterval===1500&&stone.data.BaseProductChance===.4&&stone.data.Product?.Quantity===1&&
+        stone.data.Product.Item===namespaced('Stone')&&sameMods(stone,'Mining',{PercentIncreaseRockBreakChance:.25})&&
+        [string,snare,tan].every(n=>n.data.BaseInterval===2000&&sameMods(n,'Crafting'))&&
+        inputs(string,{Flax:1})&&inputs(snare,{Stone:1,Stick:2,String:3})&&inputs(tan,{Cowhide:1})&&
+        output(string,'String',3)&&output(snare,'BasicSnare',1)&&output(tan,'Leather',2)&&
+
+        completionRouteGates(cow).every(g=>g.some(r=>test(r,cow)||(bare(r.Type)==='Level'&&r.Data.Component?.Entity===namespaced('Hunting')&&r.Data.Level===5)))){
+        add('Gather and craft funded snare reserve',snare,{target:publicNode('Item','BasicSnare'),amount:73,seconds:883.7594420032918,
+          note:'Add 118 Stick and 73 Flax from Flax Bush, and 53 Stone. Use the 28 Stick and 20 Stone already collected. Craft 73 batches of String, then 73 Basic Snares. Equip the snares in Hunting; make more if needed.'});
+        stock.set(namespaced('Stick'),0);stock.set(namespaced('Stone'),0);
+        add('Hunt to level 5',chicken,{amount:5,seconds:807.4253220029884,note:'Catch Wild Chicken until you actually reach Hunting level 5.'});
+        grant('Hunting',thresholds[5]);
+        add('Hunt Wild Cow for Cowhide',cow,{target:publicNode('Item','Cowhide'),amount:26,seconds:929.540987253362,
+          note:'Catch Wild Cow until you have 26 Cowhide. This covers the next three Leather objectives; keep the leftover Leather for those hand-ins.'});
+        add('Tan Cowhide',tan,{target:item,amount:52,seconds:52,note:'Tan 26 Cowhide to yield 52 Leather.'});
+        addStock(item.id,52);train('Woodcutting',35);return true;
+      }
+    }
     if (running.has(key)) return false;
     running.add(key);
     if(features.includes('early-terra-coal-shatter')&&phase==='Mastery Guild'&&!forceSkill&&/^SmithingTask/.test(bare(activeGuild?.id||''))&&

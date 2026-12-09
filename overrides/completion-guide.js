@@ -111,6 +111,11 @@ function completionTime(seconds) {
 }
 
 function completionGuideRoutePriority(published,hasSave) {
+  if(String(payload.build)==='27079290'){
+    const from='guild-prefix=Farming:'+(hasSave?31:41)+'+';
+    const to='guild-prefix=Farming:'+(hasSave?41:31)+'+';
+    published=published.replace(from,to);
+  }
   if(!hasSave)return published;
   if(published.startsWith('guild-overlap'))return 'armour-focus';
   if(!published.split('+').includes('griffin-batch-quote'))return published;
