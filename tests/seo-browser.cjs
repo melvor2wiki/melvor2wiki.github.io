@@ -33,6 +33,12 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
         'Only one visible number-format control on the home');
     }
 
+    const checkQuestCompletionLevels = require('./quest-completion-levels.cjs');
+    await checkQuestCompletionLevels(raw,base+'category-quests/');
+    const questLegacy = await browser.newPage({viewport:{width:1440,height:900}});
+    await checkQuestCompletionLevels(questLegacy,base+'#/categoria?id=quests');
+    await questLegacy.close();
+    await raw.goto(base);
     await checkEditToolbar(raw);
     const guideLink = await raw.locator('a[href="/money-making-guide/"]:visible').first().getAttribute('href');
     await raw.goto(new URL(guideLink, raw.url()).href);

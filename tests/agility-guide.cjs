@@ -7,10 +7,12 @@ module.exports = async function checkAgilityGuide(browser, base) {
     await page.route('**/*', route => route.request().url().startsWith(base) ? route.continue() : route.abort());
     await page.goto(base+'training-agility/');
     await page.waitForFunction(()=>typeof wikiLocalSaveState==='function');
-    const result=page.locator('#agility-current-route');
-    assert.equal(await result.count(),1,'Agility guide must expose the current course ranking');
-    await result.getByText('Base rates at Agility 1.',{exact:false}).waitFor();
-    assert.equal(await result.getByRole('link',{name:'Climb 7',exact:true}).count(),0);
+    const section=page.locator('#leveling');
+    const result=section.locator('[data-training-options]');
+    await section.getByRole('heading',{name:'Training (1–99)',exact:true}).waitFor({timeout:5000});
+    assert.equal(await section.locator('table').count(),1,'One leveling table, no secondary ranking or paid table');
+    assert.deepEqual((await result.locator('th').allTextContents()).slice(0,2),['Level','Next options']);
+    assert.equal((await result.locator('tbody tr td:first-child').first().innerText()).split('–')[0],'1');
     const xp=await page.evaluate(()=>trainingXP(85));
     const i32=n=>{const b=Buffer.alloc(4);b.writeInt32LE(n);return b;};
     const name=n=>Buffer.concat([Buffer.from([Buffer.byteLength(n)]),Buffer.from(n)]);
@@ -30,8 +32,20 @@ module.exports = async function checkAgilityGuide(browser, base) {
     await page.waitForFunction(()=>typeof wikiLocalSaveState==='function' && wikiLocalSaveState().record?.save?.techniques?.size===2);
     await page.evaluate(()=>wikiLocalSaveState().storage);
     await page.goto(base+'training-agility/');
-    await result.getByText('Using your save · Agility 85',{exact:true}).waitFor();
-    assert.match(await result.innerText(),/Climbing 20.*Jumping 10/);
+    await section.getByRole('heading',{name:'Training (85–99)',exact:true}).waitFor();
+    assert.equal(await section.locator('table').count(),1);
+    const first=async()=>result.locator('tbody tr').first().locator('td');
+    let cells=await first();
+    assert.equal((await cells.nth(0).innerText()).split('–')[0],'85');
+    const best=await page.evaluate(()=>{
+      const save=wikiLocalSaveState().record.save, top=agilityGuideRateRows(save).rows.find(r=>!r.paid);
+      return {course:top.course.name,path:top.path.name};
+    });
+    assert.deepEqual(await cells.nth(1).getByRole('link').allTextContents(),[best.course,best.path]);
+    assert.doesNotMatch(await section.innerText(),/Paid entry courses|Obstacle details|Best free path:/);
+    await section.getByLabel('Target level').fill('87');
+    await section.getByRole('heading',{name:'Training (85–87)',exact:true}).waitFor();
+    assert.equal((await result.locator('tbody tr td:first-child').last().innerText()).split('–').at(-1),'87');
     const audit=await page.evaluate(()=>{
       const save=wikiLocalSaveState().record.save;
       const rows=agilityGuideRateRows(save).rows.filter(r=>!r.paid);
@@ -50,8 +64,7 @@ module.exports = async function checkAgilityGuide(browser, base) {
     assert(Math.abs(audit.retry.seconds-((2/.65+(.5/.65)*1.5)/audit.retry.probability))<1e-10);
     assert(Math.abs(audit.momoDelta-.1)<1e-8);
     assert(audit.ranked);
-    assert.match(await result.innerText(),/Best free path:/);
-    assert.match(await result.innerText(),/Expected XP\/h/);
-    assert.match(await result.locator('tbody tr').first().locator('details').textContent(),/per attempt/);
+    assert.equal(await section.locator('table').count(),1);
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Training must fit mobile width');
   } finally { await page.close(); }
 };

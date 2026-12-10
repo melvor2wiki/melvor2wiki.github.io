@@ -56,6 +56,7 @@ function readerTrainingRanges(ranges, from, to) {
 function readerUnlockTraining(id,from=1,to=99) {
   if(id==='Farming')return farmingTrainingSection();
   if(from>to)return '<p>Choose a target level at or above your current level.</p>';
+  if(id==='Agility')return readerAgilityTraining(from,to,null);
   if(['Attack','Strength','Defence','Hitpoints','Ranged'].includes(id))return readerCombatTraining(id,from,to);
   const nodes=guideV2UnlockNodes(id),ranges=readerTrainingRanges(guideV2UnlockRanges(id,nodes),from,to);
   let html='<p>'+readerText(readerNotes(id)[0])+'</p>';
@@ -316,46 +317,53 @@ function agilityGuideRateRows(save,levelOverride) {
   rows.sort((a,b)=>a.paid-b.paid||b.rate-a.rate||collator.compare(a.course.name,b.course.name));
   return {rows,level,techniques,omitted};
 }
-function agilityGuideSection() {
-  return '<p>Compare courses by Agility XP actually earned over time. One difficult obstacle can make a high-XP path slower than an easier one.</p>'+
-    '<div id="agility-current-route" aria-live="polite"></div>';
+function agilityGuideTrainingRows(save,from,to) {
+  if(from>to)return [];
+  const levels=new Set([from,to+1]);
+  for(const type of ['AgilityLocation','AgilityCourse','AgilityCoursePath','AgilityTechnique']){
+    for(const node of byType.get(type)||[]){
+      for(const field of ['Requirements','UnlockRequirements','DisplayRequirements','SecondaryRequirements']){
+        for(const gate of node.data[field]||[]){
+          const d=gate.Data||{};
+          if(bare(gate.Type)==='Level'&&bare(d.Component?.Entity)==='Agility'&&d.Level>from&&d.Level<=to)levels.add(d.Level);
+        }
+      }
+    }
+  }
+  const bounds=[...levels].sort((a,b)=>a-b), spans=[];
+  for(let i=0;i<bounds.length-1;i++){
+    const level=bounds[i], end=bounds[i+1]-1;
+    const best=agilityGuideRateRows(save,level).rows.find(row=>!row.paid)||null;
+    const last=spans.at(-1);
+    if(last&&last.best?.course.id===best?.course.id&&last.best?.path.id===best?.path.id)last.to=end;
+    else spans.push({from:level,to:end,best});
+  }
+  return spans;
+}
+function readerAgilityTraining(from,to,save){
+  const spans=agilityGuideTrainingRows(save,from,to);
+  return '<p>'+readerText(readerNotes('Agility')[0])+'</p>'+
+    table(['Level','Next options','Other requirements'],spans.map(span=>{
+      const row=span.best;
+      if(!row)return [guideV2RangeLabel(span),'No eligible repeatable course','—'];
+      const gates=[readerExtraRequirements(row.course,'Agility'),readerExtraRequirements(row.path,'Agility')].filter(Boolean).join('<br>');
+      return [guideV2RangeLabel(span),link(row.course,true)+' / '+link(row.path,true),gates||'—'];
+    }),true)+
+    '<p>'+readerText(readerNotes('Agility')[1])+'</p>';
 }
 function agilityGuideAssumptions() {
-  return '<p>Agility XP is granted only for finishing a path. Success chance includes same-obstacle retries and skips; the estimated time also counts failed runs that restart from the beginning. Levels and modeled permanent bonuses are held at their current values.</p>'+
-    '<p>Rates exclude healing, entry-supply gathering, temporary consumables and constructed shortcuts. Paid courses that can be entered are listed separately below free results.</p>';
-}
-function agilityGuideStart() {
-  const root=main.querySelector('#agility-current-route');if(!root)return;
-  const pct=p=>guideV2Num(100*p,'%');
-  const paint=save=>{
-    const {rows,level,techniques,omitted}=agilityGuideRateRows(save);
-    const heading=save?'Using your save · Agility '+level:'Base rates at Agility 1. Import a save in <a href="/save-analyzer/">Save Analyzer</a> to see your accessible paths and technique levels.';
-    const levels=save?[...techniques].map(([id,l])=>escape(publicNode('AgilityTechnique',id)?.name||human(id))+' '+number(l)).join(' · '):'';
-    const list=rows=>table(['Course / Path','Path success','XP / finish','Expected XP/h','Mean time / finish','Obstacle details'],
-      rows.map(row=>[link(row.course,true)+' / '+link(row.path,true),sortValue(pct(row.probability),row.probability,true),
-        numericCell(row.xp),numericCell(row.rate*3600),sortValue(trainingTime(row.seconds),row.seconds,true),
-        '<details><summary>'+number(row.obs.length)+' obstacles</summary><ul>'+row.obs.map(o=>'<li>'+link(o.node,true)+
-          ' · '+pct(o.chance)+' per attempt · '+trainingTime(o.seconds)+
-          (o.level?' · '+escape(publicNode('AgilityTechnique',o.technique)?.name||human(o.technique))+' '+number(o.level):'')+'</li>').join('')+'</ul></details>']),true);
-    const free=rows.filter(r=>!r.paid), paid=rows.filter(r=>r.paid);
-    const best=free[0];
-    const recommendation=best?'<p><strong>Best free path:</strong> '+link(best.course,true)+' / '+link(best.path,true)+
-      ' · '+guideV2Num(best.rate*3600,' XP/h')+' · '+pct(best.probability)+' path success</p>':'';
-    root.innerHTML='<p>'+heading+'</p>'+(levels?'<p>'+levels+'</p>':'')+(omitted?'<p>Some conditional save bonuses could not be verified and are excluded.</p>':'')+
-      (free.length?recommendation+list(free):'<p>No repeatable free path matches the current saved unlocks.</p>')+
-      (paid.length?'<h3>Paid entry courses</h3><p>Only entry affordability is checked; each failed run may cost another entry.</p>'+list(paid):'');
-  };
-  wikiLocalSaveWatch(root,state=>paint(state.record?.save||null),true);
+  return '<p>The recommended path maximizes expected Agility XP/hour among eligible free courses, counting failed runs, retries and skips. If you have imported a save, the route uses its technique levels, unlocks and modeled permanent bonuses. Later ranges keep those levels and bonuses unchanged; refresh the save after training a technique.</p>'+
+    '<p>The estimate excludes healing, entry costs, temporary consumables, constructed shortcuts and conditional effects the wiki cannot verify.</p>';
 }
 
 function publicGuides(id) {
   if(!id){main.innerHTML='<h1>Skill Training Guides</h1>'+table(['Skill','Training guide'],(byType.get('Skill')||[]).map(s=>[link(s,true),'<a href="'+route('guide',{id:bare(s.id)})+'">'+escape(s.name)+'/Training</a>']),true);return;}
   id=bare(id);const skill=publicNode('Skill',id);if(!skill)return;
   const notes=readerNotes(id),rates=readerCandidates(id).length;
-  const trainingTitle=id==='Agility'?'Best Agility courses':'Training (1–99)';
+  const trainingTitle='Training (1–99)';
   const sections=[[rates?'fastest-route':'leveling',trainingTitle],['boosters','Boosters']];
   main.innerHTML='<article class="training-guide-v2 reader-guide"><h1>'+escape(skill.name)+'/Training</h1><p class="guide-back">&lt; '+link(skill,true)+'</p>'+
-    wikiContents(sections)+wikiSection(sections[0][0],trainingTitle,id==='Agility'?agilityGuideSection():rates?trainingPlanSection(id):(id==='Farming'?'':trainingManualSection())+(id==='Farming'?readerUnlockTraining(id):'<div data-training-options data-level-range="1:99">'+readerUnlockTraining(id)+'</div>'))+
+    wikiContents(sections)+wikiSection(sections[0][0],trainingTitle,rates?trainingPlanSection(id):(id==='Farming'?'':trainingManualSection())+(id==='Farming'?readerUnlockTraining(id):'<div data-training-options data-level-range="1:99">'+readerUnlockTraining(id)+'</div>'))+
     wikiSection('boosters','Boosters','<p>'+readerText(notes[2])+'</p>'+readerBoosters(skill))+
     '<details class="guide-calculation"><summary>How the rates are calculated</summary>'+
       (id==='Thieving'?'<p>The route includes successful and failed attempts, every stage and the base 2-second stun. Food is assumed unlimited. Base Stealth equals Thieving level. Check <a href="#/save">Save Analyzer</a> to compare your equipped tools.</p>':id==='Farming'?farmingTrainingAssumptions():id==='Agility'?agilityGuideAssumptions():guideV2Method(id))+
@@ -363,7 +371,6 @@ function publicGuides(id) {
   trainingStartPlanner(id);
   trainingStartManual(id);
   if(id==='Farming')farmingStartTraining();
-  if(id==='Agility')agilityGuideStart();
   const anchor=main.querySelector('.wiki-toc a[data-jump="boosters"]');
   if(anchor){const list=document.createElement('ol');for(const heading of main.querySelectorAll('#boosters > h3')){const li=document.createElement('li'),a=document.createElement('a');a.href='#'+heading.id;a.dataset.jump=heading.id;a.textContent=heading.textContent;li.append(a);list.append(li);}anchor.closest('li').append(list);}
 }

@@ -573,7 +573,7 @@ function trainingTargetValues(form) {
     to:form.elements.to.valueAsNumber,currentXP:Number.isFinite(currentXP)?currentXP:trainingXP(from)};
 }
 
-function trainingTargetEvents(form,skill,renderResults,configureSave) {
+function trainingTargetEvents(form,skill,renderResults,configureSave,renderOptions) {
   const section=form.closest('section.wiki-section');
   const heading=section?.querySelector(':scope > h2');
   const toc=section&&main.querySelector('.wiki-toc a[data-jump="'+section.id+'"]');
@@ -584,7 +584,8 @@ function trainingTargetEvents(form,skill,renderResults,configureSave) {
     const label='Training ('+(from===to?from:from+'–'+to)+')';
     if(heading&&heading.textContent!==label)heading.textContent=label;
     if(toc&&toc.textContent!==label)toc.textContent=label;
-    if(options&&options.dataset.levelRange!==range){
+    if(options&&renderOptions)renderOptions(options,from,to);
+    else if(options&&options.dataset.levelRange!==range){
       options.innerHTML=readerUnlockTraining(skill,from,to);
       options.dataset.levelRange=range;
     }
@@ -650,10 +651,22 @@ function trainingStartManual(skill) {
   const form=main.querySelector('#training-manual');
   if(!form)return;
   const result=main.querySelector('#training-manual-result');
+  const isAgility=skill==='Agility';
+  let agilitySave=null,lastSave=null,lastRange=null;
   trainingTargetEvents(form,skill,()=>{
     const {to,currentXP}=trainingTargetValues(form);
     const left=Math.max(0,trainingXP(to)-currentXP), rate=trainingXPInputValue(form.elements.rate);
     result.innerHTML='<strong>'+trainingWholeXP(Math.ceil(left))+' XP left to level '+to+'</strong>'+
       (rate>0||!left?' · Estimated time <strong>'+trainingTime(left?left*3600/rate:0)+'</strong>':'');
-  });
+  },isAgility?save=>{
+    const next=save||null, changed=next!==agilitySave;
+    agilitySave=next;
+    return changed;
+  }:undefined,isAgility?(options,from,to)=>{
+    const range=from+':'+to;
+    if(agilitySave===lastSave&&range===lastRange)return;
+    options.innerHTML=from>to?readerUnlockTraining(skill,from,to):readerAgilityTraining(from,to,agilitySave);
+    options.dataset.levelRange=range;
+    lastSave=agilitySave;lastRange=range;
+  }:undefined);
 }

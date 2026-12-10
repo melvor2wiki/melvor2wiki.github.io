@@ -38,17 +38,42 @@ function catalogSkillsPage(){
     wikiSection('skills-'+title.toLowerCase(),title,table(['Skill'],ids.map(id=>[navSkill(id)])))).join('');
 }
 
+function catalogQuestCompletionLevels(quest){
+  const levelLine = condition => {
+    const data=condition?.Data||{}, kind=bare(condition?.Type||'');
+    if (!Number.isInteger(data.Level)||data.Level<1) return '';
+    if (kind==='Level') {
+      if (!publicNode('Skill',data.Component?.Entity)) return '';
+      return wikiTaskCondition(condition,quest);
+    }
+    if (kind!=='AgilityTechniqueLevel') return '';
+    const technique=publicNode('AgilityTechnique',data.Technique);
+    return technique?'<span class="wiki-level-requirement">'+link(technique,true)+
+      ' <span class="wiki-level-value">Level '+number(data.Level)+'</span></span>':'';
+  };
+  const labels=[['Required',quest.data.VisualOnlyRequiredRequirements],['Recommended',quest.data.VisualOnlyRecommendedRequirements]];
+  const groups=labels.map(([label,group])=>{
+    const rows=(group?.Conditions||[]).flatMap(condition=>{
+      const line=levelLine(condition);
+      return line?['<div class="requirement">'+
+        (condition.Data?.IsOr?'<span class="requirement-or">or</span>':'')+line+'</div>']:[];
+    });
+    return rows.length?'<div class="quest-level-group"><strong>'+label+'</strong>'+rows.join('')+'</div>':'';
+  });
+  return groups.join('')||'Not listed';
+}
+
 function catalogQuestPage(){
   const quests=(byType.get('Quest')||[]).filter(node=>!node.data.IgnoreCompletion);
   const groups=Map.groupBy(quests,node=>bare(node.data.Category||'SideQuests'));
   const actions=node=>(node.data.Steps||[]).flatMap(step=>step.TasksInOrder||[]);
   const entries=[...groups].sort(([a],[b])=>(/^Act/.test(a)?0:1)-(/^Act/.test(b)?0:1)||collator.compare(a,b));
-  main.innerHTML='<h1>Quests</h1>'+entries.map(([id,rows])=>{
+  main.innerHTML='<h1>Quests</h1><p>Completion levels are the skill and technique levels listed by the game. They are separate from the requirements to start a quest. “Not listed” does not mean the objectives have no level gates.</p>'+entries.map(([id,rows])=>{
     const act=/^Act(\d+)$/.exec(id);
     const title=act?'Act '+act[1]:human(id);
     const quests=act?rows.slice().sort((a,b)=>(Number(bare(a.id).match(/\d+/)?.[0])||0)-(Number(bare(b.id).match(/\d+/)?.[0])||0)):
       rows.slice().sort((a,b)=>collator.compare(a.name,b.name));
-    return wikiSection('quests-'+id.toLowerCase(),title,table(['Quest','Requirements','Objectives','Rewards'],quests.map(node=>{
+    return wikiSection('quests-'+id.toLowerCase(),title,table(['Quest','Requirements','Completion levels','Objectives','Rewards'],quests.map(node=>{
       const tasks=actions(node);
       const objectives=tasks.flatMap(task=>[
         ...(task.ConditionGoals||[]).map(goal=>wikiTaskCondition(goal,node)),
@@ -56,7 +81,7 @@ function catalogQuestPage(){
         ...(task.Costs?.Items?.length||task.Costs?.Currencies?.length?['Hand in '+wikiCosts(task.Costs,node)]:[])
       ]);
       const reward=node.data.Rewards;
-      return [link(node,true),requirements(node),objectives.length?wikiSaveDetails('View objectives',objectives.join('<br>')):'—',
+      return [link(node,true),requirements(node),catalogQuestCompletionLevels(node),objectives.length?wikiSaveDetails('View objectives',objectives.join('<br>')):'—',
         reward?wikiCosts({Items:reward.Items,Currencies:reward.Currency||reward.Currencies},node):'—'];
     })));
   }).join('');
