@@ -110,7 +110,7 @@ function completionTime(seconds) {
   return Number.isFinite(seconds) ? dropEstimateTime(seconds) : '—';
 }
 
-function completionGuideRoutePriority(published,hasSave) {
+function completionGuideRoutePriority(published,hasSave,save=null) {
   if(String(payload.build)==='27079290'){
     const from='guild-prefix=Farming:'+(hasSave?31:41)+'+';
     const to='guild-prefix=Farming:'+(hasSave?41:31)+'+';
@@ -129,6 +129,13 @@ function completionGuideRoutePriority(published,hasSave) {
     const remaining=flag.slice(12).split(',').filter(rule=>!rule.startsWith('Beastcrafting:')&&!(deferHerblore&&rule.startsWith('Herblore:')))
       .map(rule=>rule==='Runecrafting:87'?'Runecrafting:84':rule);
     if(!remaining.some(rule=>rule.startsWith('Smithing:')))remaining.push('Smithing:91');
+    // On the matched data and standard v33 saves, defer the last mining and rune levels
+    // so required Guild work can award the XP while producing needed ore and runes.
+    if(String(payload.build)==='27079290'&&save?.version===33&&save.demo===false&&
+      save.mode==='MelvorBase:Standard'&&remaining.join(',')==='Thieving:30,Runecrafting:84,Smithing:91'){
+      remaining[1]='Runecrafting:80';
+      remaining.push('Mining:97');
+    }
     return remaining.length?['defer-extra='+remaining.join(',')]:[];
   }).join('+');
 }
@@ -284,7 +291,7 @@ function completionGuidePage(params) {
       }
       // A late-game save benefits more from the battle benchmarks than from rebuilding the early Guild order.
       const published=typeof completionPublishedPriority==='string'?completionPublishedPriority:'source-aware';
-      const priority=completionGuideRoutePriority(published,Boolean(save))+(save&&!save.demo?'+quest-order=unlocks-first':'');
+      const priority=completionGuideRoutePriority(published,Boolean(save),save)+(save&&!save.demo?'+quest-order=unlocks-first':'');
       const run=completionRoutePlan(save,profile,isDone,priority);
       const started=performance.now();
       let checkpoint=started, lastUpdate=0, lastPhase='';
