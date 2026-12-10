@@ -523,6 +523,6 @@ function wikiPetPage(n) {
   if(effect && effect!=='—')sections.push({id:'pet-effect',title:'Effect',body:'<p>'+effect+'</p>'});
   const xpDrop=bare(n.data.Trigger?.Type||'')==='ChancePerExperience' && d.ScaleFactor>0;
   if (xpDrop) sections.push({id:'drop-calculator',title:'Drop Rate Calculator',body:dropEstimateMarkup([],{pet:n})});
-  entityV2Render(n,[['Category','Pet'],['Skill',skillLabel]],sections,n.data.Description?'<p>'+escape(clean(displayText(n.data.Description)))+'</p>':'');
+  entityV2Render(n,[['Category','Pet'],...(skill?[['Unlock Skill',skillLabel]]:[])],sections,n.data.Description?'<p>'+escape(clean(displayText(n.data.Description)))+'</p>':'');
   if (xpDrop) dropEstimateBind([],{pet:n});
 }

@@ -1,4 +1,24 @@
 /* Skill layout and concise, useful cross-references. */
+// Scope is the modifier's target, never the source's unlock or drop skill.
+function wikiBonusScopeLabel(bonus, source) {
+  const component = bonus.LocalContext?.Component;
+  const entity = component?.Entity;
+  let scope = '';
+  if (typeof entity === 'string' && !entity.startsWith('Placeholder:')) {
+    if (bare(entity) === 'Combat') {
+      // Combat subcomponents are not restricted to the XP skill that unlocked the pet.
+      const combatScope = {AmmoConsumption:'Ranged', MagicSpell:'Magic', Prayer:'Prayer', Slayer:'Slayer'};
+      scope = combatScope[bare(bonus.Stat?.StatsType)] || 'Combat';
+    } else {
+      scope = publicNode('Skill', entity)?.name || '';
+    }
+  } else if (bonus.StatGroup && /^Global/.test(bonus.StatGroup) &&
+      game.GlobalModifierDescriptions.some(d => d.StatGroup === bonus.StatGroup)) {
+    scope = 'Global';
+  }
+  if (!scope && source?.type === 'Pet') scope = 'Scope not specified';
+  return scope ? ' · <span class="bonus-scope">' + escape(scope) + '</span>' : '';
+}
 function wikiBonusText(bonus,source) {
   const context=bonus.LocalContext;
   // The game's placeholder IDs mean no context filter, not a named in-game location.
@@ -9,7 +29,7 @@ function wikiBonusText(bonus,source) {
   const html=cleanOriginalBonusText(bonus,source),name=bonus.Stat?.Name||'';
   const formatted = /Interval|Perception|Cost|DamageTaken/.test(name)
     ? html.replace(/bonus-line (?:buff|debuff)/,'bonus-line '+(bonus.Value<=0?'buff':'debuff')) : html;
-  return combatStatsLinkedBonus(formatted, bonus);
+  return combatStatsLinkedBonus(formatted, bonus) + wikiBonusScopeLabel(bonus, source);
 }
 function wikiReferenceOrder(name, sections) {
   cleanOriginalReferenceOrder(name, sections);

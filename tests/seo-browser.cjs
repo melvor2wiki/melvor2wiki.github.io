@@ -90,6 +90,38 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     }
     await raw.goto(base+'hunting-animal-shadow-fox/');
     assert.equal(await raw.locator('.entity-infobox .infobox-art img').count(),0,'No borrowed art for Shadow Fox');
+    // Pet effects must describe the target, not the skill that rolled the pet.
+    const expectedPetScopes = {
+      Momo:'Agility', Ash:'Firemaking', Fen:'Combat', Bruno:'Combat',
+      Aaron:'Combat', Toby:'Combat', Sparrow:'Ranged', Jinx:'Magic',
+      Pip:'Prayer', Arya:'Slayer',
+    };
+    await raw.goto(base+'pets/');
+    const petRows = raw.locator('#pet-list tbody tr');
+    for (const [pet,scope] of Object.entries(expectedPetScopes)) {
+      const row = petRows.filter({has:raw.getByRole('link',{name:pet,exact:true})});
+      assert.deepEqual(await row.locator('.bonus-scope').allTextContents(),[scope],pet+' catalog scope');
+    }
+    const effectRows = await petRows.evaluateAll(rows=>rows.map(row=>{
+      const cell=row.cells[2];
+      return [row.cells[0].innerText.trim(),cell.innerText.trim(),cell.querySelectorAll('.bonus-scope').length];
+    }));
+    assert(effectRows.length>=35);
+    for(const [pet,effect,count] of effectRows) {
+      if(effect==='—')assert.equal(count,0,pet+' has no stated effect');
+      else assert(count>0,pet+' effect has a labeled scope');
+    }
+    const momo=petRows.filter({has:raw.getByRole('link',{name:'Momo',exact:true})});
+    assert.match(await momo.locator('td').last().innerText(),/-0[.,]1\s+s action interval/);
+    const momoUrl=new URL(await momo.getByRole('link',{name:'Momo',exact:true}).getAttribute('href'),base).href;
+    await raw.goto(momoUrl);
+    assert.deepEqual(await raw.locator('#pet-effect .bonus-scope').allTextContents(),['Agility']);
+    await raw.goto(base+'skill-agility/');
+    const momoBoost=raw.locator('tbody tr').filter({has:raw.getByRole('link',{name:'Momo',exact:true})});
+    assert(await momoBoost.locator('.bonus-scope').filter({hasText:'Agility'}).count()>0,'Momo Skill Boosts table');
+    const momoInfobox=raw.locator('.wiki-infobox dd,.entity-infobox dd').filter({has:raw.getByRole('link',{name:'Momo',exact:true})});
+    assert.deepEqual(await momoInfobox.locator('.bonus-scope').allTextContents(),['Agility']);
+
     await raw.goto(base+'pet-pippa/');
     assert.equal(await raw.locator('.entity-infobox .infobox-art img').count(),1,'Existing pet art is preserved');
     await raw.setViewportSize({width:390,height:844});
