@@ -313,7 +313,10 @@ bonus_end=app.index('function wikiHasGlobalSkillBoost(',bonus_start)
 bonus_formatter=app[bonus_start:bonus_end]
 global_end = '''(bonus.Condition ? ' · conditional' : "") + '</span>';'''
 assert bonus_formatter.count(global_end) == 1, 'Unexpected global bonus formatter'
-bonus_formatter=bonus_formatter.replace(global_end, global_end[:-1] + ' + wikiBonusScopeLabel(bonus, source);')
+global_start = '''    return '<span class="bonus-line ' '''
+assert bonus_formatter.count(global_start) == 1, 'Unexpected global bonus markup'
+bonus_formatter=bonus_formatter.replace(global_start, global_start.replace('return ', 'const markup = ')).replace(
+    global_end, global_end + '\n    return wikiAttachBonusScope(markup, bonus, source);')
 app=app[:bonus_start]+bonus_formatter+app[bonus_end:]
 for module in ['wiki-format','training-guides','entity-pages','hunting-reference','skill-cleanup','training-reader','layout-polish']:
     app+='\n'+(root/'overrides'/f'{module}.js').read_text(encoding='utf-8-sig')

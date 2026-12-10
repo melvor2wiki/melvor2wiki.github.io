@@ -17,8 +17,18 @@ function wikiBonusScopeLabel(bonus, source) {
     scope = 'Global';
   }
   if (!scope && source?.type === 'Pet') scope = 'Scope not specified';
-  return scope ? ' · <span class="bonus-scope">' + escape(scope) + '</span>' : '';
+  if (!scope) return '';
+  const label = '<span class="bonus-scope">' + escape(scope) + '</span>';
+  return scope === 'Global' || scope === 'Scope not specified' ? ' (' + label + ')' : ' in ' + label;
 }
+
+function wikiAttachBonusScope(markup, bonus, source) {
+  const scope = wikiBonusScopeLabel(bonus, source);
+  if (!scope) return markup;
+  const tone = /\bbonus-line (buff|debuff)\b/.exec(markup)?.[1];
+  return tone ? '<span class="' + tone + '">' + markup + scope + '</span>' : markup + scope;
+}
+
 function wikiBonusText(bonus,source) {
   const context=bonus.LocalContext;
   // The game's placeholder IDs mean no context filter, not a named in-game location.
@@ -29,7 +39,7 @@ function wikiBonusText(bonus,source) {
   const html=cleanOriginalBonusText(bonus,source),name=bonus.Stat?.Name||'';
   const formatted = /Interval|Perception|Cost|DamageTaken/.test(name)
     ? html.replace(/bonus-line (?:buff|debuff)/,'bonus-line '+(bonus.Value<=0?'buff':'debuff')) : html;
-  return combatStatsLinkedBonus(formatted, bonus) + wikiBonusScopeLabel(bonus, source);
+  return wikiAttachBonusScope(combatStatsLinkedBonus(formatted, bonus), bonus, source);
 }
 function wikiReferenceOrder(name, sections) {
   cleanOriginalReferenceOrder(name, sections);

@@ -112,7 +112,15 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
       else assert(count>0,pet+' effect has a labeled scope');
     }
     const momo=petRows.filter({has:raw.getByRole('link',{name:'Momo',exact:true})});
-    assert.match(await momo.locator('td').last().innerText(),/-0[.,]1\s+s action interval/);
+    assert.match(await momo.locator('td').last().innerText(),/-0[.,]1\s+s action interval in Agility/);
+    const ash=petRows.filter({has:raw.getByRole('link',{name:'Ash',exact:true})});
+    assert.match(await ash.locator('td').last().innerText(),/ in Firemaking/);
+    for(const row of [momo,ash]) {
+      const colors=await row.locator('td').last().evaluate(td=>[...td.querySelectorAll('.bonus-line,.bonus-scope')].map(n=>getComputedStyle(n).color));
+      assert.equal(colors.length,2);
+      assert.equal(colors[0],colors[1],'Skill scope uses exactly the same color as its effect');
+      assert.equal(await row.locator('.buff .bonus-scope').count(),1);
+    }
     const momoUrl=new URL(await momo.getByRole('link',{name:'Momo',exact:true}).getAttribute('href'),base).href;
     await raw.goto(momoUrl);
     assert.deepEqual(await raw.locator('#pet-effect .bonus-scope').allTextContents(),['Agility']);

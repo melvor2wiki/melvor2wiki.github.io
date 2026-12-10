@@ -405,8 +405,10 @@ function combatStatsEntryText(row, source, topic) {
       (turns ? ' · ' + number(turns) + (turns === 1 ? ' turn' : ' turns') : '');
     if (topic.variants?.length > 1) result += bare(row.action.Type) === 'Bleed' ? ' · Hit-based bleed' : ' · Damage over time';
   }
-  if (row.modifier) result = combatStatsModifier(row, source) +
-    (row.modifier.Stat?.Name ? wikiBonusScopeLabel(row.modifier, source) : '');
+  if (row.modifier) {
+    result = combatStatsModifier(row, source);
+    if (row.modifier.Stat?.Name) result = wikiAttachBonusScope(result, row.modifier, source);
+  }
   if (Number.isFinite(row.value)) {
     const value = topic.id === 'AttackInterval' ? number(row.value / 1000) + ' s' :
       topic.definition?.data.IsPercent ? percent(row.value) : number(row.value);
