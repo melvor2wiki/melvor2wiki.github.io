@@ -362,8 +362,9 @@ function publicGuides(id) {
   const notes=readerNotes(id),rates=readerCandidates(id).length;
   const trainingTitle='Training (1–99)';
   const sections=[[rates?'fastest-route':'leveling',trainingTitle],['boosters','Boosters']];
+  const saveImport='<div data-training-save aria-label="Import character save">'+wikiSaveControls()+'</div>';
   main.innerHTML='<article class="training-guide-v2 reader-guide"><h1>'+escape(skill.name)+'/Training</h1><p class="guide-back">&lt; '+link(skill,true)+'</p>'+
-    wikiContents(sections)+wikiSection(sections[0][0],trainingTitle,rates?trainingPlanSection(id):(id==='Farming'?'':trainingManualSection())+(id==='Farming'?readerUnlockTraining(id):'<div data-training-options data-level-range="1:99">'+readerUnlockTraining(id)+'</div>'))+
+    wikiContents(sections)+wikiSection(sections[0][0],trainingTitle,saveImport+(rates?trainingPlanSection(id):(id==='Farming'?'':trainingManualSection())+(id==='Farming'?readerUnlockTraining(id):'<div data-training-options data-level-range="1:99">'+readerUnlockTraining(id)+'</div>')))+
     wikiSection('boosters','Boosters','<p>'+readerText(notes[2])+'</p>'+readerBoosters(skill))+
     '<details class="guide-calculation"><summary>How the rates are calculated</summary>'+
       (id==='Thieving'?'<p>The route includes successful and failed attempts, every stage and the base 2-second stun. Food is assumed unlimited. Base Stealth equals Thieving level. Check <a href="#/save">Save Analyzer</a> to compare your equipped tools.</p>':id==='Farming'?farmingTrainingAssumptions():id==='Agility'?agilityGuideAssumptions():guideV2Method(id))+
@@ -371,6 +372,7 @@ function publicGuides(id) {
   trainingStartPlanner(id);
   trainingStartManual(id);
   if(id==='Farming')farmingStartTraining();
+  wikiBindSaveControls(main.querySelector('[data-training-save]'),()=>{});
   const anchor=main.querySelector('.wiki-toc a[data-jump="boosters"]');
   if(anchor){const list=document.createElement('ol');for(const heading of main.querySelectorAll('#boosters > h3')){const li=document.createElement('li'),a=document.createElement('a');a.href='#'+heading.id;a.dataset.jump=heading.id;a.textContent=heading.textContent;li.append(a);list.append(li);}anchor.closest('li').append(list);}
 }

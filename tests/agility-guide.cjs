@@ -25,10 +25,12 @@ module.exports = async function checkAgilityGuide(browser, base) {
       Buffer.alloc(4),i32(1),Buffer.alloc(17),i32(1),name('MelvorBase:Agility'),
       region(Buffer.concat([i32(3),name('Experience'),region(f64(xp)),name('Techniques'),region(techniques),name('Pets'),region(pets)])),
     ]));
-    await page.goto(base+'save-analyzer/');
-    const input=page.locator('#wiki-save-file');
-    await input.waitFor({state:'attached'});
-    await input.setInputFiles({name:'agility.sav',mimeType:'application/octet-stream',buffer:bytes});
+    await section.getByLabel('Paste Save String').fill(bytes.toString('base64'));
+    await section.getByRole('button',{name:'Import string',exact:true}).click();
+    await section.getByRole('heading',{name:'Training (85–99)',exact:true}).waitFor();
+    await page.waitForFunction(()=>document.querySelector('.save-paste-status')?.textContent==='Save loaded on this device.');
+    await section.locator('#wiki-save-file').setInputFiles({name:'agility.bak',mimeType:'application/octet-stream',buffer:bytes});
+    await page.waitForFunction(()=>document.querySelector('#wiki-save-status')?.textContent==='Save loaded on this device.');
     await page.waitForFunction(()=>typeof wikiLocalSaveState==='function' && wikiLocalSaveState().record?.save?.techniques?.size===2);
     await page.evaluate(()=>wikiLocalSaveState().storage);
     await page.goto(base+'training-agility/');
@@ -66,5 +68,9 @@ module.exports = async function checkAgilityGuide(browser, base) {
     assert(audit.ranked);
     assert.equal(await section.locator('table').count(),1);
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Training must fit mobile width');
+    await page.goto(base+'#/guide?id=Farming');
+    await page.waitForFunction(()=>document.querySelector('[data-training-save] [data-save-overview-info]')?.textContent==='Save loaded' || document.querySelector('[data-training-save] [data-save-overview-info]')?.textContent.startsWith('Save date'));
+    assert.equal(await page.evaluate(()=>wikiLocalSaveState().record?.file.name),'agility.bak');
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Farming training must fit mobile width');
   } finally { await page.close(); }
 };
