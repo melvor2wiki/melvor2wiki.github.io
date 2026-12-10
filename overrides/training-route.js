@@ -392,6 +392,16 @@ function trainingPlan(skill,profile) {
     range.xp+=xp;
     range.seconds+=time;
     range.prep+=time*prep/(active+prep);
+    if(skill==='Smithing'&&!banked){
+      // Recover final-recipe actions from the same clock that prices this range.
+      // Same-skill supply XP is already included; do not divide by recipe XP again.
+      const actions=time/(active+prep);
+      range.supplyAmounts ||= new Map();
+      for(const {path,qty} of steps){
+        const prev=range.supplyAmounts.get(path.id);
+        range.supplyAmounts.set(path.id,{path,qty:(prev?.qty||0)+qty*actions});
+      }
+    }
     seconds+=time;
     reached=level+1;
     if (last!==range) ranges.push(range);
@@ -423,6 +433,7 @@ function trainingPlanSection(skill) {
     '</form>'+
     (skill==='Thieving'?'<p>Food is assumed unlimited for every route. Failures and stuns still count. If the route uses Lockpicks, it includes the time and XP to replace them.</p>':
       supplies?'<p>Times include the listed supply chains at base rates for other skills. Check source unlocks before starting a range.</p>':'')+
+    (skill==='Smithing'?'<p>Supply quantities are estimates for each level range, including intermediate materials. Stock and preservation are not deducted. If you make an intermediate material, you do not need to get it separately.</p>':'')+
     (skill==='Fishing'?'<p>Bait used is the expected quantity if you keep bait equipped for every action. Use the XP and action time fields for any separate bait bonuses.</p>':'')+
     '<div id="training-plan-result" aria-live="polite"></div>'+
     (skill==='Thieving'?'<h3>Locked chests</h3><p>Keys and halves are read from your save. Each chest shows just one rate for the listed tool. Rates include failed attempts and stuns, but not time spent farming Lockpicks.</p>'+
@@ -510,7 +521,11 @@ function trainingStartPlanner(skill) {
             range.banked?'Banked supplies':[
               ...(range.used?[...range.used].map(([id,qty])=>'From bank: '+guideV2Num(qty)+' × '+guideV2Ref('Item',id)):[]),
               ...(range.lockpickSource?['Lockpick: '+link(range.lockpickSource,true)]:[]),
-              ...range.steps.map(x=>link(x.path.node,true))
+              ...(range.supplyAmounts?[...range.supplyAmounts.values()].filter(x=>x.qty>0).map(({path,qty})=>{
+                const item=publicNode('Item',path.id);
+                const source=link(path.node,true);
+                return '≈'+guideV2Num(Math.ceil(qty-1e-9))+' × '+(!item||item.name===path.node.name?source:link(item,true)+' (from '+source+')');
+              }):range.steps.map(x=>link(x.path.node,true)))
             ].join('<br>')||'—']:[])
         ]),true)+
       (plan.reached<profile.to?'<p>The modeled route ends at level '+plan.reached+'.</p>':'');

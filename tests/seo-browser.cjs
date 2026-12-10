@@ -995,6 +995,7 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
       assert.equal(await page.locator('meta[name=google-adsense-account]').count(),0);
     }
     await require('./agility-guide.cjs')(browser,base);
+    await require('./smithing-supply-quantities.cjs')(browser,base);
     console.log('Verified mobile without JS, static item, legacy money and simulator links, and local preferences.');
   }finally{if(browser)await browser.close();server.kill();}
 })().catch(err=>{console.error(err);process.exitCode=1;});
