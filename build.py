@@ -361,6 +361,9 @@ with zipfile.ZipFile(root / 'release/completion-default.zip') as compiled:
     prepared=json.loads(prepared_raw)
     if prepared['build']==payload['build']:
         app+='\nconst completionPublishedPriority='+json.dumps(prepared['route']['priority'])+';\n'
+        saved_base=prepared.get('savedBasePriority')
+        if isinstance(saved_base,str) and saved_base:
+            app+='const completionPublishedSavedBasePriority='+json.dumps(saved_base)+';\n'
     namespace = payload['game']['Namespace']
     def shop_key(row):
         key = row if isinstance(row, str) else row['Id']

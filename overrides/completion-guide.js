@@ -291,7 +291,8 @@ function completionGuidePage(params) {
       }
       // A late-game save benefits more from the battle benchmarks than from rebuilding the early Guild order.
       const published=typeof completionPublishedPriority==='string'?completionPublishedPriority:'source-aware';
-      const priority=completionGuideRoutePriority(published,Boolean(save),save)+(save&&!save.demo?'+quest-order=unlocks-first':'');
+      const basePriority=save&&typeof completionPublishedSavedBasePriority==='string'?completionPublishedSavedBasePriority:published;
+      const priority=completionGuideRoutePriority(basePriority,Boolean(save),save)+(save&&!save.demo?'+quest-order=unlocks-first':'');
       const run=completionRoutePlan(save,profile,isDone,priority);
       const started=performance.now();
       let checkpoint=started, lastUpdate=0, lastPhase='';
