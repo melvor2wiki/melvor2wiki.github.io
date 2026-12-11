@@ -192,10 +192,10 @@ function farmingSourceLine(item,source) {
 
 function farmingTrainingSection() {
   return '<p>'+readerText(readerNotes('Farming')[0])+'</p>'+
-    '<form id="farming-training">'+trainingTargetFields()+
+    '<form id="farming-training">'+trainingManualControls(
     '<label>Other skills at level <input name="support" type="number" min="1" max="99" value="99" required></label> '+
     '<label>Effective XP/hour <input name="rate" type="text" inputmode="numeric" autocomplete="off" placeholder="Optional"></label> '+
-    '<label><input name="banked" type="checkbox"> Use banked planting supplies</label></form>'+
+    '<label><input name="banked" type="checkbox"> Use banked planting supplies</label>')+'</form>'+
     '<div id="farming-training-result" aria-live="polite"></div>'+
     '<h3>What to grow</h3>'+
     '<div id="farming-training-sources"></div>';

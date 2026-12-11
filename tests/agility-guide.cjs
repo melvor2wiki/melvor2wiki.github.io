@@ -45,6 +45,8 @@ module.exports = async function checkAgilityGuide(browser, base) {
     });
     assert.deepEqual(await cells.nth(1).getByRole('link').allTextContents(),[best.course,best.path]);
     assert.doesNotMatch(await section.innerText(),/Paid entry courses|Obstacle details|Best free path:/);
+    assert.equal(await section.getByLabel('Target level').isVisible(),false);
+    await section.locator('details[data-training-extra] summary').click();
     await section.getByLabel('Target level').fill('87');
     await section.getByRole('heading',{name:'Training (85–87)',exact:true}).waitFor();
     assert.equal((await result.locator('tbody tr td:first-child').last().innerText()).split('–').at(-1),'87');

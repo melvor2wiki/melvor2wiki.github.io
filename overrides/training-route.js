@@ -420,14 +420,13 @@ function trainingDistractionControls() {
 
 function trainingPlanSection(skill) {
   const supplies=trainingUsesSupplies(skill,readerCandidates(skill));
-  return '<form id="training-plan">'+trainingTargetFields()+
-    '<details data-training-extra open><summary>Manual adjustments (optional)</summary>'+
+  return '<form id="training-plan">'+trainingManualControls(
     '<label>Extra XP bonus (%) <input name="xpBonus" type="number" min="-99" max="1000" step="any" value="0" required></label> '+
     '<label>Action time reduction (%) <input name="speed" type="number" min="-100" max="95" step="any" value="0" required></label> '+
     (skill==='Fishing'?'<label>Bait preservation chance (%) <input name="bait" type="number" min="0" max="100" step="any" value="0" required></label> ':'')+
     (skill==='Thieving'?'<label>Extra Stealth <input name="stealth" type="number" min="0" max="100000" value="0" required></label> '+
-      '<label>Hunting level <input name="hunting" type="number" min="1" max="99" value="1" required></label>':'')+
-    '</details><p data-training-save-mode></p>'+
+      '<label>Hunting level <input name="hunting" type="number" min="1" max="99" value="1" required></label>':'')
+    )+'<p data-training-save-mode></p>'+
     (skill==='Thieving'?'<label class="training-picks"><input type="checkbox" name="allowLockpicks" checked> Allow Lockpicks when you have no matching key</label>'+
       trainingDistractionControls():'')+
     '</form>'+
@@ -538,7 +537,6 @@ function trainingStartPlanner(skill) {
     if(save===loadedSave)return false;
     loadedSave=save;
     savedProfile=save?wikiSaveProfile(save):null;
-    form.querySelector('[data-training-extra]').open=!savedProfile;
     importedValues.clear(); thievingValues.clear();
     if(skill==='Cooking'||skill==='Thieving')inventory=trainingChestInventory(save);
     if(skill==='Thieving'){
@@ -576,6 +574,12 @@ function trainingFormatXPInput(field) {
   field.setCustomValidity(!field.value.trim()||Number.isFinite(value)?'':'Enter a whole XP amount, for example 100000.');
   if(Number.isFinite(value))field.value=trainingWholeXP(value);
 }
+// Retain live form values while keeping the default Training view uncluttered.
+function trainingManualControls(fields) {
+  return '<details data-training-extra><summary>Manual adjustments (optional)</summary>'+
+    trainingTargetFields()+fields+'</details>';
+}
+
 function trainingTargetFields() {
   return '<label>Current level <input name="from" type="number" min="1" max="99" value="1" required></label> '+
     '<label>Target level <input name="to" type="number" min="1" max="99" value="99" required></label> '+
@@ -656,10 +660,10 @@ function trainingTargetEvents(form,skill,renderResults,configureSave,renderOptio
 }
 
 function trainingManualSection() {
-  return '<form id="training-manual">'+trainingTargetFields()+
-    '<label>Effective XP/hour <input name="rate" type="text" inputmode="numeric" autocomplete="off" placeholder="Optional"></label></form>'+
-    '<p id="training-manual-result" aria-live="polite"></p>'+
-    '<p>Use your measured XP/hour for the route below to estimate time to the selected level.</p>';
+  return '<form id="training-manual">'+trainingManualControls(
+    '<label>Effective XP/hour <input name="rate" type="text" inputmode="numeric" autocomplete="off" placeholder="Optional"></label>'+
+    '<p>Use your measured XP/hour for the route below to estimate time to the selected level.</p>')+
+    '</form><p id="training-manual-result" aria-live="polite"></p>';
 }
 
 function trainingStartManual(skill) {

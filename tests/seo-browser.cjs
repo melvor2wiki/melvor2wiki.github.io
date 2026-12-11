@@ -367,6 +367,8 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     await farmingTable.waitFor();
     const farmingResult=page.locator('#farming-training-result');
     const initialFarmingResult=await farmingResult.innerText();
+    assert.equal(await page.locator('#farming-training [name=to]').isVisible(),false);
+    await page.locator('#farming-training [data-training-extra] summary').click();
     await page.locator('#farming-training [name=to]').fill('5');
     await farmingResult.getByText('XP left to level 5').waitFor();
     assert.notEqual(await farmingResult.innerText(),initialFarmingResult);
@@ -383,6 +385,8 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     const ranchTo=page.locator('#training-manual [name=to]');
     const ranchRows=page.locator('#leveling table tbody tr td:first-child');
     assert.equal(Number(await ranchRows.first().textContent()),1);
+    assert.equal(await ranchFrom.isVisible(),false);
+    await page.locator('#training-manual [data-training-extra] summary').click();
     await ranchFrom.fill('66');
     await page.getByRole('heading',{name:'Training (66–99)',exact:true}).waitFor();
     assert.ok((await ranchRows.allTextContents()).map(Number).every(level=>level>=66&&level<=99));
@@ -407,6 +411,7 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     assert.equal(await startingOption.count(),0);
     assert.equal(Number(await ranchRows.first().textContent()),70);
     await page.goto(base+'training-hunting/');
+    await page.locator('#training-manual [data-training-extra] summary').click();
     await page.locator('#training-manual [name=from]').fill('66');
     await page.locator('#training-manual [name=to]').fill('80');
     await page.getByRole('heading',{name:'Training (66–80)',exact:true}).waitFor();
@@ -461,6 +466,7 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     const thieving=page.locator('#training-plan');
     const chestRoute=page.locator('#training-plan-result');
     const chestFrom=thieving.locator('[name=from]');
+    await thieving.locator('[data-training-extra] summary').click();
     await chestFrom.fill('64');
     await page.getByRole('heading',{name:'Training (64–99)',exact:true}).waitFor();
     assert.equal(await thieving.getByRole('radio').count(),0);
@@ -635,6 +641,8 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     await cold.goto(base+'training-ranching/');
     await cold.getByRole('heading',{name:'Training (66–99)',exact:true}).waitFor();
     assert.equal(await cold.locator('#training-manual [name=from]').inputValue(),'66');
+    assert.equal(await cold.locator('#training-manual [name=from]').isVisible(),false);
+    assert.equal(await cold.locator('#training-manual [name=currentXP]').isVisible(),false);
     assert.equal(Number(await cold.locator('#leveling table tbody tr td:first-child').first().textContent()),70);
     const thievingXP=Buffer.alloc(8); thievingXP.writeDoubleLE(433545);
     const huntingXP=Buffer.alloc(8); huntingXP.writeDoubleLE(1986068);
@@ -793,11 +801,16 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     await cold.goto(base+'training-fishing/');
     await cold.getByText(/Using permanent bonuses from your save where modeled/).waitFor();
     assert.equal(await cold.locator('#training-plan [name=xpBonus]').isVisible(),false);
+    assert.equal(await cold.locator('#training-plan [name=to]').isVisible(),false);
 
     await cold.goto(base);
     await cold.evaluate(()=>wikiSaveCache('remove'));
     await cold.reload();
     await cold.getByRole('heading',{name:'Welcome to the Melvor 2 Wiki!',exact:true}).waitFor();
+    await cold.goto(base+'training-ranching/');
+    await cold.getByRole('heading',{name:'Training (1–99)',exact:true}).waitFor();
+    assert.equal(await cold.locator('#training-manual [name=from]').inputValue(),'1');
+    assert.equal(await cold.locator('#training-manual [name=from]').isVisible(),false);
     await cold.close();
 
     const slow = await browser.newPage();

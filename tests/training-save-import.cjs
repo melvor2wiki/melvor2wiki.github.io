@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 
 module.exports = async function checkTrainingSaveCoverage(browser, base) {
-  const page = await browser.newPage({viewport:{width:1440,height:900}});
+  const page = await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   try {
     await page.route('**/*', req => req.request().url().startsWith(base) ? req.continue() : req.abort());
     await page.goto(base);
@@ -12,6 +12,15 @@ module.exports = async function checkTrainingSaveCoverage(browser, base) {
       await page.goto(base+'#/guide?id='+encodeURIComponent(id));
       await page.getByRole('heading',{name:name+'/Training',exact:true}).waitFor({timeout:5000});
       const controls=page.locator('[data-training-save]');
+      const manual=page.locator('details[data-training-extra]');
+      assert.equal(await manual.count(),1,id+': exactly one manual panel');
+      assert(await manual.locator('summary').isVisible(),id+': manual controls can be expanded');
+      assert.equal(await manual.locator('[name=from]').inputValue(),'1',id+': default start');
+      assert.equal(await manual.locator('[name=to]').inputValue(),'99',id+': default target');
+      for(const field of ['from','to','currentXP']){
+        assert.equal(await manual.locator('[name='+field+']').count(),1,id+': '+field+' inside manual');
+        assert.equal(await manual.locator('[name='+field+']').isVisible(),false,id+': '+field+' hidden by default');
+      }
       assert.equal(await controls.count(),1,id+': exactly one shared import panel');
       assert(await controls.locator('#wiki-save-file').isVisible(),id+': visible file picker');
       assert(await controls.getByLabel('Paste Save String').isVisible(),id+': visible save string');
