@@ -3562,7 +3562,8 @@ function* completionRoutePlan(save,profile,done,priority) {
     return quoteOnly?{seconds,apply}:apply();
   }
   function separateJewelleryQuote(d,goal,count){
-      const gem=bare(d.Subcategory)==='CraftingDiamondJewellery'?'Diamond':'Jadestone';
+      const gem=/^Crafting(Topaz|Sapphire|Ruby|Emerald|Diamond|Jadestone)Jewellery$/.exec(bare(d.Subcategory||''))?.[1];
+      if(!gem)return null;
       const ready=n=>n&&completionRouteGates(n).every(group=>group.some(req=>test(req,n)));
       const quoted=(byType.get('ArtisanRecipe')||[]).filter(n=>ready(n)&&guildMatchesCraft(goal,n)).flatMap(n=>{
         const cost=recipeCost(n,count).cost, materials=cost.Items||[], craft=actionStats(n).seconds;
@@ -5944,7 +5945,12 @@ function reserveActions(hits,p,missBudget) {
     // The rank search can retain these goal-only nodes as unpriced dead ends
     // while no matching recipe is available. Preserve its actual state.
     // Present each entire native link chain only when it can be done.
-    const expected={CraftingDiamondJewellery:['CraftingTask33','CraftingTask34','CraftingTask35','CraftingTask36','CraftingTask84'],
+    const expected={
+      CraftingTopazJewellery:['CraftingTask21','CraftingTask22','CraftingTask23'],
+      CraftingSapphireJewellery:['CraftingTask24','CraftingTask25','CraftingTask26'],
+      CraftingRubyJewellery:['CraftingTask27','CraftingTask28','CraftingTask29'],
+      CraftingEmeraldJewellery:['CraftingTask30','CraftingTask31','CraftingTask32','CraftingTask83'],
+      CraftingDiamondJewellery:['CraftingTask33','CraftingTask34','CraftingTask35','CraftingTask36','CraftingTask84'],
       CraftingJadestoneJewellery:['CraftingTask37','CraftingTask38','CraftingTask39','CraftingTask40','CraftingTask41']};
     const moving=[];
     for(const [family,ids] of Object.entries(expected)){
