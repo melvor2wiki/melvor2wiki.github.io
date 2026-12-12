@@ -1375,6 +1375,78 @@ function* completionRoutePlan(save,profile,done,priority) {
     goldState=state;
     return goldRoute=fastest;
   }
+  function quotedKurenCoins(gap) {
+    if(String(payload.build)!=='27079290'||gap!==1000000||level('Slayer')!==99||
+       !['FletchingTask32','HerbloreTask175','HerbloreTask152'].includes(bare(activeGuild?.id||'')))return null;
+    const master=publicNode('SlayerMaster','Kuren');
+    if(!master||master.data.BaseTaskLength!==15||master.data.RewardCurrency!==namespaced('SlayerCoins')||
+       !completionRouteGates(master).every(g=>g.some(r=>test(r,master))))return null;
+    const current=save?.slayer?.get(master.id);
+    // Standalone proof covers an unblocked fresh sequence only.
+    if(current||qty(assignments,master.id)>0)return null;
+    const pool=idleSlayerPools(idleData().areas).find(row=>row.node.id===master.id);
+    if(!pool||pool.missing||pool.rolls!==10||pool.targets.length!==10||pool.targets.some(x=>x.weight!==1))return null;
+    const n=namespaced, meal=publicNode('Item','Trout'), raw=publicNode('Item','RawTrout'),
+      stove=publicNode('CookingRecipe','Trout'), spot=publicNode('FishingRecipe','PebbleBank');
+    const unlocked=x=>x&&completionRouteGates(x).every(g=>g.some(r=>test(r,x)));
+    if(![meal,raw,stove,spot].every(unlocked)||inputs(spot).Items?.length||inputs(spot).Currencies?.length||
+      inputs(stove).Items?.length!==1||inputs(stove).Items[0].Item!==raw.id||inputs(stove).Items[0].Quantity!==1||
+      inputs(stove).Currencies?.length||meal.data.Capabilities?.[n('Food')]?.Bonuses)return null;
+    const source=(item,wanted,node,skill)=>{
+      const matches=candidatesFor(item.id,skill).filter(x=>x.node===node);
+      return matches.length===1?itemOption(item,wanted,skill,new Set(),matches[0]):null;
+    };
+    const rows=[];
+    for(const {node:enemy,area} of pool.targets){
+      if(area.data.Darkness||area.data.Passives?.length||area.data.Effect||enemy.data.Attacks?.length||enemy.data.Passives?.length||
+         enemy.data.PauseOnSpawn||enemy.data.Stances.length!==1||
+         [area,enemy].some(n=>!completionRouteGates(n).every(g=>g.some(r=>test(r,n)))))return null;
+      const setups=[...setupFor(enemy,area,'Melee',null,null,false,0,true,'dungeon-offensive'),
+        ...setupFor(enemy,area,'Melee',null,null,false,0,false,'dungeon-offensive')];
+      const candidates=[...Map.groupBy(setups,player=>player.input.weapon.id+'/'+player.input.stance.id).values()]
+        .map(rows=>rows[0]).slice(0,10).flatMap(player=>{
+          const i=player.input;
+          const keep=(id,it)=>!/(Utility|Ammo)/i.test(id+'/'+combatEquipCap(it)?.Type);
+          const safe=new Map([...i.slots].filter(([id,it])=>id===namespaced('Weapon')||
+            (keep(id,it)&&!combatEquipCap(it)?.Bonuses?.CombatEffect?.length&&
+            [...(combatEquipCap(it)?.Bonuses?.Global||[]),...(combatEquipCap(it)?.Bonuses?.Component||[])]
+              .every(m=>!m.Condition&&!m.Scaling&&!m.FromContext))));
+          return [safe,new Map([[namespaced('Weapon'),i.weapon]])].map(slots=>
+            buildCombatSetup(i.levels,slots,i.weapon,i.stance,i.spell,meal,i.tier,false));
+        }).filter(player=>!player.invalid.length&&!player.unsupported.size&&player.input.food===meal&&
+          !player.ammo&&!player.runes.length&&!player.activeUtilities?.length);
+      const sims=candidates.map(player=>({player,sim:fightWithSetup(enemy,area,player,64,1800)}));
+      const best=sims.filter(({sim})=>sim?.trials===64&&sim.deaths===0&&Number.isFinite(sim.time)&&sim.time>0&&sim.kills>0&&
+          sim.aliveTime>=1799.99&&Number.isFinite(sim.maxFood))
+        .map(({player,sim})=>({player,secondsPerKill:sim.time/sim.kills,foodPerKill:sim.maxFood/sim.kills}))
+        .sort((a,b)=>a.secondsPerKill-b.secondsPerKill)[0];
+      if(!best)return null;
+      const reward=combatSlayerRewards(enemy).coins;
+      const {player,secondsPerKill,foodPerKill}=best;
+      if(reward<1||!Number.isFinite(reward))return null;
+      rows.push({enemy,area,secondsPerKill,foodPerKill,reward,weapon:player.input.weapon,stance:player.input.stance,
+        equipment:[...player.input.slots.values()]});
+    }
+    const random=combatRandom(48312481), samples=[];
+    for(let i=0;i<256;i++){
+      let total=0,time=0,kills=0,tasks=0,food=0;
+      while(total<gap){
+        const row=rows[Math.floor(random()*rows.length)];
+        const length=15+Math.floor(random()*(3*99+1));
+        const count=Math.min(length,Math.ceil((gap-total)/row.reward));
+        total+=count*row.reward; kills+=count; tasks++; time+=count*row.secondsPerKill+3; food+=count*row.foodPerKill;
+      }
+      samples.push({time,kills,tasks,food});
+    }
+    const avg=key=>samples.reduce((n,r)=>n+r[key],0)/samples.length;
+    const reserve=Math.ceil(1.25*Math.max(...samples.map(s=>s.food)));
+    const cook=reserve?source(meal,reserve,stove,'Cooking'):null, rawCount=Math.ceil(cook?.actions||0),
+      fish=rawCount?source(raw,rawCount,spot,'Fishing'):null;
+    if(reserve&&(!(cook?.seconds>0)||!(fish?.seconds>0)))return null;
+    const preparation=(cook?.seconds||0)+(fish?.seconds||0);
+    return {master,seconds:avg('time')+preparation,kills:avg('kills'),tasks:avg('tasks'),rows,reserve,rawCount,preparation};
+  }
+
   function supplies(cost,count=1,reserved=null) {
     for (const item of cost.Items||[]) {
       const node=publicNode('Item',item.Item), full=Math.ceil(item.Quantity*count);
@@ -1390,6 +1462,19 @@ function* completionRoutePlan(save,profile,done,priority) {
       const need=Math.ceil(coin.Quantity*count);
       const id=coin.Currency, current=qty(wallet,id), gap=Math.max(0,need-current);
       if (gap) {
+        const kuren=bare(id)==='SlayerCoins'?quotedKurenCoins(gap):null;
+        if(kuren){
+          const loadouts=[...Map.groupBy(kuren.rows,r=>r.equipment.map(x=>x.id).sort().join('|')+'/'+r.stance.id).values()]
+            .map(group=>group[0].equipment.map(x=>x.name).join(', ')+' ('+group[0].stance.name+
+              ': '+group.map(r=>r.enemy.name).join(', ')+')').join('; ');
+          add('Earn currency',publicNode('Currency',id),{amount:Math.ceil(gap),seconds:kuren.seconds,
+            target:kuren.master,extra:{kuren},
+            note:(kuren.reserve?'First fish about '+kuren.rawCount+' Raw Trout at Pebble Bank and cook '+kuren.reserve+
+              ' Trout as a separate reserve, then check supply periodically. ':'')+
+              'Repeat Kuren assignments without rerolling or extending. Estimated across all ten targets; monitor HP and refill food as needed. Tested gear and stances: '+loadouts+'.'});
+          wallet.set(id,Math.max(0,current-need));
+          continue;
+        }
         const gold=bare(id)==='GoldPieces', fastest=gold?bestGoldRoute():null;
         add('Earn currency',publicNode('Currency',id),{amount:Math.ceil(gap),seconds:fastest?gap/fastest.rate:null,
           target:fastest?.node,extra:{sale:fastest?.sale,coinSupplies:fastest?.supplies},
