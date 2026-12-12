@@ -682,6 +682,53 @@ function* completionRoutePlan(save,profile,done,priority) {
           state++;return;
         }
       }
+      if(String(payload.build)==='27079290'&&bare(d.Technique)==='Rappelling'&&
+        d.Level===35&&bare(d.Component?.Entity)==='Agility'){
+        const total=exactTechniqueXP(), exp=qty(total,d.Technique), goal=exactTechBounds[34];
+        const safe=exp>=exactTechBounds[32]&&exp<goal?safeAgilityPath(total,(path,course)=>bare(course.id)==='Rappell2'&&
+          bare(path.id)==='Rappell2SimplePath'&&course.data.GivesTechniqueXP&&path.data.BaseTechniqueExperience>0)
+          .find(row=>row.techniques.every(t=>t===d.Technique)):null;
+        if(safe){
+          const runs=Math.ceil((goal-exp)/safe.path.data.BaseTechniqueExperience);
+          add('Train Rappelling to 35',target,{target:safe.course,amount:runs,seconds:runs*safe.seconds,
+            note:'Repeat Rappell 2 Simple Path until Rappelling 35. This route starts at verified technique XP with no trap or skill-fail rolls on that path.',
+            extra:{skill:'Agility',path:safe.path,targetLevel:35,startingTechniqueXP:exp}});
+          techniqueLevel.set(d.Technique,d.Level);
+          state++;return;
+        }
+      }
+      if(String(payload.build)==='27079290'&&bare(d.Technique)==='Rappelling'&&
+        d.Level===40&&bare(d.Component?.Entity)==='Agility'){
+        const total=exactTechniqueXP(), goal=exactTechBounds[39], plan=[];
+        const prior=steps.find(s=>s.node?.id===d.Technique&&s.extra?.targetLevel===35&&
+          bare(s.extra?.path?.id)==='Rappell2SimplePath'&&Number.isSafeInteger(s.extra.startingTechniqueXP)&&
+          Number.isSafeInteger(s.amount)&&s.amount>0);
+        const start=Math.max(qty(total,d.Technique),prior?prior.extra.startingTechniqueXP+
+          prior.amount*prior.extra.path.data.BaseTechniqueExperience:0);
+        let exp=start, elapsed=0;
+        if(start>=exactTechBounds[34]&&start<goal){
+          for(let rounds=0;exp<goal&&rounds<6;rounds++){
+            total.set(d.Technique,exp);
+            const l=exactTechniqueLevel(total,d.Technique), upper=Math.min(goal,exactTechBounds[l]);
+            const best=safeAgilityPath(total,(path,course)=>['Rappell2','Rappell3'].includes(bare(course.id))&&
+              bare(path.id)===bare(course.id)+'SimplePath'&&course.data.GivesTechniqueXP&&path.data.BaseTechniqueExperience>0)
+              .filter(row=>row.techniques.every(t=>t===d.Technique))
+              .map(row=>{const n=Math.ceil((upper-exp)/row.path.data.BaseTechniqueExperience);return {...row,n,cost:n*row.seconds};})
+              .filter(row=>row.n>0&&Number.isFinite(row.cost)).sort((a,b)=>a.cost-b.cost)[0];
+            if(!best)break;
+            exp+=best.n*best.path.data.BaseTechniqueExperience;elapsed+=best.cost;
+            if(plan.at(-1)?.course===best.course)plan.at(-1).runs+=best.n;
+            else plan.push({course:best.course,path:best.path,runs:best.n});
+          }
+        }
+        if(plan.length&&exp>=goal){
+          add('Train Rappelling to 40',target,{target:plan[0].course,seconds:elapsed,
+            note:plan.map(row=>row.runs+' completed runs of '+row.course.name+' Simple Path').join(', ')+'. Follow this order and stop at Rappelling 40. No traps or skill-fail rolls on these paths at the planned levels.',
+            extra:{skill:'Agility',targetLevel:40,startingTechniqueXP:start,agilityPlan:plan}});
+          techniqueLevel.set(d.Technique,d.Level);
+          state++;return;
+        }
+      }
       if(features.includes('native-agility-climbing40-paid')&&bare(d.Technique)==='Climbing'&&d.Level===40&&
         bare(d.Component?.Entity)==='Agility'&&fundTechnique(target,d.Level))return;
       const course=courses[0];
