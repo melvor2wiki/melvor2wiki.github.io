@@ -295,7 +295,39 @@ function catalogSlayerMaster(node) {
     ]),false)});
   entityV2Render(node,facts,sections);
 }
+function catalogNightSprints(node) {
+  const courses=(byType.get('AgilityCourse')||[]).filter(course=>course.data.Location===node.id).sort(wikiByLevel);
+  if(!courses.length)return false;
+  const facts=entityV2RecordFacts(node);
+  const gates=node.data.Requirements||[];
+  const majorId=gates.length===1&&bare(gates[0].Type)==='AstrologyMajorNodeUnlocked'?gates[0].Data?.MajorNode:null;
+  const major=majorId&&publicNode('AstrologyNode',majorId);
+  const constellation=major&&(byType.get('AstrologyConstellation')||[]).find(c=>c.data.MajorNodes?.includes(major.id));
+  const unlock=facts.find(row=>row[0]==='Requirements');
+  if(unlock&&constellation)unlock[1]=link(constellation,true)+' (Astrology) · '+link(major);
+  const rows=courses.map(course=>{
+    const tiers=(course.data.TimedCompletionRewards||[]).filter(t=>t.TimeInMS>0&&Number.isFinite(t.Chance));
+    const boxes=[...new Set(tiers.flatMap(t=>(t.Items||[]).map(row=>row.Item)))].map(id=>publicNode('Item',id)).filter(Boolean);
+    const tickets=boxes.flatMap(box=>{
+      const drops=box.data.Capabilities?.[namespaced('Openable')]?.DropTable||[];
+      const total=drops.reduce((sum,row)=>sum+(row.Weight>0?row.Weight:0),0);
+      return drops.filter(row=>row.Item===namespaced('ArenaEntryTicket')&&row.Weight>0).map(row=>{
+        const qty=number(row.MinQuantity)+(row.MaxQuantity!==row.MinQuantity?'–'+number(row.MaxQuantity):'');
+        return qty+' · '+publicChanceDisplay(row.Weight/total);
+      });
+    });
+    const timer=tiers.slice().sort((a,b)=>a.TimeInMS-b.TimeInMS).map(t=>
+      '<span class="number">'+number(t.TimeInMS/1000)+' s</span> · '+number(t.Chance*100)+'%').join('<br>');
+    return [link(course),numericCell(wikiLevel(course)),timer||'—',boxes.map(box=>link(box,true)).join('<br>')||'—',tickets.join('<br>')||'—'];
+  });
+  const intro='<p>Complete these timed Agility courses to earn reward boxes. Select a box to see its complete drop table.</p>';
+  const note='<p class="wiki-note">The finish-time thresholds show the chance of earning the box. Arena Entry Ticket odds are per box opened, not per sprint.</p>';
+  entityV2Render(node,facts,[{id:'sprint-rewards',title:'Courses and Timed Rewards',
+    body:table(['Course','Agility level','Time threshold · Box chance','Reward box','Arena Entry Tickets per box'],rows,false)+note}],intro);
+  return true;
+}
 function catalogDetail(node) {
+  if(node.type==='AgilityLocation'&&bare(node.id)==='NightSprints')return catalogNightSprints(node);
   if (node.type === 'SlayerMaster') {
     catalogSlayerMaster(node);
   } else if (node.type === 'Imbuement' || node.type === 'MagicSpell') {
