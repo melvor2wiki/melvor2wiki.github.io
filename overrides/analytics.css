@@ -6,7 +6,5 @@
 #wiki-analytics-preference p { margin:0 0 .65rem; }
 #wiki-analytics-preference > div { display:flex; flex-wrap:wrap; gap:.4rem; }
 #wiki-analytics-preference button, [data-analytics-settings] { border-radius:0; }
-
-#wiki-analytics-options { margin-top:.75rem; }
-#wiki-analytics-preference .analytics-close { position:absolute; inset:.45rem .45rem auto auto; padding:.05rem .5rem; }
-#wiki-analytics-preference > p { padding-right:2rem; }
+#wiki-analytics-preference > div { margin-bottom:.55rem; }
+#wiki-analytics-preference > p:last-child { margin-bottom:0; }

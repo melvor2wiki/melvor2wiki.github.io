@@ -2,8 +2,13 @@ function wikiPrivacyPage() {
   const canChangeAnalytics = location.origin === 'https://melvor2wiki.github.io' &&
     window.WIKI_CONFIG?.analytics && !navigator.globalPrivacyControl && navigator.doNotTrack !== '1';
   main.innerHTML = '<h1>Privacy and cookies</h1><section class="wiki-section"><h2>Traffic analytics</h2>' +
-    '<p>The wiki uses Supabase to count visits and page views. Optional analytics estimate unique browsers, active session time, country, device, browser and traffic source. If you opt in, your browser keeps a random identifier for up to 90 days. You can change your preference at any time.</p>' +
-    (canChangeAnalytics ? '<p><button type="button" data-analytics-settings>Analytics preferences</button></p>' : '') + '</section>';
+    '<p>Traffic analytics are off until you opt in. If you decline or withdraw consent, the wiki sends no further analytics requests. You can still use the whole wiki.</p>' +
+    '<p><strong>Counts only:</strong> we send the public page and section and whether this starts a new visit to Supabase. A timestamp stored for the browser session helps group visits. The database keeps daily totals, with no visitor identifier in this mode.</p>' +
+    '<p><strong>Detailed analytics:</strong> we also estimate unique browsers, active time, country, device, browser and broad traffic source. The browser keeps a random identifier for up to 90 days; the database uses hashed identifiers for visit statistics. The wiki uses analytics to understand and improve the site, not for advertising profiles.</p>' +
+    '<p>Supabase hosts the analytics project in the EU. Its API infrastructure logs request metadata including IP address, user-agent and country. On the current plan, standard API logs are retained for up to one day. These technical logs are separate from the wiki’s daily totals and the optional analytics identifiers. GitHub Pages serves the site and processes the network data needed to deliver it.</p>' +
+    (canChangeAnalytics ? '<p><button type="button" data-analytics-settings>Analytics preferences</button></p>' : '') + '</section>' +
+    '<section class="wiki-section"><h2>Save files and browser settings</h2><p>The wiki reads imported saves in your browser and stores them locally so you can reuse them. They are not sent to Supabase. Use Clear save to remove the stored save. The wiki also remembers preferences such as number format and your analytics choice.</p></section>' +
+    '<section class="wiki-section"><h2>Suggestions and privacy requests</h2><p>If you submit a suggestion, Supabase receives the text and the wiki page it refers to. Suggestions go to the wiki maintainer’s private inbox; a hashed network identifier helps prevent spam. Do not include passwords, save files or other sensitive material.</p><p>To contact the wiki maintainer about privacy or exercise your data rights, use the private <a href="#/suggest">contact form</a>. You also have the right to complain to a data protection authority.</p></section>';
 }
 
 (() => {
@@ -25,6 +30,13 @@ function wikiPrivacyPage() {
   if (!(preference?.expires>Date.now())) preference=null;
   let session=preference?.mode==='allow'?storage.get('sessionStorage',sessionKey):null;
   let lastPage='', lastView=Number(storage.get('sessionStorage',legacyKey))||0;
+  const optedIn=p=>p?.mode==='counts'||p?.mode==='allow';
+  function clearTrafficState() {
+    session=null; lastPage=''; lastView=0;
+    storage.remove('sessionStorage',sessionKey);
+    storage.remove('sessionStorage',legacyKey);
+  }
+  if(!optedIn(preference))clearTrafficState();
   let tickAt=Date.now(), interactionAt=tickAt, visible=document.visibilityState==='visible';
 
   function source() {
@@ -63,14 +75,18 @@ function wikiPrivacyPage() {
     }
     tickAt=now;
   }
-  function transmit(page,ensureSession=false) {
-    const now=Date.now();
-    if (preference&&preference.expires<=now) {
+  function hasConsent() {
+    if(preference&&preference.expires<=Date.now()){
       preference=null;
-      session=null;
-      storage.remove('sessionStorage',sessionKey);
+      clearTrafficState();
+      storage.remove('localStorage',preferenceKey);
       preferences(true);
     }
+    return optedIn(preference);
+  }
+  function transmit(page,ensureSession=false) {
+    if(!hasConsent())return;
+    const now=Date.now();
     accountTime(now);
     const body=page||{section_name:null,page_key:null,new_visit:false};
     if(preference?.mode==='allow') {
@@ -94,7 +110,7 @@ function wikiPrivacyPage() {
       body:JSON.stringify(body)}).catch(()=>{});
   }
   function pageView() {
-    if(document.visibilityState!=='visible')return;
+    if(!hasConsent()||document.visibilityState!=='visible')return;
     const [screen,raw]=location.hash.slice(2).split('?',2);
     if(!Object.hasOwn(sections,screen))return;
     const section=sections[screen];
@@ -119,35 +135,44 @@ function wikiPrivacyPage() {
       panel=document.createElement('aside');
       panel.id='wiki-analytics-preference';
       panel.setAttribute('aria-label','Traffic analytics');
-      panel.innerHTML='<button type="button" class="analytics-close" data-choice="decline" aria-label="Close and use basic counts only">×</button><p><strong>Help improve the wiki</strong><br>Select OK to allow optional traffic analytics. This helps us see which pages people use and where they find the wiki.</p>'+
-        '<div><button type="button" data-choice="allow">OK</button><button type="button" data-analytics-options aria-expanded="false" aria-controls="wiki-analytics-options">View other options</button></div>'+
-        '<section id="wiki-analytics-options" hidden><p>Your browser keeps a random identifier for up to 90 days if you allow optional analytics. Basic counts include only aggregate page views and visits. Save files are excluded. <a href="#/privacy">Privacy and cookies</a>.</p>'+
-        '<button type="button" data-choice="decline">Use basic counts only</button></section>';
+      panel.innerHTML='<p><strong>Traffic analytics</strong><br>Nothing is sent unless you choose to allow it. Counts only measures pages and visits. Detailed analytics also measures device, country, source and active time.</p>'+
+        '<div><button type="button" data-choice="decline">Decline analytics</button><button type="button" data-choice="counts">Allow counts only</button><button type="button" data-choice="allow">Allow detailed analytics</button></div>'+
+        '<p><a href="#/privacy">Privacy and cookies</a></p>';
       document.body.append(panel);
       panel.addEventListener('click',event=>{
-        const toggle=event.target.closest('[data-analytics-options]');
-        if(toggle){
-          const options=panel.querySelector('#wiki-analytics-options');
-          options.hidden=!options.hidden;
-          toggle.setAttribute('aria-expanded',String(!options.hidden));
-          return;
-        }
         const mode=event.target.closest('button[data-choice]')?.dataset.choice;
-        if (!mode)return;
-        const next={mode,expires:Date.now()+lifetime,...(mode==='allow'?{visitor:preference?.visitor||crypto.randomUUID()}:{})};
-        if(!storage.set('localStorage',preferenceKey,next)){panel.hidden=true;return;}
+        if(!['decline','counts','allow'].includes(mode))return;
+        const previous=preference;
+        const next={mode,expires:Date.now()+lifetime,...(mode==='allow'?{visitor:previous?.visitor||crypto.randomUUID()}:{})};
+        if(!storage.set('localStorage',preferenceKey,next)){
+          // Even when storage is unavailable, an in-page refusal overrides an active session.
+          preference=null;clearTrafficState();panel.hidden=true;return;
+        }
         preference=next;
-        if(mode==='allow'){interactionAt=Date.now();transmit(null,true);}
-        else {session=null;storage.remove('sessionStorage',sessionKey);}
+        if(mode==='decline')clearTrafficState();
+        else {
+          if(mode!=='allow'){session=null;storage.remove('sessionStorage',sessionKey);}
+          if(!optedIn(previous))pageView();
+          else if(mode==='allow'&&previous?.mode!=='allow'){interactionAt=Date.now();transmit(null,true);}
+        }
         panel.hidden=true;
       });
     }
-    panel.querySelector('#wiki-analytics-options').hidden=true;
-    panel.querySelector('[data-analytics-options]').setAttribute('aria-expanded','false');
     panel.hidden=!open;
   }
   document.addEventListener('click',event=>{
     if(event.target.closest('[data-analytics-settings]'))preferences(true);
+  });
+  window.addEventListener('storage',event=>{
+    if(event.key!==preferenceKey&&event.key!==null)return;
+    const next=storage.get('localStorage',preferenceKey);
+    const previous=preference;
+    preference=next?.expires>Date.now()?next:null;
+    if(!optedIn(preference))clearTrafficState();
+    else if(preference.mode!=='allow'||preference.visitor!==previous?.visitor){
+      session=null;storage.remove('sessionStorage',sessionKey);
+    }
+    if(preference)preferences(false);
   });
   function interaction() {
     const now=Date.now();
