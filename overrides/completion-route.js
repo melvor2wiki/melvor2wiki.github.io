@@ -3580,10 +3580,11 @@ function reserveActions(hits,p,missBudget) {
         }
         return {funded,reserve,spot,stove};
       };
-      const optionsFor=(expandHeldFood=false)=>enemies.flatMap(({enemy,area})=>[true,'minimal','offensive'].flatMap(mode=>
+      const optionsFor=(expandHeldFood=false,fundMissingNightfang=false)=>enemies.flatMap(({enemy,area})=>[true,'minimal','offensive'].flatMap(mode=>
         setupFor(enemy,area,style,stance,null,false,0,mode,true,expandHeldFood).flatMap(plan=>{
 
         const longNightfang=bare(owner.id)==='AttackTask59'&&canSimNightfangInScope()&&enemy.id===namespaced("NightfangFish");
+        const standalone=longNightfang||(fundMissingNightfang&&bare(owner.id)==='AttackTask58'&&enemy.id===namespaced('NightfangFish')&&canSimNightfangInScope());
         const result=fightWithSetup(enemy,area,plan.player,64,600);
         if(!result?.trials)return [];
         const perTrip=t==='CombatKillEnemy'?result.kills:t==='CombatDamageEnemy'?result.xpDamage:
@@ -3596,10 +3597,10 @@ function reserveActions(hits,p,missBudget) {
         const horizon=projected<=(canSimNightfangInScope()&&enemy.id===namespaced("NightfangFish")?(longNightfang?120000:80000):canSimCreeperInScope()&&completionCreeperEnsnare(enemy,area)?24000:5400)?Math.max(600,Math.ceil(projected*1.33/60)*60):0;
         const stopped=horizon?fightWithSetup(enemy,area,plan.player,64,horizon,{type:t,count}):null;
         const finished=stopped?.completions===64&&stopped.deaths===0;
-        if(longNightfang&&!finished)return [];
+        if(standalone&&!finished)return [];
         if(!finished&&(result.deaths>0||(!plan.player.input.food&&result.maxTaken>0)))return [];
         const batches=finished?1:trips, tested={...plan,result:finished?stopped:result};
-        if(longNightfang){
+        if(standalone){
           const costs=[...combatInputs(tested,batches)];
           if(costs.some(([id])=>id!==namespaced('Trout')))return [];
           // This standalone objective re-quotes its entire independently acquired
@@ -3629,7 +3630,8 @@ function reserveActions(hits,p,missBudget) {
         }
         return [{enemy,area,plan:tested,trips:batches,requirements,finished,horizon,duration:batches*tested.result.time+requirements.seconds}];
       }))).sort((a,b)=>a.duration-b.duration);
-      const best=optionsFor()[0]||(
+      const best=optionsFor()[0]||
+        (!save&&bare(owner.id)==='AttackTask58'&&canSimNightfangInScope()?optionsFor(false,true)[0]:null)||(
         features.includes('harpy-reserve-food')&&style===namespaced('Magic')&&enemies.length===1&&
         Boolean(completionHarpyMechanic(enemies[0].enemy,enemies[0].area))?optionsFor(true)[0]:null);
       const nightfang=best&&canSimNightfangInScope()&&best.enemy.id===namespaced('NightfangFish');
