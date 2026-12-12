@@ -731,6 +731,69 @@ function* completionRoutePlan(save,profile,done,priority) {
       }
       if(features.includes('native-agility-climbing40-paid')&&bare(d.Technique)==='Climbing'&&d.Level===40&&
         bare(d.Component?.Entity)==='Agility'&&fundTechnique(target,d.Level))return;
+      if(String(payload.build)==='27079290'&&bare(d.Technique)==='Evading'&&d.Level===25&&
+        bare(d.Component?.Entity)==='Agility'&&['CookingTask14','CookingTask15'].includes(bare(activeGuild?.id||''))&&
+        level('Hitpoints')>=50){
+        const ready=n=>n&&completionRouteGates(n).every(group=>group.some(r=>test(r,n)));
+        const total=exactTechniqueXP(), start=qty(total,d.Technique), goal=exactTechBounds[24];
+        let earned=start, travel=0, damage=0;
+        const plan=[];
+        const routes=['Evade1','Evade2','Evade3','Evade4'].flatMap(id=>{
+          const course=publicNode('AgilityCourse',id),path=publicNode('AgilityCoursePath',id+'SimplePath');
+          if(!ready(course)||!ready(path)||course.data.EntryCost||!course.data.GivesTechniqueXP||
+            !course.data.Paths.includes(path.id)||!(path.data.BaseTechniqueExperience>0))return [];
+          const obstacles=path.data.Obstacles.map(id=>publicNode('AgilityObstacle',id)?.data);
+          if(!obstacles.length||obstacles.some(o=>!o||o.Technique!==d.Technique||o.IsTrap||!(o.BaseInterval>0)||
+             !Number.isFinite(o.Damage)||o.Damage<0||o.Damage>255))return [];
+          return [{course,path,obstacles}];
+        });
+        while(earned<goal&&plan.length<60){
+          total.set(d.Technique,earned);
+          const lv=exactTechniqueLevel(total,d.Technique), upper=Math.min(goal,exactTechBounds[lv]);
+          const pool=routes.map(({course,path,obstacles})=>{
+            let reach=1,t=0,hp=0;
+            for(const o of obstacles){
+              const pass=.95**(Math.max(0,o.Difficulty-lv+1)/2);
+              t+=reach*o.BaseInterval/1000; hp+=reach*(1-pass)*(o.Damage>=1?(Math.floor(o.Damage)+1)/2:0); reach*=pass;
+            }
+            const n=Math.ceil((upper-earned)/path.data.BaseTechniqueExperience);
+            return {course,path,n,time:n*t/reach,hp:n*hp/reach};
+          }).filter(x=>x.n>0&&Number.isFinite(x.time+x.hp)).sort((a,b)=>(a.time+a.hp/30)-(b.time+b.hp/30));
+          const best=pool[0];
+          if(!best)break;
+          travel+=best.time;damage+=best.hp;earned+=best.n*best.path.data.BaseTechniqueExperience;
+          if(plan.at(-1)?.course===best.course)plan.at(-1).runs+=best.n;
+          else plan.push({course:best.course,path:best.path,runs:best.n});
+        }
+        const meal=publicNode('Item','Trout'),raw=publicNode('Item','RawTrout'),
+          stove=publicNode('CookingRecipe','Trout'),spot=publicNode('FishingRecipe','PebbleBank');
+        const heal=meal?.data.Capabilities?.[namespaced('Food')]?.BaseHealing;
+        let prep=0, reserve=0, rawCount=0;
+        if(damage>0){
+          prep=null;
+          const source=(item,wanted,node,skill)=>{
+            const matches=candidatesFor(item.id,skill).filter(x=>x.node===node);
+            return matches.length===1?itemOption(item,wanted,skill,new Set(),matches[0]):null;
+          };
+          if(heal>0&&[meal,raw,stove,spot].every(ready)&&!(inputs(spot).Items||[]).length&&
+            !(inputs(spot).Currencies||[]).length&&inputs(stove).Items?.length===1&&
+            inputs(stove).Items[0].Item===raw.id&&inputs(stove).Items[0].Quantity===1&&!inputs(stove).Currencies?.length){
+            reserve=Math.ceil(1.25*damage/heal);
+            const cook=source(meal,reserve,stove,'Cooking'); rawCount=Math.ceil(cook?.actions||0);
+            const fish=rawCount?source(raw,rawCount,spot,'Fishing'):null;
+            if(cook?.seconds>0&&fish?.seconds>0)prep=cook.seconds+fish.seconds+2*reserve;
+          }
+        }
+        if(plan.length&&earned>=goal&&Number.isFinite(prep)){
+          add('Train Evading to 25',target,{target:plan[0].course,seconds:travel+prep,
+            note:(reserve?'Fish about '+rawCount+' Raw Trout at Pebble Bank and cook '+reserve+' Trout as a separate reserve. ':'')+
+              plan.map(row=>row.runs+' completed runs of '+row.course.name+' Simple Path').join(', ')+
+              '. Stop at Evading 25. Failed runs are included. Play actively: before an obstacle, keep your current HP above its displayed max hit. Restock if needed.',
+            extra:{skill:'Agility',targetLevel:25,startingTechniqueXP:start,agilityPlan:plan}});
+          techniqueLevel.set(d.Technique,d.Level);
+          state++;return;
+        }
+      }
       const course=courses[0];
       if(target){
         add('Train '+target.name+' to '+d.Level,target,{target:course,extra:{skill:'Agility'},
