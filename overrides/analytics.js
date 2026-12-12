@@ -135,11 +135,19 @@ function wikiPrivacyPage() {
       panel=document.createElement('aside');
       panel.id='wiki-analytics-preference';
       panel.setAttribute('aria-label','Traffic analytics');
-      panel.innerHTML='<p><strong>Traffic analytics</strong><br>Nothing is sent unless you choose to allow it. Counts only measures pages and visits. Detailed analytics also measures device, country, source and active time.</p>'+
-        '<div><button type="button" data-choice="decline">Decline analytics</button><button type="button" data-choice="counts">Allow counts only</button><button type="button" data-choice="allow">Allow detailed analytics</button></div>'+
-        '<p><a href="#/privacy">Privacy and cookies</a></p>';
+      panel.innerHTML='<button type="button" class="analytics-close" data-choice="decline" aria-label="Close and decline analytics">×</button><p><strong>Help improve the wiki</strong><br>Select OK to allow optional traffic analytics. This helps us see which pages people use and where they find the wiki.</p>'+
+        '<div><button type="button" data-choice="allow">OK</button><button type="button" data-choice="decline">Decline</button><button type="button" data-analytics-options aria-expanded="false" aria-controls="wiki-analytics-options">View other options</button></div>'+
+        '<section id="wiki-analytics-options" hidden><p>Counts only measures aggregate page views and visits. Detailed analytics also measures device, country, source and active time, and keeps a random identifier for up to 90 days. Save files are excluded. <a href="#/privacy">Privacy and cookies</a>.</p>'+
+        '<button type="button" data-choice="counts">Allow counts only</button></section>';
       document.body.append(panel);
       panel.addEventListener('click',event=>{
+        const toggle=event.target.closest('[data-analytics-options]');
+        if(toggle){
+          const options=panel.querySelector('#wiki-analytics-options');
+          options.hidden=!options.hidden;
+          toggle.setAttribute('aria-expanded',String(!options.hidden));
+          return;
+        }
         const mode=event.target.closest('button[data-choice]')?.dataset.choice;
         if(!['decline','counts','allow'].includes(mode))return;
         const previous=preference;
@@ -158,6 +166,8 @@ function wikiPrivacyPage() {
         panel.hidden=true;
       });
     }
+    panel.querySelector('#wiki-analytics-options').hidden=true;
+    panel.querySelector('[data-analytics-options]').setAttribute('aria-expanded','false');
     panel.hidden=!open;
   }
   document.addEventListener('click',event=>{
