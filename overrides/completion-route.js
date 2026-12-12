@@ -179,6 +179,7 @@ function* completionRoutePlan(save,profile,done,priority) {
   const wallet=new Map(save?[...save.wallet].map(([k,v])=>[namespaced(k),Number(v)]):[]);
   if (save?.gold!=null) wallet.set(namespaced('GoldPieces'),Number(save.gold));
   const skillFor=node=>times.get(node.key)?.skill||owners.get(node.key)||node.skill||types[node.type]||bare(node.data.Requirements?.find(r=>bare(r.Type)==='Level')?.Data?.Component?.Entity);
+  let fletchingVialCarryEnabled=false;
   let phase='Act 1', activeQuest=null, activeStep=-1, activeTask=-1, activeStyle=null, activeGuild=null, state=0, modelState=-1, model, unknown=0;
   const level=id=>levels.get(bare(id))||1;
   const guildTotals=new Map(), guildBySkill=Map.groupBy(byGroup.get('guild'),row=>bare(row.skill.id));
@@ -2353,7 +2354,16 @@ function* completionRoutePlan(save,profile,done,priority) {
         if(skillItemGates.has(key))state++;
       }
     }
-    else addStock(item.id,Math.max(0,count-qty(stock,item.id)));
+    else {
+      const provided=fletchingVialCarryEnabled&&item.id===namespaced('EmptyVial')&&node.type==='ShopPurchase'&&
+        node.id===namespaced('PackofVials1')&&node.data.AllowBulkPurchase===true&&!node.data.DefaultBuyLimit&&fixed&&per===1&&Number.isSafeInteger(actions)&&actions>0&&
+        method?.roll==='Provides/Items/0'&&node.data.Provides?.Items?.length===1
+        ?node.data.Provides.Items[0]:null;
+      const whole=provided?.Item===item.id&&Number.isSafeInteger(provided.Quantity)&&provided.Quantity>0&&
+        method.low===provided.Quantity&&method.high===provided.Quantity
+        ?original+actions*provided.Quantity:count;
+      addStock(item.id,Math.max(0,count-qty(stock,item.id),whole-qty(stock,item.id)));
+    }
     running.delete(key);
     return true;
   }
@@ -5696,11 +5706,41 @@ function reserveActions(hits,p,missBudget) {
       withNodeTotals.splice(0,withNodeTotals.length,...next);
     }
   }
+  const pendingFletchingPotions=[];
+  const fletchingAmmoReady=()=>['IronArrows','WillowBoomerang'].every(id=>{
+    const shop=publicNode('ShopPurchase',id);
+    return shop&&completionRouteGates(shop).every(g=>g.some(r=>test(r,shop)));
+  });
+  // Both potency-2 recipes share a brew counter. Wait only when its Iron Arrows source is unpriced.
+  function blockedFletchingBrew(row){
+    if(!save||!['HerbloreTask86','HerbloreTask87'].includes(bare(row.node.id))||fletchingAmmoReady())return false;
+    const precursor=publicNode('Item','FletchingPotionP1A');
+    if(!precursor)return false;
+    return ['FletchingPotionP2A','FletchingPotionP2B'].every(id=>{
+      const recipe=publicNode('HerbloreRecipe',id);
+      if(!recipe)return false;
+      const missing=completionRouteGates(recipe).filter(g=>!g.some(req=>test(req,recipe)));
+      const req=missing.length===1&&missing[0].length===1?missing[0][0]:null;
+      const row=req?.Data;
+      if(bare(req?.Type||'')!=='ItemStatistic'||row?.Statistic!==namespaced('HerbloreItemGained')||row.Item!==precursor.id)return false;
+      const gap=Math.max(0,row.Value-qty(itemGains,row.Statistic+'/'+precursor.id)-(profile?.statistic(row)||0));
+      if(!Number.isFinite(gap)||!gap)return false;
+      const prior=publicNode('HerbloreRecipe','FletchingPotionP1A');
+      const iron=publicNode('Item','IronArrows');
+      const required=prior&&iron&&prior.data.Ingredients?.Items?.find(x=>x.Item===iron.id);
+      if(!required||required.Quantity!==1||qty(stock,iron.id)>0)return false;
+      const quoted=itemOption(iron,1,null,new Set([recipe.key,prior.key]));
+      return !quoted||!Number.isFinite(quoted.seconds);
+    });
+  }
   for(const [i,row] of withNodeTotals.entries()){
-    guild(row);
+    if(blockedFletchingBrew(row))
+      pendingFletchingPotions.push(row);
+    else guild(row);
     completed++;
     if(i%36===0||i===guildRows.length-1)yield progress();
   }
+
   if(earlyGuild)yield* finishSkills(99);
   else if(deferredTraining.size){phase='Level 99';for(const skill of deferredTraining.keys()){train(skill,99);completed++;yield progress();}}
   if(features.includes('native-deferred-jewellery-timing')){
@@ -5838,6 +5878,13 @@ function reserveActions(hits,p,missBudget) {
       .sort((a,b)=>Number(bare(a.node.id).slice(2))-Number(bare(b.node.id).slice(2)));
     for(const {node} of [...story,...sideQuests]){quest(node);completed++;yield progress();}
     releaseDeliveryReserve();
+  }
+  if(pendingFletchingPotions.length){
+    const keepPhase=phase;
+    phase='Mastery Guild';
+    fletchingVialCarryEnabled=fletchingAmmoReady();
+    while(pendingFletchingPotions.length)guild(pendingFletchingPotions.shift());
+    phase=keepPhase;
   }
   phase='Item collection';
   const chestPairs=features.includes('shared-chest-cleanup')?[
