@@ -125,6 +125,7 @@ function completionRouteGates(node) {
 }
 
 function* completionRoutePlan(save,profile,done,priority) {
+  let sushiBaseWitness=null;
   const {byGroup,places,sources,byproducts,rankings,times,types,owners,thresholds}=completionRouteData();
   const [routeOrder,...features]=priority.split('+');
   const questOnDemand=Boolean(save&&!save.demo&&features.includes('quest-order=unlocks-first'));
@@ -4213,6 +4214,22 @@ function reserveActions(hits,p,missBudget) {
         return true;
       }
       if(action.type==='HuntingAnimal')prepareHunt(action,repetitions);
+      if(!save&&String(payload.build)==='27079290'&&owner?.id===namespaced('CookingTask114')&&activeGuild===owner&&
+        action.id===namespaced('TunaSharkSushi')&&phase==='Mastery Guild'&&repetitions===786&&count===1300){
+        const stall=publicNode('ThievingRecipe','CookingStall'), base=publicNode('Item','SushiBase');
+        const id=base?.id, method=id&&candidatesFor(id,'Thieving').find(r=>r.node===stall&&r.method?.property==='CommonDropTable')?.method;
+        if(stall&&method&&level('Thieving')>=60&&reachable(stall)&&!running.has(stall.key)&&
+           completionRouteGates(stall).every(group=>group.some(req=>test(req,stall)))&&
+           stall.data.RecipeType===namespaced('Stall')&&!stall.data.AccessRequirements?.length&&
+           stall.data.BaseInterval===6000&&stall.data.Perception===60&&stall.data.Stages===1&&stall.data.BaseCommonLootChance===1&&
+           !inputs(stall).Items?.length&&!inputs(stall).Currencies?.length&&method.trigger==='stage'&&
+           method.rolls?.length===1&&method.rolls[0]?.length===1&&
+           method.rolls[0][0].p===.04&&method.rolls[0][0].low===1&&method.rolls[0][0].high===1){
+          // Use the unboosted 6-second cycle and 4% single stack, which need
+          // only level 60 at this later milestone. Do not spend or grant stock.
+          sushiBaseWitness={owner,stall,base,method};
+        }
+      }
       const a=actionStats(action);
       const usesRegrowth=t==='FarmingHarvestRecipe'&&action.type==='FarmingRecipe';
       batchSupplies(action,usesRegrowth?farmingBatch(action,repetitions).plants:repetitions);
@@ -6868,6 +6885,55 @@ function reserveActions(hits,p,missBudget) {
       steps.splice(steps.indexOf(gather),0,...rows);
       unknown-=order.length;
       steps.forEach((s,i)=>s.number=i+1);
+    }
+  }
+
+  if(sushiBaseWitness){
+    const n=namespaced, {owner,stall,base,method}=sushiBaseWitness;
+    const ids=['CookingTask112','CookingTask113','CookingTask114'];
+    const tasks=ids.map(id=>publicNode('MasteryGuildTask',id));
+    const groups=tasks.map(t=>steps.filter(s=>s.guildTask===t));
+    const counts=[50,350,1300], targets=[50,400,1700], [tuna,shark,cook]=groups[2];
+    const recipe=publicNode('CookingRecipe','TunaSharkSushi'), r=recipe?.data, food=r?.Products?.[0], cost=recipe&&inputs(recipe);
+    const raw=['RawTuna','RawShark'], fish=['TunaRun','SharkCove'];
+    const ready=tasks[2]===owner&&tasks.every((task,i)=>task&&!task.data.TriggerGoal&&!task.data.ConditionGoal&&
+      (task.data.LinkedTask||null)===(i?tasks[i-1].id:null)&&task.data.Goal?.Type===n('CookRecipe')&&
+      task.data.Goal.Data.Recipe===recipe?.id&&task.data.Goal.Data.Component?.Entity===n('Cooking')&&
+      task.data.Goal.Data.Component?.Component==='Action'&&task.data.Goal.Data.UseOutputQuantity&&
+      task.data.Goal.Data.MaxProgress===targets[i]&&!task.data.Goal.Data.Conditions?.length&&
+      !task.data.Goal.Data.Category&&!task.data.Goal.Data.Subcategory);
+    const old=groups.slice(0,2).map(g=>g[0]);
+    if(ready&&food?.Item===recipe.id&&food.Chance===1&&food.Quantity===4&&r.Products.length===1&&
+      cost.Items?.length===3&&!cost.Currencies?.length&&[base.id,...raw.map(n)].every(id=>
+        cost.Items.filter(x=>x.Item===id&&x.Quantity===1).length===1)&&
+      groups[2].length===3&&groups[2].every(s=>s.phase==='Mastery Guild'&&!s.context&&s.seconds>0&&Number.isFinite(s.seconds))&&
+      [tuna,shark].every((s,i)=>s.action==='Repeat until obtained'&&s.node===publicNode('FishingRecipe',fish[i])&&
+        s.target===publicNode('Item',raw[i])&&s.extra?.priorityCatch===s.target&&s.extra?.method?.node===s.node&&
+        s.extra.method.roll==='main catch'&&s.amount===786&&Number.isSafeInteger(s.extra.actions)&&s.extra.actions>0)&&
+      tuna.number+1===shark.number&&shark.number+1===cook.number&&cook.node===recipe&&cook.target===owner&&
+      cook.action==='Complete objective'&&cook.extra?.goal===owner.data.Goal&&cook.amount===786&&cook.extra.count===1300&&
+      groups.slice(0,2).every((g,i)=>g.length===1&&g[0].number<tuna.number&&g[0].phase==='Mastery Guild'&&
+        !g[0].context&&g[0].node===tasks[i]&&g[0].action==='Complete objective'&&g[0].seconds===null&&
+        g[0].extra?.goal===tasks[i].data.Goal&&g[0].extra.count===counts[i])){
+      const inserts=old.flatMap((missing,i)=>{
+        const attempts=Math.ceil(counts[i]*cook.amount/cook.extra.count);
+        const reserve={...tuna,node:stall,target:base,amount:attempts,seconds:attempts*25*6,guildTask:missing.guildTask,
+          extra:{method,actions:attempts*25,priorityCatch:null},note:'At Thieving level 60 or higher, take a separate batch from the Cooking Stall. Estimate uses the base timer and does not rely on doubling. Stop when you have this many Sushi Base.'};
+        const fishes=[tuna,shark].map(s=>{
+          const casts=Math.ceil(attempts*s.extra.actions/s.amount);
+          return {...s,amount:attempts,seconds:casts*s.seconds/s.extra.actions,guildTask:missing.guildTask,
+            extra:{...s.extra,actions:casts},note:'Fish a separate batch. Stop when you have this many raw fish.'};
+        });
+        return [reserve,...fishes,{...missing,node:recipe,target:missing.guildTask,amount:attempts,
+          seconds:attempts*cook.seconds/cook.amount,note:'Do this linked task here, before the next goal for this recipe. Use the separate batches above; keep cooking until the actual output count is reached.'}];
+      });
+      if(inserts.every(s=>Number.isFinite(s.seconds)&&s.seconds>0)){
+        const replaced=new Set(old);
+        for(let i=steps.length-1;i>=0;i--)if(replaced.has(steps[i]))steps.splice(i,1);
+        steps.splice(steps.indexOf(tuna),0,...inserts);
+        unknown-=old.length;
+        steps.forEach((s,i)=>s.number=i+1);
+      }
     }
   }
 
