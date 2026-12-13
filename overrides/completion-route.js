@@ -4242,6 +4242,109 @@ function reserveActions(hits,p,missBudget) {
       add('Complete objective',action,{target:owner,amount:repetitions,seconds,
         extra:{goal,count:Math.max(1,Math.ceil(count-overlap))},
         note:t==='CookRecipe'&&outputGoal?'Expected attempt count accounts for failed cooks. Stop at the actual output target.':''});
+      if(!save&&String(payload.build)==='27079290'&&owner?.id===namespaced('CookingTask96')&&
+        activeGuild===owner&&action.id===namespaced('SharkSoup')&&phase==='Mastery Guild'&&repetitions===1001&&count===2300){
+        const n=namespaced, tasks=['CookingTask94','CookingTask95','CookingTask96'].map(id=>publicNode('MasteryGuildTask',id));
+        const goals=[100,700,3000], counts=[100,600], attempts=counts.map(q=>Math.ceil(q*repetitions/count));
+        const prev=tasks.slice(0,2).map(task=>steps.filter(s=>s.guildTask===task));
+        const group=steps.filter(s=>s.guildTask===owner), [gold,water,oldOnion,base,shark,cook]=group;
+        const crops=['Onion','Garlic'].map(id=>publicNode('FarmingRecipe',id)), [onion,garlic]=crops;
+        const cat=publicNode('FarmingCategory','Allotments'), waterMod=cat?.data.WateringModifierTemplate;
+        const open=node=>node&&completionRouteGates(node).every(g=>g.some(r=>test(r,node)));
+        const need=attempts.reduce((a,b)=>a+b,0);
+        const exact=(list,key,expect)=>list?.length===expect.length&&expect.every(([id,num])=>
+          list.filter(x=>x[key]===n(id)&&x.Quantity===num).length===1);
+        const seed=[['OnionSeed',21],['GarlicSeed',21]], shopInputs=[['BucketofWater',1],['Onion',1],['Garlic',1]];
+        const ready=tasks[2]===owner&&tasks.every((task,i)=>task&&!task.data.TriggerGoal&&!task.data.ConditionGoal&&
+          (task.data.LinkedTask||null)===(i?tasks[i-1].id:null)&&task.data.Goal?.Type===n('CookRecipe')&&
+          task.data.Goal.Data.Recipe===action.id&&task.data.Goal.Data.Component?.Entity===n('Cooking')&&
+          task.data.Goal.Data.Component?.Component==='Action'&&task.data.Goal.Data.UseOutputQuantity&&
+          task.data.Goal.Data.MaxProgress===goals[i]&&!task.data.Goal.Data.Conditions?.length&&
+          !task.data.Goal.Data.Category&&!task.data.Goal.Data.Subcategory);
+        if(ready&&group.length===6&&group.every((s,i)=>s.number===gold.number+i&&s.phase==='Mastery Guild'&&!s.context&&
+          Number.isFinite(s.seconds)&&s.seconds>0)&&prev.every((g,i)=>g.length===1&&g[0].number<gold.number&&
+          g[0].phase==='Mastery Guild'&&!g[0].context&&g[0].node===tasks[i]&&g[0].action==='Complete objective'&&
+          g[0].seconds===null&&g[0].extra?.goal===tasks[i].data.Goal&&g[0].extra.count===counts[i])&&
+          need===306&&attempts[0]===44&&attempts[1]===262&&cook.node===action&&cook.target===owner&&
+          cook.action==='Complete objective'&&cook.extra?.goal===owner.data.Goal&&cook.amount===1001&&cook.extra.count===2300&&
+          exact(inputs(action).Items,'Item',[['SoupBase',1],['RawShark',1]])&&!inputs(action).Currencies?.length&&
+          gold.action==='Earn currency'&&gold.node?.id===n('GoldPieces')&&gold.amount===5005&&
+          gold.target===publicNode('FishingRecipe','DeepBlue')&&open(gold.target)&&
+          moneyRecurringInputs(gold.target)?.length===0&&!gold.target.data.Ingredients?.Currencies?.length&&
+          water.action==='Obtain'&&water.node===publicNode('ShopPurchase','BucketofWater')&&water.target?.id===n('BucketofWater')&&
+          water.node.data.AllowBulkPurchase&&!water.node.data.Costs.Items?.length&&
+          exact(water.node.data.Costs.Currencies,'Currency',[['GoldPieces',5]])&&
+          exact(water.node.data.Provides.Items,'Item',[['BucketofWater',1]])&&
+          oldOnion.node===onion&&oldOnion.target?.id===n('Onion')&&oldOnion.extra?.method&&
+          oldOnion.amount===957&&oldOnion.extra.actions===20&&oldOnion.seconds===14400&&
+          base.action==='Obtain'&&base.node===publicNode('ShopPurchase','SoupBase')&&base.target?.id===n('SoupBase')&&
+          base.node.data.AllowBulkPurchase&&exact(base.node.data.Costs.Items,'Item',shopInputs)&&
+          !base.node.data.Costs.Currencies?.length&&exact(base.node.data.Provides.Items,'Item',[['SoupBase',1]])&&
+          [water.node,base.node].every(open)&&
+          shark.action==='Repeat until obtained'&&shark.node===publicNode('FishingRecipe','SharkCove')&&
+          shark.target?.id===n('RawShark')&&shark.extra?.priorityCatch===shark.target&&shark.extra?.method?.node===shark.node&&
+          shark.extra.method.roll==='main catch'&&shark.amount===1001&&Number.isSafeInteger(shark.extra.actions)&&shark.extra.actions>0&&
+          crops.every(open)&&cat?.data.AttractsDisease&&cat.data.AttractsPests&&cat.data.CanWater&&
+          cat.data.DiseaseValueAdjuster===3&&cat.data.PestValueAdjuster===3&&waterMod?.length===1&&
+          waterMod[0].Stat?.Name==='FlatDiseaseProtection'&&waterMod[0].Value===15&&
+          crops.every((c,i)=>{
+            const d=c.data, mods=bonusesFor(c,'Farming',d.Product?.Item);
+            const allowed=Object.entries(mods).every(([k,v])=>v===0||k==='PercentXPGained'||k==='DoublingChance');
+            return d.Category===cat.id&&d.Regrows===0&&d.BaseInterval===(i?14400000:7200000)&&
+              d.Product?.Item===n(i?'Garlic':'Onion')&&d.Product.Quantity===(i?60:50)&&
+              d.DiseaseValueAdjuster===(i?14:2)&&d.PestValueAdjuster===(i?14:2)&&
+              exact(inputs(c).Items,'Item',[[seed[i][0],3]])&&!inputs(c).Currencies?.length&&allowed;
+          })&&farmingBatch(onion,13).plots.filter(p=>plotOwned.has(p.id)).length===10&&
+          seed.every(([id,num])=>qty(stock,n(id))>=num)){
+          const mods=Object.entries(bonusesFor(gold.target,'Fishing')).map(([Name,Value])=>({Stat:{Name},Value}));
+          const sale=moneyCombinationCycle({n:gold.target,skill:'Fishing'},level('Fishing'),[{mods}],{gp:0,cash:0},false,moneyQuote);
+          const gp=5*need, casts=Math.ceil(gp/sale.gp);
+          const wetYield=crops.map(c=>{
+            const d=c.data, harm=Math.max(0,d.DiseaseValueAdjuster+cat.data.DiseaseValueAdjuster-15)+
+              Math.max(0,d.PestValueAdjuster+cat.data.PestValueAdjuster);
+            return Math.max(1,Math.trunc(d.Product.Quantity*(1-harm/100)));
+          });
+          const [first,second]=prev.map(g=>g[0]);
+          const own=(s,details)=>({...s,guildTask:first.guildTask,...details});
+          const onionItem=publicNode('Item','Onion'), garlicItem=publicNode('Item','Garlic');
+          const stage=(node,target,note,elapsed,handling)=>own(oldOnion,{action:'Grow and harvest',node,target,amount:null,
+            seconds:elapsed+handling,extra:{passiveGrowthSeconds:elapsed},note});
+          const onionSurplus=7*wetYield[0]-need;
+          const originalBatch=oldOnion.amount-onionSurplus;
+          const inserts=[
+            stage(onion,onionItem,'Use 10 free Allotment plots, 21 Onion Seeds and 21 Garlic Seeds. Plant and manually water 5 Onion and 5 Garlic. At 2 hours harvest the 5 Onion, then plant and manually water 2 Onion and 2 Garlic in four freed plots. No auto-planting or compost is assumed.',7200,33),
+            stage(garlic,garlicItem,'At 4 hours from the start, harvest the first 5 Garlic and the remaining 2 Onion. At 6 hours harvest the remaining 2 Garlic. This takes 6 hours total including the previous growth step. Use 306 Onion and 306 Garlic for the first two soup goals; set aside 23 spare Onion for the next soup goal.',14400,9),
+            own(gold,{amount:gp,seconds:casts*sale.seconds,note:'Fish Deep Blue and sell this separate catch until it has paid for 306 buckets. This is a separate expected batch; stop at 1,530 GP.'}),
+            own(water,{amount:need,extra:{...water.extra,actions:need},note:'Buy the 306 buckets funded above.'}),
+            own(base,{amount:need,extra:{...base.extra,actions:need},note:'Use the separate 306 Onion, 306 Garlic and 306 buckets at Skilled Chef.'}),
+            ...[first,second].flatMap((old,i)=>{
+              const casts=Math.ceil(attempts[i]*shark.extra.actions/shark.amount);
+              return [
+                {...shark,guildTask:old.guildTask,amount:attempts[i],seconds:casts*shark.seconds/shark.extra.actions,
+                  extra:{...shark.extra,actions:casts},note:'Fish a separate batch. Stop when you have this many raw fish.'},
+                {...old,node:action,target:old.guildTask,amount:attempts[i],seconds:attempts[i]*cook.seconds/cook.amount,
+                  note:'Do this linked task here, before the next goal for this recipe. Use only its share of the separate batches above; stop at the actual output count.'}
+              ];
+            })
+          ];
+          if(onionItem&&garlicItem&&wetYield[0]===47&&wetYield[1]===48&&sale.gp>0&&sale.seconds>0&&
+            casts>0&&onionSurplus===23&&originalBatch===934&&20*wetYield[0]>=originalBatch&&
+            inserts.every(s=>Number.isFinite(s.seconds)&&s.seconds>0)){
+            // These seeded crops are consumed entirely in the independent batch;
+            // other stock, XP, and counters are intentionally unchanged.
+            for(const [id,num] of seed)stock.set(n(id),qty(stock,n(id))-num);
+            oldOnion.note='Carry over 23 Onion from the earlier soup batch. Grow the remaining 934 by manually watering two batches of 10 plants. Even without doubles, 20 watered plants provide 940. Reuse the same 10 plots; do not spend the Onion already in the bank.';
+            // 20 each: plant, water and harvest; growth remains one parallel lane.
+            oldOnion.seconds+=60;
+            oldOnion.extra={...oldOnion.extra,passiveGrowthSeconds:14400};
+            const replaced=new Set([first,second]);
+            for(let i=steps.length-1;i>=0;i--)if(replaced.has(steps[i]))steps.splice(i,1);
+            steps.splice(steps.indexOf(gold),0,...inserts);
+            unknown-=2;
+            steps.forEach((s,i)=>s.number=i+1);
+          }
+        }
+      }
       return seconds!=null;
     }
     if(features.includes('native-snare-standalone')&&activeGuild===owner&&
@@ -6950,6 +7053,14 @@ function completionRouteTiming(route) {
     if(step.seconds==null){result.missing++;continue;}
     if(/^Normal-attack benchmark|^Wave-by-wave benchmark/.test(step.note)){result.benchmark+=step.seconds;continue;}
     const node=step.node;
+    const growth=step.extra?.passiveGrowthSeconds;
+    if(node?.type==='FarmingRecipe'&&Number.isFinite(growth)&&growth>0&&growth<=step.seconds){
+      const lane=[node.type,node.data.Category||node.id].join('/');
+      result.lanes.set(lane,(result.lanes.get(lane)||0)+growth);
+      passive.set(lane,(passive.get(lane)||0)+growth);
+      result.active+=step.seconds-growth;
+      continue;
+    }
     const isPassive=['FarmingRecipe','RanchingAnimal','GrainMillRecipe'].includes(node?.type)&&
       /^(Obtain|Repeat until obtained|Complete objective|Train |Raise animals)/.test(step.action);
     if(isPassive){
