@@ -134,7 +134,7 @@ function completionGuideRoutePriority(published,hasSave,save=null) {
     if(String(payload.build)==='27079290'&&save?.version===33&&save.demo===false&&
       save.mode==='MelvorBase:Standard'&&remaining.join(',')==='Thieving:30,Runecrafting:84,Smithing:91'){
       remaining[1]='Runecrafting:80';
-      remaining.push('Mining:97');
+      remaining.push('Mining:97','Herblore:87');
     }
     return remaining.length?['defer-extra='+remaining.join(',')]:[];
   }).join('+');

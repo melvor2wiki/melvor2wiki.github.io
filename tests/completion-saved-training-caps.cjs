@@ -9,7 +9,7 @@ const published='armour-focus-fishing-gloves+guild-prefix=Farming:31+defer-extra
 const choose=(build,hasSave,save,s=published)=>vm.runInNewContext(selector+';completionGuideRoutePriority(published,hasSave,save);',{payload:{build},published:s,hasSave,save});
 const v33={version:33,demo:false,mode:'MelvorBase:Standard'};
 const control='armour-focus-fishing-gloves+guild-prefix=Farming:41+defer-extra=Thieving:30,Runecrafting:84,Smithing:91';
-assert.equal(choose(27079290,true,v33),control.replace('84,Smithing:91','80,Smithing:91,Mining:97'));
+assert.equal(choose(27079290,true,v33),control.replace('84,Smithing:91','80,Smithing:91,Mining:97,Herblore:87'));
 assert.equal(choose(27079290,false,null),published);
 assert.equal(choose(27079290,true,{...v33,demo:true}),control);
 assert.equal(choose(27079290,true,{...v33,version:32}),control);
