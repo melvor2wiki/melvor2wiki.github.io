@@ -6812,6 +6812,65 @@ function reserveActions(hits,p,missBudget) {
   }
   phase='Pet cleanup';
   for(const row of byGroup.get('pets')){pet(row);completed++;yield progress();}
+  // Earlier linked fish goals may run while Cooking is already in train().
+  // Insert the unpriced predecessor batches before the first fully funded
+  // same-recipe goal: that exact point witnesses both recipe and fishing access.
+  // Never reuse fish, grant XP early, or change any other scope's modeled state.
+  if(!save&&String(payload.build)==='27079290'){
+    const n=namespaced, same=(obj,id)=>obj?.id===n(id);
+    for(const [recipeId,fishingId,owners,counts,firstMeasured] of [
+      ['Shark','SharkCove',['CookingTask18'],[120],'CookingTask19'],
+      ['GlowingSquid','LuminousAbyss',['CookingTask22','CookingTask23'],[120,680],'CookingTask24']
+    ]){
+      const ids=[...owners,firstMeasured], tasks=ids.map(id=>publicNode('MasteryGuildTask',id));
+      const recipe=publicNode('CookingRecipe',recipeId), fishing=publicNode('FishingRecipe',fishingId);
+      const raw=publicNode('Item','Raw'+recipeId), product=recipe?.data.Products?.[0], cost=recipe&&inputs(recipe);
+      if(!recipe||!fishing||!raw||!same(product&&publicNode('Item',product.Item),recipeId)||
+         product.Chance!==1||product.Quantity!==1||recipe.data.Products.length!==1||
+         cost.Items?.length!==1||cost.Items[0].Item!==raw.id||cost.Items[0].Quantity!==1||cost.Currencies?.length||
+         tasks.some((task,i)=>!task||task.data.TriggerGoal||task.data.ConditionGoal||
+           (task.data.LinkedTask||null)!==(i?tasks[i-1]?.id:null)||
+           task.data.Goal?.Type!==n('CookRecipe')||task.data.Goal.Data.Recipe!==recipe.id||
+           task.data.Goal.Data.Component?.Entity!==n('Cooking')||
+           task.data.Goal.Data.Component?.Component!=='Action'||!task.data.Goal.Data.UseOutputQuantity||
+           task.data.Goal.Data.Conditions?.length||task.data.Goal.Data.Category||task.data.Goal.Data.Subcategory))continue;
+      const groups=tasks.map(t=>steps.filter(s=>s.guildTask===t));
+      if(groups.slice(0,-1).some((g,i)=>g.length!==1||g[0].phase!=='Mastery Guild'||g[0].context||
+         g[0].node!==tasks[i]||g[0].action!=='Complete objective'||g[0].seconds!==null||
+         g[0].extra?.goal!==tasks[i].data.Goal||g[0].extra.count!==counts[i]||
+         tasks[i].data.Goal.Data.MaxProgress!==counts.slice(0,i+1).reduce((a,b)=>a+b,0)))continue;
+      const witness=groups.at(-1), [gather,cook]=witness;
+      if(witness.length!==2||witness.some(s=>s.phase!=='Mastery Guild'||s.context)||
+        gather.action!=='Repeat until obtained'||gather.node!==fishing||gather.target!==raw||
+        gather.number+1!==cook.number||cook.node!==recipe||cook.target!==tasks.at(-1)||
+        cook.action!=='Complete objective'||cook.extra?.goal!==tasks.at(-1).data.Goal||
+        gather.amount!==cook.amount||gather.amount<100||!(gather.seconds>0&&cook.seconds>0)||
+        !Number.isSafeInteger(gather.extra?.actions)||!(gather.extra.actions>0)||
+        gather.extra?.priorityCatch!==raw||gather.extra?.method?.node!==fishing||
+        gather.extra.method.roll!=='main catch'||cook.extra?.count!==tasks.at(-1).data.Goal.Data.MaxProgress-tasks.at(-2).data.Goal.Data.MaxProgress||
+        cook.extra.count<=0||groups.slice(0,-1).some(g=>g[0].number>=gather.number))continue;
+      const order=groups.slice(0,-1).map(g=>g[0]);
+      const rows=order.flatMap((missing,i)=>{
+        const attempts=Math.ceil(counts[i]*cook.amount/cook.extra.count);
+        const casts=Math.ceil(attempts*gather.extra.actions/gather.amount);
+        const fishSeconds=casts*gather.seconds/gather.extra.actions;
+        const cookSeconds=attempts*cook.seconds/cook.amount;
+        return [
+          {...gather,guildTask:missing.guildTask,amount:attempts,seconds:fishSeconds,
+            extra:{...gather.extra,actions:casts},note:'Fish a separate batch. Stop when you have this many raw fish.'},
+          {...missing,node:recipe,target:missing.guildTask,amount:attempts,seconds:cookSeconds,
+            note:'Do this linked task here, before the next goal for this recipe. Use the separate fish above; keep cooking until the actual output count is reached.'}
+        ];
+      });
+      if(rows.some(s=>!Number.isFinite(s.seconds)||s.seconds<=0))continue;
+      const old=new Set(order);
+      for(let i=steps.length-1;i>=0;i--)if(old.has(steps[i]))steps.splice(i,1);
+      steps.splice(steps.indexOf(gather),0,...rows);
+      unknown-=order.length;
+      steps.forEach((s,i)=>s.number=i+1);
+    }
+  }
+
   const measured=steps.reduce((sum,step)=>sum+(step.seconds||0),0);
   return {steps,unknown,measured,priority};
 }
