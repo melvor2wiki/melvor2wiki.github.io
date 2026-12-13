@@ -126,6 +126,7 @@ function completionRouteGates(node) {
 
 function* completionRoutePlan(save,profile,done,priority) {
   let sushiBaseWitness=null;
+  let chamomileCheckpoint=null;
   const blockedCraftingRows=new Map();
   const matchingCraftingRecipes=new WeakMap();
   const {byGroup,places,sources,byproducts,rankings,times,types,owners,thresholds}=completionRouteData();
@@ -251,6 +252,24 @@ function* completionRoutePlan(save,profile,done,priority) {
     steps.push({action,node,target,amount,seconds,phase,note,extra,quests,number:steps.length+1,...(activeGuild?{guildTask:activeGuild}:{}),
       context:activeQuest?{quest:activeQuest,step:activeStep+1,task:activeTask+1}:null});
     if (seconds===null) unknown++;
+    if(action==='Repeat until obtained'&&phase==='Item collection'&&!activeGuild&&!activeQuest&&
+       node?.id===namespaced('WildCaribou')&&target?.id===namespaced('LargeSurveyFindings')&&amount===108&&seconds===null){
+      const mods=bonusesFor(node,'Hunting',target.id), loc=publicNode('HuntingLocation',node.data.Location);
+      const ready=n=>n&&completionRouteGates(n).every(group=>group.some(req=>test(req,n)));
+      const allowed=new Set(['PercentXPGained','DoublingChance','TrappingReattemptChance','FlatTrappingSuccessChance','PercentSurveyInterval']);
+      const scoped=Object.entries(mods).every(([k,v])=>allowed.has(k)||v===0)&&
+        Math.abs(mods.DoublingChance-.04)<1e-12&&mods.TrappingReattemptChance===.06&&
+        mods.FlatTrappingSuccessChance===.05&&mods.PercentSurveyInterval===-.50;
+      // Exact native data and current modeled trapless prerequisites. No
+      // assumed credit for consumable bait, hidden effects or unknown journal state.
+      if(scoped&&loc?.data.BaseSurveyInterval===4000&&ready(node)&&ready(loc)&&level('Hunting')===99&&level('Strength')>=92&&
+         node.data.EnableTrapless&&node.data.TraplessRequirements?.length===2&&
+         node.data.TraplessRequirements.every(req=>test(req,node))&&
+         qty(stock,namespaced('EagleNest'))===99&&!qty(stock,target.id)&&!qty(stock,namespaced('ChamomileSeed'))){
+        chamomileCheckpoint={row:steps.at(-1),loc};
+      }
+    }
+
     // Rank probes can surface locked Crafting objectives as unpriced placeholders.
     // Mark, without changing progression state, only goals proved entirely level-locked here.
     if(seconds===null&&phase==='Pre-Guild training'&&!activeQuest&&activeGuild===node&&
@@ -7087,6 +7106,84 @@ function reserveActions(hits,p,missBudget) {
         steps.splice(steps.indexOf(tuna),0,...inserts);
         unknown-=old.length;
         steps.forEach((s,i)=>s.number=i+1);
+      }
+    }
+  }
+
+  if(String(payload.build)==='27079290'&&chamomileCheckpoint){
+    // Terminal conditional route only. Keep the two exact item goals and do not
+    // grant stock, experience, drops, or refunds for other parts of the plan.
+    const n=namespaced, {row,loc}=chamomileCheckpoint, at=steps.indexOf(row), animal=row.node,d=animal.data;
+    const prep=steps[at-1], open=steps[at+1], seed=publicNode('Item','ChamomileSeed'), nest=publicNode('Item','EagleNest');
+    const box=row.target, methods=open?.extra?.method;
+    const noFutureRefs=steps.slice(at+2).every(s=>!JSON.stringify(s,(_,v)=>v?.key&&byKey.get(v.key)===v?v.key:v)
+      .match(/EagleNest|ChamomileSeed|LargeSurveyFindings/));
+    const boxConfig=box.data.Capabilities?.[n('Openable')];
+    const nestConfig=nest?.data.Capabilities?.[n('Openable')];
+    const odds=(container,total)=>container&&!container.Requirements?.length&&
+      container.DropTable?.reduce((a,r)=>a+r.Weight,0)===total&&
+      container.DropTable.filter(r=>r.Item===seed?.id).length===1&&
+      container.DropTable.some(r=>r.Item===seed?.id&&r.Weight===1&&r.MinQuantity===1&&r.MaxQuantity===1);
+    const tame=steps.slice(0,at).some(s=>s.node===animal&&s.target?.id===n('TameCaribou')&&
+      s.action==='Hunt until species is trapped'&&s.seconds>0&&s.extra?.tameHunt?.trapless);
+    const specs=d.BaseTrackSuccessChance===.5&&d.BaseTrapSuccessChance===.4&&d.BaseMinTrackingSteps===6&&
+      d.BaseMaxTrackingSteps===10&&d.BaseMinTrackInterval===11000&&d.BaseMaxTrackInterval===20000&&
+      d.BaseMinTrapInterval===11000&&d.BaseMaxTrapInterval===15000&&d.BaseJournalTrappingExperience===10&&
+      d.TraplessBonuses?.length===1&&d.TraplessBonuses[0].Stat?.Name==='FlatTrappingSuccessChance'&&d.TraplessBonuses[0].Value===.15&&
+      d.SurveyingProducts?.length===1&&d.SurveyingProducts[0].Item===box.id&&d.SurveyingProducts[0].Chance===.1&&
+      d.SurveyingProducts[0].Quantity===1&&!d.Products.some(r=>r.Item===box.id);
+    if(at>0&&loc?.id===n('Plains')&&specs&&tame&&noFutureRefs&&odds(boxConfig,108)&&odds(nestConfig,1185)&&
+       prep?.node===animal&&prep.target?.id===n('BasicSnare')&&prep.action==='Prepare hunt'&&prep.amount===3&&prep.seconds===1&&
+       open?.node===box&&open.target===seed&&open.action==='Repeat until obtained'&&open.amount===1&&open.seconds===108&&
+       methods?.trigger==='per opening'&&Math.abs(methods.p-1/108)<1e-12){
+      const bonuses=(byType.get('HuntingJournalBonus')||[]).flatMap(r=>(r.data.JournalModifierTemplate||[])
+        .map(m=>({at:r.data.UnlockLevel,k:m.Stat?.Name,v:m.Value,s:m.LocalContext,
+          conditional:m.FromContext||m.Condition||m.Scaling})));
+      // Native journal changes to timing and quantity only. Rare-species
+      // chance and XP are irrelevant; any new relevant stat fails closed.
+      const supported={FlatMaxTrackingInterval:-100,PercentTrappingInterval:-.05,
+        FlatTrappingSuccessChance:.01,FlatTrackingSteps:-1,DoublingChance:.20};
+      const valid=bonuses.length>0&&bonuses.every(b=>!b.conditional&&
+        b.s?.Component?.Entity===n('Hunting')&&b.s.Component.Component==='Action'&&
+        Object.entries(b.s).every(([k,v])=>k==='Component'||!v)&&
+        (b.k==='IncreasedRareSpeciesChance'||supported[b.k]===b.v));
+      if(valid){
+        // Worst initial known state: closed Survey gate, journal XP zero.
+        // Price complete captures only until the actual seed appears. A
+        // paid survey is tested even if tracking starts on that tick.
+        const survey=2,q=.16525,r=1/108,retry=.06,baseDouble=.04;
+        const threshold=l=>l===1?0:Math.floor((l*l-l+100*(2**(l/3.5)-2**(1/7))/(2**(1/7)-1))/12);
+        const timing=xp=>{
+          let level=1;while(level<25&&xp>=threshold(level+1))level++;
+          const m={};for(const b of bonuses)if(b.at<=level)m[b.k]=(m[b.k]||0)+b.v;
+          const time=(31000+(m.FlatMaxTrackingInterval||0))/2000,extra=m.FlatTrackingSteps||0;
+          const p=Math.min(1,.60+(m.FlatTrappingSuccessChance||0)),trap=13*(1+(m.PercentTrappingInterval||0));
+          return [survey*1.75+(8+extra)*time+trap/p+(1/p-1)*(1-retry)*(6+extra)*time,
+            Math.min(1,baseDouble+(m.DoublingChance||0))];
+        };
+        let duration=timing(0)[0],survive=1,openings=0,caps=1;
+        const j=(1.75*.1+2.5*.045+3*.02025)/q-(.1+2*.045+3*.02025)/q;
+        const cached=new Map();
+        for(let i=0;i<28000&&survive>1e-16;i++){
+          const xp=Math.min(4146,10*(i+1));
+          if(!cached.has(xp))cached.set(xp,timing(xp));
+          const [full,dbl]=cached.get(xp), opens=1+dbl*(1-r), hit=q*r*opens;
+          duration+=survive*(full-hit*(full-1.75*survey+j*survey));
+          openings+=survive*q*opens;
+          survive*=1-hit;
+          caps+=survive;
+        }
+        if(Math.abs(openings-108)<1e-8&&Number.isFinite(duration)&&duration>0&&survive<1e-14){
+          const check={...prep,action:'Use held nests first',node:nest,target:seed,amount:null,seconds:99,
+            note:'If Chamomile Seed is already recorded, skip all three rows. Keep other flower seeds; open only your actual spare Eagle Nests. 99 seconds is the modeled opening budget, not guaranteed stock.'};
+          const hunt={...row,action:'Survey Wild Caribou until Chamomile drops',amount:null,seconds:duration,
+            extra:{surveyStop:{perBox:r,modeledCaptures:caps,conditional:true}},
+            note:'Only if the seed is still missing: use trapless Wild Caribou in the Plains, with bait off and bank space free. Open each cache as you go. Stop when you get the seed, not at a fixed box count. Estimated hunting time assumes none came from earlier nests.'};
+          const opened={...open,action:'Open findings as you collect them',seconds:openings,
+            note:'Open the Large Survey Findings during the previous step. The opening time is shown separately; stop after the first actual Chamomile Seed.'};
+          steps.splice(at-1,3,check,hunt,opened);
+          unknown--;
+        }
       }
     }
   }
