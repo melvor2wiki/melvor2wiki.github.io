@@ -126,6 +126,8 @@ function completionRouteGates(node) {
 
 function* completionRoutePlan(save,profile,done,priority) {
   let sushiBaseWitness=null;
+  const blockedCraftingRows=new Map();
+  const matchingCraftingRecipes=new WeakMap();
   const {byGroup,places,sources,byproducts,rankings,times,types,owners,thresholds}=completionRouteData();
   const [routeOrder,...features]=priority.split('+');
   const questOnDemand=Boolean(save&&!save.demo&&features.includes('quest-order=unlocks-first'));
@@ -249,6 +251,24 @@ function* completionRoutePlan(save,profile,done,priority) {
     steps.push({action,node,target,amount,seconds,phase,note,extra,quests,number:steps.length+1,...(activeGuild?{guildTask:activeGuild}:{}),
       context:activeQuest?{quest:activeQuest,step:activeStep+1,task:activeTask+1}:null});
     if (seconds===null) unknown++;
+    // Rank probes can surface locked Crafting objectives as unpriced placeholders.
+    // Mark, without changing progression state, only goals proved entirely level-locked here.
+    if(seconds===null&&phase==='Pre-Guild training'&&!activeQuest&&activeGuild===node&&
+       action==='Complete objective'&&extra?.goal&&extra.goal===node.data.Goal){
+      const goal=extra.goal,d=goal?.Data;
+      if(d?.Component?.Entity===namespaced('Crafting')&&
+         /^(ArtisanCreateRecipe|ArtisanCompleteStep|ArtisanCreateRecipeGoalCategory)$/.test(bare(goal.Type))&&
+         !node.data.TriggerGoal&&!node.data.ConditionGoal&&!d.Conditions?.length&&extra.count>0){
+        if(!matchingCraftingRecipes.has(goal))matchingCraftingRecipes.set(goal,(byType.get('ArtisanRecipe')||[])
+          .filter(recipe=>guildMatchesCraft(goal,recipe)));
+        const recipes=matchingCraftingRecipes.get(goal), at=level('Crafting');
+        const blocked=n=>completionRouteGates(n).some(group=>group.length===1&&group.some(req=>
+          req.Type===namespaced('Level')&&req.Data?.Component?.Entity===namespaced('Crafting')&&
+          req.Data?.Component?.Component==='Experience'&&Number(req.Data.Level)>at&&!test(req,n)));
+        if(recipes.length&&recipes.every(blocked))blockedCraftingRows.set(steps.at(-1),recipes);
+      }
+    }
+
   };
   const toragMapId=namespaced('MapToToragGrounds'), toragTrailId=namespaced('ToragGroundsTrail');
   let toragMapProven=Boolean(profile?.statistic({Statistic:namespaced('BankItemFound'),Item:toragMapId})||
@@ -6274,6 +6294,37 @@ function reserveActions(hits,p,missBudget) {
       for(let i=steps.length-1;i>=0;i--)if(steps[i].guildTask&&ids.has(steps[i].guildTask.id))steps.splice(i,1);
       steps.push(...moving);
       unknown-=moving.length;
+      steps.forEach((s,i)=>s.number=i+1);
+    }
+  }
+
+  // Move only proven, still unpriced placeholders, after the route has trained and
+  // validated a legal recipe. No tasks, counters, stock, XP, timings or Guild points are changed.
+  if(blockedCraftingRows.size){
+    const rowsByTask=Map.groupBy(steps.filter(s=>s.guildTask),s=>s.guildTask.id);
+    const candidates=new Map();
+    for(const [row,recipes] of blockedCraftingRows){
+      if(rowsByTask.get(row.guildTask.id)?.length!==1||rowsByTask.get(row.guildTask.id)[0]!==row)continue;
+      if(recipes.some(n=>completionRouteGates(n).every(group=>group.some(req=>test(req,n)))))
+        candidates.set(row.guildTask.id,row);
+    }
+    // A linked successor may not remain earlier than its predecessor.
+    const allGuild=byGroup.get('guild')||[];
+    let changed;
+    do{
+      changed=false;
+      for(const {node} of allGuild){
+        const prior=node.data.LinkedTask;
+        if(prior&&candidates.has(prior)&&!candidates.has(node.id)&&rowsByTask.has(node.id)){
+          candidates.delete(prior);changed=true;
+        }
+      }
+    }while(changed);
+    if(candidates.size){
+      const move=new Set(candidates.values()), ordered=steps.filter(s=>move.has(s));
+      for(let i=steps.length-1;i>=0;i--)if(move.has(steps[i]))steps.splice(i,1);
+      steps.push(...ordered.map(row=>({...row,phase:'Mastery Guild',
+        note:'Complete this objective now that its Crafting recipes are unlocked. Follow the in-game counter; gathering and crafting time are not estimated yet.'})));
       steps.forEach((s,i)=>s.number=i+1);
     }
   }
