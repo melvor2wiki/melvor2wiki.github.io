@@ -150,7 +150,16 @@ function entityV2RecordFacts(n) {
   const combatCategory=entityV2CombatCategory(n);
   if(combatCategory)rows.push(['Category',combatCategory]);
   if (n.type === 'ShopPurchase') rows.push(['Shop location', shopPurchaseLocation(n)]);
-  if (n.type === 'FarmingRecipe') rows.push(['Plot type', escape(farmingPlotLabel(n))]);
+  if (n.type === 'FarmingRecipe') {
+    rows.push(['Plot type', escape(farmingPlotLabel(n))]);
+    const bonuses = d.BonusesWhenGrown;
+    if (bonuses && (bonuses.Global?.length || bonuses.Component?.length)) {
+      const effect = wikiAllBonusText(bonuses,n);
+      if (effect && effect !== '—') {
+        rows.push(['Bonus while grown', effect]);
+      }
+    }
+  }
   if (n.type === 'ThievingRecipe' && d.Category) {
     const location = publicNode('ThievingLocation', d.Category);
     if (location) rows.push(['Area', link(location, true)]);
