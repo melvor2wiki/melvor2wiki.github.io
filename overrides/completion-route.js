@@ -2588,6 +2588,27 @@ function* completionRoutePlan(save,profile,done,priority) {
     shopPurchase(shop,rank+1,{saved,prep,level:target});
     return true;
   }
+  // Bind the sampled combat/gear tables to the exact native data they were tested on.
+  let rangedNativeProof;
+  const fundedRangedNativeData=()=>{
+    if(rangedNativeProof!==undefined)return rangedNativeProof;
+    const types={"Item":["NormalBow","StoneArrows","IronJavelin","SteelJavelin","MithrilJavelin","Shrimp","Trout","Pike","Salmon","Mackerel","Herring"],"Enemy":["Golbin","Hobgolbin","JackOLantern","MagicCow"],"CombatArea":["GolbinForest","CorruptedFarmlands"],"ShopPurchase":["AutoEat2","AutoEat3"]};
+    const evidence=function evidence(game, types) {
+ const groups=Object.entries(types).map(([type,ids])=>ids.map(id=>
+   game.Objects[type]?.find(row=>row.Id.split(':').pop()===id)));
+ if(groups.some(g=>g.some(x=>!x)) || !game.Objects.AttackStance?.length
+    || !game.EntityConfig[game.Namespace+':Combat'])return null;
+ return JSON.stringify([groups,game.Objects.AttackStance,game.EntityConfig[game.Namespace+':Combat']]);
+};
+    const evidenceDigest=function evidenceDigest(raw) {
+ if(!raw)return null;
+ let hash=2166136261;
+ for(let i=0;i<raw.length;i++)hash=Math.imul(hash^raw.charCodeAt(i),16777619)>>>0;
+ return raw.length+':'+hash.toString(16);
+};
+    return rangedNativeProof=evidenceDigest(evidence(game,types))==="40074:e3a077da";
+  };
+  let rangedBootProof=0;
   function train(id,target) {
     const key='train/'+id;
     if (level(id)>=target||running.has(key)) return;
@@ -2654,6 +2675,150 @@ function* completionRoutePlan(save,profile,done,priority) {
       }
       if (!best) {
         const option=guideV2UnlockNodes(id).find(n=>guideV2Level(n,id)<=lv&&reachable(n));
+        if(!save&&String(payload.build)==='27079290'&&phase==='Act 2'&&activeQuest?.id===namespaced('MQ17')&&activeStep===0&&activeTask===0&&fundedRangedNativeData()&&id==='Ranged'&&target===20&&
+           qty(xp,id)===0&&['Attack','Strength','Defence','Hitpoints','Magic'].every(k=>level(k)===1)){
+          const plan=(()=>{
+            const n=namespaced, bow=publicNode('Item','NormalBow'), stance=publicNode('AttackStance','Accurate'), enemy=publicNode('Enemy','Golbin'), area=publicNode('CombatArea','GolbinForest');
+            const unlocked=x=>x&&completionRouteGates(x).every(g=>g.some(r=>test(r,x)));
+            if(!bow||!stance||!equipped.has(bow.id)||![bow,enemy,area].every(unlocked)||
+                qty(purchased,n('AutoEat2'))||qty(purchased,n('AutoEat3')))return null;
+            const inv=new Map([[n('Feathers'),qty(stock,n('Feathers'))]]), steps=[];
+            function take(id,amount){const free=qty(inv,n(id)), have=Math.min(free,amount);inv.set(n(id),free-have);return amount-have;}
+            function done(node,item,amount,seconds,inventoryTaken=0){
+              if(!(seconds>0&&Number.isFinite(seconds)))throw Error('Invalid bootstrap time');
+              steps.push({node,item,amount,seconds,inventoryTaken});
+            }
+            const craft=(id,wanted,skill,output,ingredients,expectedSteps)=>{
+              const deficit=take(id,wanted);
+              if(!deficit)return true;
+              const node=publicNode('ArtisanRecipe',id), product=node?.data.Products?.[0], cost=node&&inputs(node);
+              if(!unlocked(node)||skillFor(node)!==skill||node.data.Steps!==expectedSteps||
+                  node.data.Products?.length!==1||product.Item!==n(id)||product.Chance!==1||product.Quantity!==output||
+                  cost.Currencies?.length||cost.Items?.length!==ingredients.length||
+                  !ingredients.every(([source,quantity])=>cost.Items.some(row=>row.Item===n(source)&&row.Quantity===quantity)))return false;
+              const actions=Math.ceil(deficit/output);
+              for(const [source,quantity] of ingredients)if(take(source,actions*quantity))return false;
+              const seconds=actionStats(node).seconds*actions;
+              if(!(seconds>0&&Number.isFinite(seconds)))return false;
+              done(node,publicNode('Item',id),actions*output,seconds,wanted-deficit);
+              return true;
+            };
+            const arrows=2546, food=1047;
+            const makeArrows=Math.ceil(Math.max(0,arrows-qty(inv,n('StoneArrows')))/4), heads=makeArrows*4;
+            const makeTips=Math.ceil(Math.max(0,heads-qty(inv,n('StoneArrowtips')))/10), stones=makeTips*2;
+            const makeBlanks=Math.ceil(Math.max(0,heads-qty(inv,n('HeadlessArrows')))/10), shafts=makeBlanks*10;
+            const restore=(id,value)=>inv.set(n(id),qty(inv,n(id))+value);
+            const gather=(kind,rule,id,want,skill)=>{
+              const deficit=take(id,want);
+              if(!deficit)return true;
+              const node=publicNode(kind,rule), item=publicNode('Item',id), methods=candidatesFor(n(id),skill).filter(x=>x.node===node);
+              if(!unlocked(node)||!unlocked(item)||methods.length!==1||inputs(node).Items?.length||inputs(node).Currencies?.length)return false;
+              const q=itemOption(item,deficit,skill,new Set(),methods[0]);
+              if(!(q?.seconds>0&&q.actions>0))return false;
+              done(node,item,deficit,q.seconds,want-deficit);
+              restore(id,deficit);return true;
+            };
+            // Fund separate inputs without drawing down existing arrow, food or wood stocks.
+            if(!gather('MiningRecipe','Stone','Stone',stones,'Mining')||
+               !gather('WoodcuttingRecipe','NormalTree','NormalLog',Math.ceil(shafts/20),'Woodcutting'))return null;
+            for(const [id,want,skill,y,ingredients,k] of [
+              ['StoneArrowtips',heads,'Smithing',10,[['Stone',2]],2],
+              ['ArrowShaft',shafts,'Fletching',20,[['NormalLog',1]],1],
+              ['HeadlessArrows',heads,'Fletching',10,[['ArrowShaft',10],['Feathers',1]],1],
+              ['StoneArrows',arrows,'Fletching',4,[['StoneArrowtips',4],['HeadlessArrows',4]],2]
+            ]){
+              const stored=qty(inv,n(id)), deficit=Math.max(0,want-stored);
+              if(!craft(id,want,skill,y,ingredients,k))return null;
+              if(id!=='StoneArrows')restore(id,want);
+            }
+            for(const [id,food,source] of [['Shrimp',900,'ShallowPools'],['Trout',147,'PebbleBank']]){
+              const cooked=publicNode('Item',id), recipe=publicNode('CookingRecipe',id), cost=inputs(recipe), rawId='Raw'+id;
+              const methods=candidatesFor(cooked.id,'Cooking').filter(x=>x.node===recipe);
+              if(!unlocked(recipe)||!unlocked(cooked)||methods.length!==1||cost.Items?.length!==1||
+                 cost.Items[0].Item!==n(rawId)||cost.Items[0].Quantity!==1||cost.Currencies?.length)return null;
+              const q=itemOption(cooked,food,'Cooking',new Set(),methods[0]), raw=Math.ceil(q?.actions||0);
+              if(!(raw>0&&q.seconds>0&&gather('FishingRecipe',source,rawId,raw,'Fishing')))return null;
+              if(take(rawId,raw))return null;
+              done(recipe,cooked,food,q.seconds);
+            }
+            const delta=[[n('Feathers'),qty(stock,n('Feathers'))-qty(inv,n('Feathers'))]].filter(x=>x[1]>0);
+            return {enemy,bow,stance,steps,delta,seconds:10378.55859375+steps.reduce((s,x)=>s+x.seconds,0)};
+          })();
+          if(plan){
+            rangedBootProof=20;
+            for(const [key,amount] of plan.delta)stock.set(key,qty(stock,key)-amount);
+            add('Train to level '+target,skill,{target:plan.enemy,seconds:plan.seconds,extra:{skill:id,stance:plan.stance,
+              procurement:plan.steps,ammo:2546,shrimp:900,trout:147,combatSeconds:10378.55859375},
+              note:'Use Normal Bow, Accurate and Stone Arrows against Golbin. Use Shrimp to heal to full as soon as HP falls to 8 or lower; manual eating restarts the attack interval. Do not idle until Hitpoints 5, then use Auto Eat with Trout loaded. Plan for 2546 Stone Arrows, 900 Shrimp and 147 Trout; keep extra supplies if combat rolls run long. Gathering, crafting, fishing and cooking time are included.'});
+            grant(id,trainingXP(target)-qty(xp,id),false);
+            break;
+          }
+        }
+        if(!save&&String(payload.build)==='27079290'&&phase==='Act 2'&&activeQuest?.id===namespaced('MQ17')&&activeStep===0&&activeTask===0&&fundedRangedNativeData()&&
+           id==='Ranged'&&((rangedBootProof===20&&target===50)||(rangedBootProof===50&&target===80))&&
+           level('Ranged')===rangedBootProof&&qty(xp,id)===trainingXP(rangedBootProof)&&
+           ['Attack','Strength','Defence','Hitpoints','Magic'].every(k=>level(k)===1)&&
+           !qty(purchased,namespaced('AutoEat2'))&&!qty(purchased,namespaced('AutoEat3'))){
+          const n=namespaced, steps=[], unlocked=x=>x&&completionRouteGates(x).every(g=>g.some(r=>test(r,x)));
+          const quoteGather=(kind,rule,id,count,skill)=>{
+            const node=publicNode(kind,rule), item=publicNode('Item',id);
+            if(!unlocked(node)||!unlocked(item)||inputs(node).Items?.length||inputs(node).Currencies?.length)return null;
+            const methods=candidatesFor(item.id,skill).filter(x=>x.node===node);
+            const q=methods.length===1&&itemOption(item,count,skill,new Set(),methods[0]);
+            return q?.seconds>0&&q.actions>0?{node,item,amount:count,seconds:q.seconds}:null;
+          };
+          const quoteCraft=(id,actions,skill,y,ingredients,k)=>{
+            const node=publicNode('ArtisanRecipe',id), item=publicNode('Item',id), p=node?.data.Products?.[0], cost=node&&inputs(node);
+            if(!unlocked(node)||!item||skillFor(node)!==skill||node.data.Steps!==k||node.data.Products?.length!==1||
+                p.Item!==n(id)||p.Quantity!==y||p.Chance!==1||cost.Items?.length!==ingredients.length||cost.Currencies?.length||
+                !ingredients.every(([source,q])=>cost.Items.some(row=>row.Item===n(source)&&row.Quantity===q)))return null;
+            const seconds=actions*actionStats(node).seconds;
+            return seconds>0&&Number.isFinite(seconds)?{node,item,amount:actions*y,seconds}:null;
+          };
+          const quoteFood=(id,count)=>{
+            const places={Trout:['PebbleBank','RapidRuns'],Pike:['PierWalk'],Salmon:['RapidRuns'],Mackerel:['WindsweptShores'],Herring:['QuietBend','PebbleBank']};
+            const node=publicNode('CookingRecipe',id), item=publicNode('Item',id), rawId='Raw'+id, cost=node&&inputs(node);
+            if(!unlocked(node)||!unlocked(item)||cost.Items?.length!==1||cost.Items[0].Item!==n(rawId)||
+                cost.Items[0].Quantity!==1||cost.Currencies?.length)return null;
+            const methods=candidatesFor(item.id,'Cooking').filter(x=>x.node===node);
+            const q=methods.length===1&&itemOption(item,count,'Cooking',new Set(),methods[0]);
+            const rawCount=Math.ceil(q?.actions||0);
+            if(!(q?.seconds>0&&Number.isFinite(q.seconds)&&rawCount>0&&Number.isFinite(rawCount)))return null;
+            const raw=places[id].map(p=>quoteGather('FishingRecipe',p,rawId,rawCount,'Fishing')).filter(Boolean).sort((a,b)=>a.seconds-b.seconds)[0];
+            return raw?[raw,{node,item,amount:count,seconds:q.seconds}]:null;
+          };
+          const quoteKit=(tier,count)=>{
+            const recipe=tier+'Javelin', heads=recipe+'Heads', bar=tier+'Bar';
+            const craftCount=Math.ceil(count/3), headCount=Math.ceil(craftCount*3/8);
+            const [log,tree,ore,coal]=({Iron:['OakLog','OakTree','IronOre',0],Steel:['WillowLog','WillowTree','IronOre',1],
+               Mithril:['TeakLog','TeakTree','MithrilOre',2]})[tier];
+            const cost=[[ore,1],...(coal?[['Coal',coal]]:[])];
+            const items=[quoteGather('WoodcuttingRecipe',tree,log,craftCount,'Woodcutting'),
+              ...cost.map(([id,q])=>quoteGather('MiningRecipe',id,id,headCount*q,'Mining')),
+              quoteCraft(bar,headCount,'Smithing',1,cost,1),quoteCraft(heads,headCount,'Smithing',8,[[bar,1]],2),
+              quoteCraft(recipe,craftCount,'Fletching',3,[[log,1],[heads,3]],2)];
+            return items.every(Boolean)?items:null;
+          };
+          const trials=[[20,"Iron","Hobgolbin","Trout",7196.762500000291,248,2516],[30,"Steel","Hobgolbin","Trout",13719.825000001018,257,4409],[40,"Mithril","JackOLantern","Trout",24396.340624997567,1513,8179],[50,"Mithril","JackOLantern","Trout",55170.165624983536,3175,17788],[50,"Mithril","MagicCow","Trout",64846.30624998297,682,16843],[50,"Mithril","JackOLantern","Pike",55170.165624983536,2224,17788],[50,"Mithril","MagicCow","Pike",64846.30624998297,478,16843],[50,"Mithril","JackOLantern","Salmon",55170.165624983536,2164,17788],[50,"Mithril","MagicCow","Salmon",64846.30624998297,465,16843],[50,"Mithril","JackOLantern","Mackerel",55170.165624983536,5887,17788],[50,"Mithril","MagicCow","Mackerel",64846.30624998297,1263,16843],[50,"Mithril","JackOLantern","Herring",55170.165624983536,7661,17788],[50,"Mithril","MagicCow","Herring",64846.30624998297,1644,16843],[60,"Mithril","JackOLantern","Trout",129382.72500009289,6782,39813],[60,"Mithril","MagicCow","Trout",161890.1500001218,1474,40378],[60,"Mithril","JackOLantern","Pike",129382.72500009289,4750,39813],[60,"Mithril","MagicCow","Pike",161890.1500001218,1032,40378],[60,"Mithril","JackOLantern","Salmon",129382.72500009289,4623,39813],[60,"Mithril","MagicCow","Salmon",161890.1500001218,1005,40378],[60,"Mithril","JackOLantern","Mackerel",129382.72500009289,12571,39813],[60,"Mithril","MagicCow","Mackerel",161890.1500001218,2732,40378],[60,"Mithril","JackOLantern","Herring",129382.72500009289,16365,39813],[60,"Mithril","MagicCow","Herring",161890.1500001218,3556,40378],[70,"Mithril","JackOLantern","Trout",315924.265624948,15389,94285],[70,"Mithril","MagicCow","Trout",413714.07499941275,3340,99529],[70,"Mithril","JackOLantern","Pike",315924.265624948,10778,94285],[70,"Mithril","MagicCow","Pike",413714.07499941275,2340,99529],[70,"Mithril","JackOLantern","Salmon",315924.265624948,10488,94285],[70,"Mithril","MagicCow","Salmon",413714.07499941275,2277,99529],[70,"Mithril","JackOLantern","Mackerel",315924.265624948,28521,94285],[70,"Mithril","MagicCow","Mackerel",413714.07499941275,6195,99529],[70,"Mithril","JackOLantern","Herring",315924.265624948,37129,94285],[70,"Mithril","MagicCow","Herring",413714.07499941275,8063,99529]];
+          const marks=target===50?[20,30,40]:[50,60,70];
+          const best=marks.map(lv=>trials.filter(x=>x[0]===lv).map(([,tier,opponent,meal,combat,food,ammo],i)=>{
+            const enemy=publicNode('Enemy',opponent), area=publicNode('CombatArea',opponent==='Hobgolbin'?'GolbinForest':'CorruptedFarmlands');
+            if(!unlocked(enemy)||!unlocked(area)||!area.data.Enemies.includes(enemy.id)||area.data.Passives?.length||
+                area.data.Effect||area.data.Darkness||enemy.data.Attacks?.length||enemy.data.Passives?.length||enemy.data.Stances.length!==1)return null;
+            const kit=quoteKit(tier,ammo), supplies=quoteFood(meal,food);
+            if(!kit||!supplies)return null;
+            const items=[...kit,...supplies];
+            return {lv,tier,enemy,area,meal,food,ammo,combat,items,seconds:combat+items.reduce((t,x)=>t+x.seconds,0)};
+          }).filter(Boolean).sort((a,b)=>a.seconds-b.seconds)[0]);
+          if(best.every(Boolean)){
+            const seconds=best.reduce((t,x)=>t+x.seconds,0);
+            if(!Number.isFinite(seconds)||seconds<=0){rangedBootProof=0;}else{
+            add('Train to level '+target,skill,{target:best[0].enemy,seconds,extra:{skill:id,stance:publicNode('AttackStance','Accurate'),fundedRanged:best},
+              note:best.map(x=>x.lv+'→'+(x.lv+10)+': '+x.tier+' Javelin ('+x.ammo+'), '+x.enemy.name+', '+x.food+' '+x.meal).join('; ')+'. Includes separately crafted ammunition and food.'});
+            rangedBootProof=target;grant(id,trainingXP(target)-qty(xp,id),false);break;
+            }
+          }
+        }
         const combat=['Attack','Strength','Defence','Hitpoints','Ranged','Magic','Prayer','Slayer'].includes(id);
         const enemy=publicNode('Enemy','Golbin');
         const stance=(byType.get('AttackStance')||[]).find(n=>n.data.ExperienceGain?.some(x=>bare(x.Component.Entity)===id));
@@ -6688,6 +6853,13 @@ function completionRouteStep(step,named) {
   const {node,target,extra={},phase,note,context,guildTask}=step;
   const options=extra||{};
   const links=[named(node),target&&target.name!==node?.name?named(target):''].filter(Boolean).join(' · ');
+  const rangedPrepLine=row=>named(row.item)+' ×'+number(row.amount)+' via '+named(row.node)+' · '+completionTime(row.seconds);
+  const rangedPrepList=rows=>'<ul>'+rows.map(row=>'<li>'+rangedPrepLine(row)+'</li>').join('')+'</ul>';
+  const rangedPrep=options.procurement&&options.combatSeconds?
+    '<details><summary>Materials and preparation</summary>'+rangedPrepList(options.procurement)+'</details>':
+    options.fundedRanged?.length?'<details><summary>Materials and preparation</summary>'+
+      options.fundedRanged.map(stage=>'<strong>Ranged '+number(stage.lv)+' → '+number(stage.lv+10)+'</strong> · '+named(stage.area)+rangedPrepList(stage.items)).join('')+'</details>':'';
+
   const goal=options.goal?wikiTaskObjective({...node,data:{Goal:options.count?
     {...options.goal,Data:{...options.goal.Data,MaxProgress:options.count}}:options.goal}}):'';
   const detail=[
@@ -6746,6 +6918,7 @@ function completionRouteStep(step,named) {
     options.tameHunt?.sharedProduct&&options.tameHunt.sharedProduct!==step.target?
       'Also keep '+named(options.tameHunt.sharedProduct):'',
 
+    rangedPrep,
     options.anvilBatch?'Average estimate: '+completionTime(options.anvilBatch.craftSeconds)+' Smithing + '+
       completionTime(options.anvilBatch.miningSeconds)+' Mining. Collect together: '+
       options.anvilBatch.collectibles.map(entity=>named(entity)).join(' · '):'',
