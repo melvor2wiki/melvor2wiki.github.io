@@ -1,3 +1,65 @@
+function pippaTraplessCleanup({animal,location,journalBonuses,scoped,journalXP,discovered,xpPerCaptureBase,scale=13034431}){
+  if(!animal||!location||!animal.LogToJournal||animal.EnableTrapless!==true||
+    typeof discovered!=='boolean'||!Number.isSafeInteger(journalXP)||journalXP<0||
+    !Number.isFinite(xpPerCaptureBase)||xpPerCaptureBase<=0||xpPerCaptureBase*1.55>=scale||
+    !Number.isSafeInteger(scale)||scale<1)return null;
+  const native=['FlatTrackingInterval','FlatMinTrackingInterval','FlatMaxTrackingInterval',
+    'PercentTrackingInterval','PercentMinTrackingInterval','PercentMaxTrackingInterval',
+    'FlatTrappingInterval','FlatMinTrappingInterval','FlatMaxTrappingInterval',
+    'PercentTrappingInterval','PercentMinTrappingInterval','PercentMaxTrappingInterval',
+    'FlatTrackingSteps','FlatMinTrackingSteps','FlatMaxTrackingSteps',
+    'FlatTrackingSuccessChance','PercentTrackingSuccessChance','FlatTrappingSuccessChance',
+    'PercentTrappingSuccessChance','TrappingReattemptChance','FlatSurveyInterval','PercentSurveyInterval'];
+  const excluded=['DoublingChance','PercentXPGained','IncreasedRareSpeciesChance'];
+  if(Object.entries(scoped).some(([k,v])=>!Number.isFinite(v)||![...native,...excluded].includes(k)))return null;
+  if(animal.TraplessBonuses?.length!==1||animal.TraplessBonuses[0].Stat?.Name!=='FlatTrappingSuccessChance'||
+    animal.TraplessBonuses[0].Value!==.15||!Number.isSafeInteger(animal.BaseJournalTrappingExperience)||
+    animal.BaseJournalTrappingExperience<1)return null;
+  if(journalBonuses.some(b=>!Number.isInteger(b.UnlockLevel)||!Array.isArray(b.JournalModifierTemplate)||
+    b.JournalModifierTemplate.some(m=>m.Condition||m.FromContext||m.Scaling||!Number.isFinite(m.Value)||
+      ![...native,...excluded].includes(m.Stat?.Name))))return null;
+  const cutoff=l=>{const f=2**(1/7);return l===1?0:Math.floor((l*l-l+100*(2**(l/3.5)-f)/(f-1))/12)};
+  const level=x=>{let l=1;while(l<25&&x>=cutoff(l+1))l++;return l};
+  function model(l){
+    const mods={...scoped};
+    mods.FlatTrappingSuccessChance=(mods.FlatTrappingSuccessChance||0)+.15;
+    for(const b of journalBonuses)if(l>=b.UnlockLevel)for(const m of b.JournalModifierTemplate)mods[m.Stat.Name]=(mods[m.Stat.Name]||0)+m.Value;
+    const g=k=>mods[k]||0;
+    const range=(kind,n1,n2)=>{
+      const x=Math.floor((n1+g('Flat'+kind+'Interval')+g('FlatMin'+kind+'Interval'))*
+        (1+g('Percent'+kind+'Interval')+g('PercentMin'+kind+'Interval')));
+      const y=Math.floor((n2+g('Flat'+kind+'Interval')+g('FlatMax'+kind+'Interval'))*
+        (1+g('Percent'+kind+'Interval')+g('PercentMax'+kind+'Interval')));
+      return [x,Math.max(x,y)];
+    };
+    const [trackLo,trackHi]=range('Tracking',animal.BaseMinTrackInterval,animal.BaseMaxTrackInterval);
+    const [trapLo,trapHi]=range('Trapping',animal.BaseMinTrapInterval,animal.BaseMaxTrapInterval);
+    const stepsLo=Math.floor(animal.BaseMinTrackingSteps+g('FlatTrackingSteps')+g('FlatMinTrackingSteps'));
+    const stepsHi=Math.max(stepsLo,Math.floor(animal.BaseMaxTrackingSteps+g('FlatTrackingSteps')+g('FlatMaxTrackingSteps')));
+    const clamp=n=>Math.min(1,Math.max(0,n));
+    const survey=Math.floor((location.BaseSurveyInterval+g('FlatSurveyInterval'))*(1+g('PercentSurveyInterval')))/1000;
+    const success=(kind,base)=>clamp(base*(1+g('Percent'+kind+'SuccessChance'))+g('Flat'+kind+'SuccessChance'));
+    const q=1-success('Tracking',animal.BaseTrackSuccessChance),p=success('Trapping',animal.BaseTrapSuccessChance);
+    const retry=g('TrappingReattemptChance');
+    if([trackLo,trackHi,trapLo,trapHi,survey,stepsLo,stepsHi,p,q,retry].some(v=>!Number.isFinite(v))||
+      Math.min(trackLo,trapLo,survey,stepsLo,p)<=0||retry<0||retry>1)return null;
+    const track=(trackLo+trackHi)/2000,trap=(trapLo+trapHi)/2000;
+    const caught=survey*(1+q+q*q)+track*(stepsLo+stepsHi)/2+trap/p+((1-p)/p)*(1-retry)*stepsLo*track;
+    return {caught,discoveryCost:((4*stepsHi)-(stepsLo+stepsHi)/2)*track};
+  }
+  const cap=25,ladd=animal.BaseJournalTrappingExperience;
+  const quoted=Array.from({length:cap+1},(_,i)=>i===0?null:model(i));if(quoted.slice(1).some(x=>!x))return null;
+  const chance=l=>xpPerCaptureBase*(.9+l/100)/scale;
+  let survival=1,seconds=0,catches=0;
+  if(!discovered)seconds+=quoted[level(journalXP)].discoveryCost;
+  for(let j=journalXP;j<cutoff(cap);j+=ladd){
+    seconds+=survival*quoted[level(j)].caught;
+    catches+=survival;
+    survival*=1-chance(level(j+ladd)); // Journal gain happens before the Hunting XP event.
+  }
+  const tail=survival/chance(cap);
+  return {conditionalSeconds:seconds+tail*quoted[cap].caught,expectedCatches:catches+tail};
+}
 // Native reward roll per completed rock: optional +1, then double, then
 // Shatter triple. Shatter does not change the probability of breaking a rock.
 function completionMiningQuantityDistribution(base,additional,doubling,shatter){
@@ -7188,6 +7250,60 @@ function reserveActions(hits,p,missBudget) {
     }
   }
 
+
+  // Experimental conditional cleanup. Credit no incidental rolls, items or
+  // journal progress and do not assume earlier tame discovery. Leave every
+  // unsupported save or alternate rule set on its original route.
+  if(String(payload.build)==='27079290'){
+    const pippa=publicNode('Pet',namespaced('Pippa'));
+    const matches=steps.filter(s=>s.target===pippa&&s.guildTask?.id===namespaced('HuntingTask24')&&
+      s.phase==='Mastery Guild'&&s.action==='Train until pet unlocks'&&s.seconds===null&&!s.context);
+    const row=matches.length===1?matches[0]:null;
+    const goal=row?.guildTask.data;
+    const trigger=pippa?.data.Trigger?.Data;
+    const hunting=publicNode('Skill',namespaced('Hunting'));
+    const points=qty(guildPoints,'Hunting')+(profile?.mastery.get('Hunting')?.points||0);
+    const total=guildTotals.get('Hunting');
+    const ranks=hunting&&wikiOwned(hunting,'MasteryGuildRank');
+    const closesRank=!(total===477&&Number.isFinite(points)&&Array.isArray(ranks)&&ranks.length===7)||
+      ranks.some(rank=>{const t=Math.ceil(total*rank.data.PointPercentRequired);return points<t&&points+12>=t});
+    if(row&&goal&&!goal.LinkedTask&&!goal.Goal&&!goal.TriggerGoal&&
+       bare(goal.ConditionGoal?.Type)==='PetUnlocked'&&goal.ConditionGoal?.Data?.Pet===pippa.id&&
+       !closesRank&&bare(pippa.data.Trigger?.Type)==='ChancePerExperience'&&trigger?.ScaleFactor===13034431&&
+       trigger?.Component?.Entity===hunting?.id&&trigger?.Component?.Component==='Experience'&&!trigger.Conditions?.length&&
+       steps.slice(steps.indexOf(row)+1).every(s=>!/^HuntingTask\d+$/.test(bare(s.guildTask?.id||'')))){
+      const exact=exactTechniqueXP();
+      const techLevels=[...exact.keys()].map(k=>exactTechniqueLevel(exact,k));
+      const traplessGate=(req,n)=>bare(req.Type)==='AgilityNumTechniquesLevel'?
+        techLevels.filter(v=>v>=req.Data.Level).length>=req.Data.NumTechniques:test(req,n);
+      const open=n=>n&&completionRouteGates(n).every(group=>group.some(req=>test(req,n)));
+      const journalBonuses=(byType.get('HuntingJournalBonus')||[]).map(n=>n.data);
+      const candidates=['GhostlyButterfly','WildCaribou','CrescentButterfly'].flatMap(id=>{
+        const animal=publicNode('HuntingAnimal',namespaced(id));
+        if(!open(animal)||animal.data.EnableTrapless!==true||!(animal.data.TraplessRequirements||[]).every(req=>traplessGate(req,animal))||
+           ![null,namespaced('TrackingStick')].includes(animal.data.Tool))return [];
+        const location=publicNode('HuntingLocation',animal.data.Location);
+        if(!open(location))return [];
+        const scoped=bonusesFor(animal,'Hunting',null);
+        const required={PercentXPGained:.18,PercentSurveyInterval:-.5,FlatTrappingSuccessChance:.05,TrappingReattemptChance:.06,DoublingChance:.04};
+        if(Object.keys(scoped).length!==5||Object.entries(required).some(([k,v])=>scoped[k]!==v))return [];
+        if((animal.data.Products||[]).some(x=>Object.entries(required).some(([k,v])=>bonusesFor(animal,'Hunting',x.Item)[k]!==v)))return [];
+        const result=pippaTraplessCleanup({animal:animal.data,location:location.data,journalBonuses,scoped,journalXP:0,
+          discovered:false,xpPerCaptureBase:animal.data.BaseExperience*(1+scoped.PercentXPGained),scale:trigger.ScaleFactor});
+        return result&&Number.isFinite(result.conditionalSeconds)?[{animal,location,seconds:result.conditionalSeconds}]:[];
+      }).sort((x,y)=>x.seconds-y.seconds);
+      const best=candidates[0];
+      if(best){
+        steps.splice(steps.indexOf(row),1);
+        steps.push({...row,seconds:best.seconds,extra:{...row.extra,petAction:best.animal,petCourse:best.location,
+          cleanup:null,remainingChance:null,conditionalCleanupSeconds:best.seconds,conditionalHuntingPet:true},
+          note:'Only if Pippa is still missing after the other hunts: hunt '+best.animal.name+' in '+best.location.name+
+            ' without traps or bait. Keep room in your bank and use the listed Hunting setup. The time shown is an average starting with no journal progress, if you still need Pippa. Skip this hunt if already found.'});
+        unknown--;
+        steps.forEach((s,i)=>s.number=i+1);
+      }
+    }
+  }
   const measured=steps.reduce((sum,step)=>sum+(step.seconds||0),0);
   return {steps,unknown,measured,priority};
 }
