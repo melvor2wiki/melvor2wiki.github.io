@@ -1,3 +1,261 @@
+const completionStoneNative=(()=>{
+const modules=Object.create(null);
+(()=>{const module={exports:{}};const require=(key)=>modules[key];
+'use strict';
+// Research only. The caller must enforce build/data shape, counting and combat
+// order, resources, mitigation, and the actual target-effect scope.
+function roundEven(x){
+ const n=Math.floor(x);
+ return x-n===.5?n+(n%2):Math.round(x);
+}
+function intervalTicks(ms,step){
+ if(!Number.isFinite(ms)||!Number.isFinite(step)||step<=0||ms<step)throw new RangeError('timer shorter than a game tick');
+ return roundEven(ms/step);
+}
+function autoEatUnits({hp,maxHp,heal,food,threshold,limit}){
+ if(!(hp>0&&heal>0&&food>0&&hp<=roundEven(maxHp*threshold)))return 0;
+ return Math.min(food,Math.max(1,Math.floor((maxHp*limit-hp)/heal)));
+}
+function damageRange(min,max,rockBarrage){
+ if(!Number.isInteger(min)||!Number.isInteger(max)||min<0||max<min)throw new RangeError('invalid native integer range');
+ const factor=rockBarrage ? 0.45 : 1;
+ return [Math.trunc(min*factor),Math.trunc(max*factor)];
+}
+function hitOffsets(step){
+ const spacing=intervalTicks(400,step);
+ return [0,spacing-1,2*spacing-1,3*spacing-1];
+}
+function applyStun(state,{hit,proc,ward=0}){
+ const restart=Boolean(hit&&proc&&ward<=0&&!state.stunned&&!state.staggered);
+ return {...state,stunned:restart?1:state.stunned,restart};
+}
+function finishPlayerTurn(state){
+ return state.stunned?{stunned:0,staggered:5}:{stunned:0,staggered:Math.max(0,state.staggered-1)};
+}
+function playerModifiers(state){
+ return {damageTaken:state.stunned?1.10:1,interval:state.staggered?1.10:1,evasion:state.staggered ? 0.75 : 1};
+}
+module.exports={autoEatUnits,intervalTicks,damageRange,hitOffsets,applyStun,finishPlayerTurn,playerModifiers};
+function stoneRules({build,enemy:e,area:a,attack,base,stun,stagger}={}){
+ const n='MelvorBase:';
+ const effect=(q,type,id)=>q?.Type===n+type&&q.Data?.Effect===n+id&&q.Data?.Configuration?.Turns==null;
+ const mod=(q,stat,value,type,scope=null)=>q?.Stat?.Name===stat&&q.Stat.StatsType===n+type&&q.Value===value&&
+  !q.Condition&&!q.FromContext&&!q.Scaling&&(q.LocalContext?.Effect??null)===scope&&
+  !q.LocalContext?.CombatStyle&&!q.LocalContext?.AttackStance&&!q.LocalContext?.CombatLevel&&
+  !q.LocalContext?.CombatStat&&!q.LocalContext?.DamageType&&!q.LocalContext?.Element;
+ const hit=(q,id,count,interval,scale)=>q?.Id===id&&q.IsAvoidable===true&&!q.DamageType&&!q.PreHitEffects?.length&&
+  q.Hits?.length===1&&q.Hits[0].Count===count&&q.Hits[0].Interval===interval&&
+  q.Hits[0].Damage?.length===1&&q.Hits[0].Damage[0].Character==='Attacker'&&
+  q.Hits[0].Damage[0].Formula?.Type===n+'NormalDamage'&&q.Hits[0].Damage[0].Formula?.Data?.Percent===scale;
+ const on=attack?.OnHitEffects?.[0], sm=stun?.Modifiers, gm=stagger?.Modifiers;
+ const interval=e?.Stats?.Stats?.filter(q=>q.Stat===n+'AttackInterval')??[];
+ return Boolean(String(build)==='27079290'&&e?.Id==='StoneElemental'&&a?.Id==='ToweringDivide'&&
+  a.Enemies?.includes(n+'StoneElemental')&&!a.Darkness&&!a.Effect&&!a.Passives?.length&&
+  !e.PauseOnSpawn&&!e.Passives?.length&&e.DamageType===n+'Normal'&&e.Element===n+'Earth'&&
+  e.Stances?.length===1&&e.Stances[0].Stance===n+'Powerful'&&e.Stances[0].Weight===1&&
+  interval.length===1&&interval[0].Value===2800&&e.Attacks?.length===1&&
+  e.Attacks[0].Attack===n+'RockBarrage'&&e.Attacks[0].Chance===.2&&hit(base,'Normal',1,1,1)&&
+  !base.OnHitEffects?.length&&hit(attack,'RockBarrage',4,400,.45)&&attack.OnHitEffects?.length===1&&
+  on?.Chance===.25&&on.AppliesTo==='Target'&&effect(on.Effect,'Stun','Stun')&&
+  stun?.Id==='Stun'&&stun.DefaultTurns===1&&stun.IsPositive===false&&sm?.length===1&&
+  mod(sm[0],'PercentDamageTaken',.1,'Character')&&effect(stun.RemovalEffect,'TurnCounting','Staggered')&&
+  stagger?.Id==='Staggered'&&stagger.DefaultTurns===5&&stagger.IsPositive===false&&!stagger.RemovalEffect&&gm?.length===3&&
+  mod(gm[0],'AvoidanceChance',1,'CombatEffect',n+'Stun')&&mod(gm[1],'PercentAttackInterval',.1,'Character')&&
+  mod(gm[2],'PercentEvasionRating',-.25,'Character'));
+}
+module.exports.stoneRules=stoneRules;
+
+modules['./stone-rock-barrage-mechanics-dec14.cjs']=module.exports;})();
+(()=>{const module={exports:{}};const require=(key)=>modules[key];
+'use strict';
+// Research only. Single encounter with externally computed, native-compatible
+// rolls/intervals. No player multi-hits, pre-hits, lingering poison or regen,
+// manual food, food preservation, spawn time, equipment access or XP credit.
+// Do not use for other encounters or publish unresolved prerequisites.
+const {autoEatUnits,hitOffsets,applyStun,finishPlayerTurn,playerModifiers}=require('./stone-rock-barrage-mechanics-dec14.cjs');
+const RATE=60, OFFSETS=hitOffsets(1000/RATE);
+function int(v,label,min=0){if(!Number.isSafeInteger(v)||v<min)throw new RangeError(label);return v;}
+function fight(o){
+ let hp=int(o.hp,'player health',1),enemy=int(o.enemyHp,'enemy health',1),food=int(o.food,'food reserve');
+ const maxHp=int(o.maxHp,'max health',1),heal=int(o.heal,'food healing');
+ const interval=int(o.enemyIntervalTicks,'enemy interval',1),maxTick=int(o.limitTicks,'limit',1);
+ const threshold=o.threshold,limit=o.limit;
+ if(hp>maxHp||!Number.isFinite(threshold)||!Number.isFinite(limit)||threshold<0||limit<threshold||limit>1)throw new RangeError('health policy');
+ for(const k of ['playerIntervalTicks','playerHit','enemyAttempt','chooseBarrage'])if(typeof o[k]!=='function')throw new TypeError(k);
+ const ward=o.ward??0;
+ if(ward!==0&&ward!==1)throw new RangeError('ward');
+ let state={stunned:0,staggered:0},stunCount=0,damage=0,minHp=hp,events=[];
+ let tick=0,nextP=int(o.playerIntervalTicks(state),'player interval',1),nextE=interval;
+ let phase=0,roundStart=0,volley=false;
+ const log=(kind,more={})=>{if(o.trace)events.push({tick,kind,...more});};
+ const report=(outcome,when=tick)=>({outcome,tick:when,ms:when*1000/RATE,hp,enemyHp:enemy,
+  foodUsed:o.food-food,foodLeft:food,minHp,stunCount,staggered:state.staggered,
+  damageDealt:damage,creditedDamage:outcome==='kill'?damage:0,events});
+ while((tick=Math.min(nextP,nextE))<=maxTick){
+  if(tick===nextP){
+   const stun=state.stunned;
+   if(stun)log('stunned-turn',{...state});
+   else{
+    const rolled=int(o.playerHit({tick,hp,enemyHp:enemy,...state}),'player damage roll');
+    const net=Math.min(enemy,rolled);enemy-=net;damage+=net;
+    log('player-attack',{damage:net,...state});
+   }
+   state=finishPlayerTurn(state);
+   nextP=tick+int(o.playerIntervalTicks({...state}),'player interval',1);
+  }
+  // Native Player.Tick precedes Enemy.Tick; death handlers are called only
+  // afterward. Preserve possible same-tick retaliation, even on a kill.
+  if(tick===nextE){
+   if(phase===0){
+    roundStart=tick;
+    volley=o.chooseBarrage({tick,hp,enemyHp:enemy});
+    if(typeof volley!=='boolean')throw new TypeError('attack selection');
+   }
+   const snap={tick,hp,enemyHp:enemy,ordinal:phase,volley,...state,
+    multiplier:playerModifiers(state).damageTaken,evasion:playerModifiers(state).evasion};
+   const a=o.enemyAttempt(snap);
+   if(!a||typeof a.hit!=='boolean'||(a.proc!=null&&typeof a.proc!=='boolean'))throw new TypeError('enemy attempt');
+   const net=int(a.damage,'enemy attempt damage');
+   if(!a.hit&&net!==0)throw new RangeError('missed enemy attempt damaged');
+   hp=Math.max(0,hp-net);minHp=Math.min(minHp,hp);
+   log('enemy-hit',{ordinal:phase,volley,hit:a.hit,damage:net,preStunned:state.stunned});
+   if(hp===0)return report('player-dead');
+   if(net>0){
+    const units=autoEatUnits({hp,maxHp,heal,food,threshold,limit});
+    food-=units;hp=Math.min(maxHp,hp+units*heal);
+    if(units)log('auto-eat',{units,hp,food});
+   }
+   if(volley){
+    const s=applyStun(state,{hit:a.hit,proc:a.proc,ward});
+    if(s.restart){
+     state={stunned:s.stunned,staggered:s.staggered};
+     nextP=tick+int(o.playerIntervalTicks({...state}),'stun replacement interval',1);
+     stunCount++;log('stun',{nextPlayerTick:nextP});
+    }
+   }
+   if(volley&&phase<3){phase++;nextE=roundStart+OFFSETS[phase];}
+   else{phase=0;nextE=tick+interval;}
+  }
+  if(enemy===0)return report('kill');
+ }
+ return report('limit',maxTick);
+}
+module.exports={fight};
+
+modules['./stone-rock-barrage-scheduler-dec14.cjs']=module.exports;})();
+(()=>{const module={exports:{}};const require=(key)=>modules[key];
+'use strict';
+// Research only. The guard caller must independently verify actual data,
+// native modifier inputs, strict armour parity, locked areas, costs, equipment
+// and real adjusted enemy minimum. No estimates are attached to a route here.
+const {intervalTicks,damageRange}=require('./stone-rock-barrage-mechanics-dec14.cjs');
+const {fight}=require('./stone-rock-barrage-scheduler-dec14.cjs');
+function interval(x,stagger){return Math.max(250,Math.floor(x.base*(1+x.percent+(stagger?.1:0))+x.flat));}
+function evasion(x,stagger){return Math.max(1,Math.floor(Math.floor(x.base)*(1+x.percent-(stagger?.25:0))+x.flat));}
+function chance(a,e,flat=0){return Math.max(0,Math.min(1,(a>=e?1-(e/2)/a:(a/2)/e)+flat));}
+function modifiedDamage(roll,multiplier,armour){return roll>0?Math.max(1,Math.trunc(roll*multiplier-armour)):0;}
+const rng=seed=>()=> (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
+const chanceOk=x=>Number.isFinite(x)&&x>=0&&x<=1;
+const pos=x=>Number.isSafeInteger(x)&&x>0;
+const nonneg=x=>Number.isSafeInteger(x)&&x>=0;
+function validate(c){
+ if(c.confirmed!==true||c.holdOtherMechanics)throw new RangeError('research scope not validated');
+ if(![c.playerAccuracy,c.enemyAccuracy,c.enemyEvasion].every(pos)||
+ ![c.playerFlatHit??0,c.enemyFlatHit??0].every(Number.isFinite)||
+ ![c.playerEvasion,c.playerInterval].every(x=>x&&Number.isFinite(x.base)&&x.base>0&&Number.isFinite(x.percent)&&Number.isFinite(x.flat)))
+ throw new RangeError('invalid combat ratings');
+ if(![c.enemyHp,c.enemyIntervalMS,c.playerMin,c.playerMax,c.maxHp,c.damageGoal,c.hardLimitTicks].every(pos)||
+ ![c.enemyMin,c.enemyMax,c.food,c.heal,c.spawnTicks,c.playerArmour,c.enemyArmour].every(nonneg)||
+ c.playerMax<c.playerMin||c.enemyMax<c.enemyMin||!chanceOk(c.resistance)||!chanceOk(c.critChance??0)||
+ !Number.isFinite(c.outFactor)||c.outFactor<=0||!Number.isFinite(c.damageTakenPercent)||c.damageTakenPercent < -1||
+ !Number.isFinite(c.critMultiplier??1)||(c.critMultiplier??1)<1)
+ throw new RangeError('invalid damage or supply context');
+}
+function probe(c,seed){
+ validate(c);
+ const random=rng(seed),roll=([lo,hi])=>lo+Math.floor(random()*(hi-lo+1));
+ const outgoing=chance(c.playerAccuracy,c.enemyEvasion,c.playerFlatHit),enemyIntervalTicks=intervalTicks(c.enemyIntervalMS,1000/60);
+ let ticks=0,damage=0,food=c.food,hp=c.maxHp,kills=0,maxLoss=0,minHp=hp,swings=0,enemyHits=0;
+ let outcome='limit';
+ const report=()=>({seed,outcome,complete:outcome==='complete',totalTicks:ticks,damage,
+   overshoot:outcome==='complete'?damage-c.damageGoal:0,kills,foodUsed:c.food-food,foodRemaining:food,minHp,swings,enemyHits,maxLoss});
+ while(damage<c.damageGoal&&ticks<c.hardLimitTicks){
+  const remaining=c.hardLimitTicks-ticks-c.spawnTicks;
+  if(remaining<=0){ticks=c.hardLimitTicks;break}
+  let pa=c.playerArmour,ea=c.enemyArmour;
+  const r=fight({hp,maxHp:c.maxHp,enemyHp:c.enemyHp,food,heal:c.heal,threshold:c.threshold,limit:c.limit,
+   enemyIntervalTicks,limitTicks:remaining,
+   playerIntervalTicks:s=>intervalTicks(interval(c.playerInterval,s.staggered),1000/60),
+   chooseBarrage:()=>random()<.20,
+   playerHit:()=>{
+    swings++;
+    if(random()>=outgoing)return 0;
+    let hit=roll([c.playerMin,c.playerMax]);
+    if(c.critChance&&random()<c.critChance)hit=Math.floor(hit*(c.critMultiplier??1));
+    hit=modifiedDamage(hit,c.outFactor,ea);
+    if(hit>=ea)ea=0;
+    return hit;
+   },
+   enemyAttempt:s=>{
+    const incoming=chance(c.enemyAccuracy,evasion(c.playerEvasion,s.staggered),c.enemyFlatHit);
+    if(random()>=incoming)return {hit:false,damage:0};
+    enemyHits++;
+    const rolled=roll(damageRange(c.enemyMin,c.enemyMax,s.volley));
+    // Stun's +.10 is added to the existing PercentDamageTaken at its stat
+    // phase, not applied as a multiplier after the floor or after armour.
+    const multiplier=1+c.damageTakenPercent+(s.stunned?.10:0);
+    const damage=modifiedDamage(rolled,multiplier*(1-c.resistance),pa);
+    if(damage>=pa)pa=0;
+    maxLoss=Math.max(maxLoss,damage);
+    return {hit:true,damage,proc:s.volley&&random()<.25};
+   }});
+  hp=r.hp;food=r.foodLeft;minHp=Math.min(minHp,r.minHp);
+  ticks+=c.spawnTicks+r.tick;
+  if(r.outcome!=='kill'){outcome=r.outcome;return report();}
+  damage+=r.creditedDamage;kills++;
+ }
+ if(damage>=c.damageGoal)outcome='complete';
+ return report();
+}
+function benchmark(c,seed,trials=64){
+ if(!pos(trials)||trials>256)throw new RangeError('invalid trial count');
+ const runs=Array.from({length:trials},(_,i)=>probe(c,(seed+i*7919)>>>0));
+ const failed=runs.filter(r=>!r.complete).length;
+ return {complete:!failed,failed,trials,meanHours:failed?null:runs.reduce((x,r)=>x+r.totalTicks,0)/trials/60/3600,
+  maxFood:Math.max(...runs.map(r=>r.foodUsed)),minHp:Math.min(...runs.map(r=>r.minHp)),runs};
+}
+module.exports={interval,evasion,chance,modifiedDamage,probe,benchmark};
+
+modules['./stone-rock-barrage-probe-dec14.cjs']=module.exports;})();
+(()=>{const module={exports:{}};const require=(key)=>modules[key];
+'use strict';
+// Diagnostic guard, conditional on adequate food at each triggering hit.
+// Not a proof that a finite reserve covers all possible RNG outcomes.
+const {autoEatUnits,damageRange}=require('./stone-rock-barrage-mechanics-dec14.cjs');
+function reserveInvariant({maxHp,heal,threshold,limit,enemyMax,resistance,damageTakenPercent}){
+ if(![maxHp,heal,enemyMax].every(x=>Number.isSafeInteger(x)&&x>0&&x<=1000000)||
+    ![threshold,limit,resistance].every(x=>Number.isFinite(x)&&x>=0&&x<=1)||
+    !Number.isFinite(damageTakenPercent)||damageTakenPercent< -1)
+  throw new RangeError('invalid combat safety inputs');
+ const nominal=maxHp*threshold,rounded=Math.floor(nominal);
+ const thresholdHp=nominal-rounded===.5?rounded+(rounded&1):Math.round(nominal);
+ const worstHit=Math.max(1,...[false,true].flatMap(barrage=>[false,true].map(stun=>
+  Math.floor(damageRange(0,enemyMax,barrage)[1]*(1+damageTakenPercent+(stun?.10:0))*(1-resistance)))));
+ const lowestPreEatHp=thresholdHp+1-worstHit;
+ const basics={thresholdHp,worstHit,lowestPreEatHp};
+ if(thresholdHp===maxHp||lowestPreEatHp<=0)return {...basics,safe:false};
+ let maxAutoEatUnits=0,lowestPostEatHp=maxHp;
+ for(let hp=lowestPreEatHp;hp<=thresholdHp;hp++){
+  const units=autoEatUnits({hp,maxHp,heal,food:maxHp,threshold,limit});
+  maxAutoEatUnits=Math.max(maxAutoEatUnits,units);
+  lowestPostEatHp=Math.min(lowestPostEatHp,Math.min(maxHp,hp+units*heal));
+ }
+ return {...basics,maxAutoEatUnits,lowestPostEatHp,safe:lowestPostEatHp>thresholdHp};
+}
+module.exports={reserveInvariant};
+
+modules['./stone-reserve-invariant-dec14.cjs']=module.exports;})();
+return {...modules['./stone-rock-barrage-mechanics-dec14.cjs'],...modules['./stone-rock-barrage-probe-dec14.cjs'],...modules['./stone-reserve-invariant-dec14.cjs']};})();
 function pippaTraplessCleanup({animal,location,journalBonuses,scoped,journalXP,discovered,xpPerCaptureBase,scale=13034431}){
   if(!animal||!location||!animal.LogToJournal||animal.EnableTrapless!==true||
     typeof discovered!=='boolean'||!Number.isSafeInteger(journalXP)||journalXP<0||
@@ -4051,6 +4309,67 @@ function reserveActions(hits,p,missBudget) {
         }
         return {funded,reserve,spot,stove};
       };
+
+      // A deliberately narrow research candidate: exact native Stone shape,
+      // known held kit, level band and goal, no speculative combat boosts.
+      const stoneMax={HitpointsTask28:100000,HitpointsTask29:600000,HitpointsTask30:2400000,HitpointsTask31:5200000}[bare(owner.id)];
+      const stoneScope=String(payload.build)==='27079290'&&
+        t==='CombatDamageEnemy'&&owner===activeGuild&&d.MaxProgress===stoneMax&&!d.Enemy&&!stance&&!style&&clauses.length===1&&
+        bare(clauses[0].Type)==='EnemyCombatLevelCondition'&&bare(limits.Component?.Component)==='Enemy'&&
+        limits.MinCombatLevel===60&&limits.MaxCombatLevel===69&&Number.isSafeInteger(count)&&count>0&&count<=stoneMax;
+      if(stoneScope){
+        const N=completionStoneNative,enemy=publicNode('Enemy','StoneElemental'),area=publicNode('CombatArea','ToweringDivide'),
+          weapon=publicNode('Item','DragonScimitar'),slash=publicNode('AttackStance','Slash'),food=publicNode('Item','Trout');
+        const ready=n=>n&&completionRouteGates(n).every(group=>group.some(req=>test(req,n)));
+        const get=(type,id)=>publicNode(type,id)?.data;
+        const valid=ready(enemy)&&ready(area)&&ready(weapon)&&slash&&food&&N.stoneRules({
+          build:payload.build,enemy:enemy.data,area:area.data,attack:get('Attack','RockBarrage'),base:get('Attack','Normal'),
+          stun:get('StunEffect','Stun'),stagger:get('TurnCountingEffect','Staggered')});
+        if(valid){
+          const profiles=[{"cfg":{"confirmed":true,"enemyHp":550,"enemyIntervalMS":2800,"enemyMin":1,"enemyMax":225,"playerMin":6,"playerMax":273,"enemyAccuracy":24411,"enemyEvasion":7752,"playerAccuracy":32832,"playerEvasion":{"base":42012,"percent":0,"flat":0},"playerInterval":{"base":2600,"percent":0,"flat":-100},"outFactor":0.9151817533856023,"resistance":0.5542792792792792,"damageTakenPercent":0,"playerArmour":0,"enemyArmour":70,"maxHp":990,"heal":152,"threshold":0.25,"limit":1,"spawnTicks":180,"critChance":0,"critMultiplier":1.5},"equipment":["MelvorBase:DrownedHelmet","MelvorBase:VampireCloak","MelvorBase:DracolithRavagerAmulet","MelvorBase:DrownedPlatebody","MelvorBase:PhantomShield","MelvorBase:DrownedPlatelegs","MelvorBase:SilverEmeraldRing","MelvorBase:KelsarinGloves","MelvorBase:DrownedBoots","MelvorBase:DragonScimitar"],"levels":{"Attack":99,"Strength":99,"Defence":99,"Hitpoints":99,"Ranged":99,"Magic":99,"Prayer":99,"Slayer":99}},{"cfg":{"confirmed":true,"enemyHp":550,"enemyIntervalMS":2800,"enemyMin":1,"enemyMax":225,"playerMin":6,"playerMax":273,"enemyAccuracy":24411,"enemyEvasion":7752,"playerAccuracy":32832,"playerEvasion":{"base":52488,"percent":0,"flat":0},"playerInterval":{"base":2600,"percent":0,"flat":-100},"outFactor":0.9120473022912048,"resistance":0.5622222222222222,"damageTakenPercent":0,"playerArmour":0,"enemyArmour":70,"maxHp":990,"heal":152,"threshold":0.25,"limit":1,"spawnTicks":180,"critChance":0,"critMultiplier":1.5},"equipment":["MelvorBase:DrownedHelmet","MelvorBase:VampireCloak","MelvorBase:DracolithRavagerAmulet","MelvorBase:DrownedPlatebody","MelvorBase:KrakelingShield","MelvorBase:DrownedPlatelegs","MelvorBase:SilverEmeraldRing","MelvorBase:KelsarinGloves","MelvorBase:DrownedBoots","MelvorBase:DragonScimitar"],"levels":{"Attack":99,"Strength":99,"Defence":99,"Hitpoints":99,"Ranged":99,"Magic":99,"Prayer":99,"Slayer":99}}];
+          const supported=[];
+          for (const sample of profiles){
+            if(Object.entries(sample.levels).some(([id,value])=>level(id)!==value))continue;
+            const kit=sample.equipment.map(id=>publicNode('Item',id));
+            if(kit.some(n=>!ready(n)||(!equipped.has(n.id)&&qty(stock,n.id)<=0)))continue;
+            const slots=new Map(kit.map(n=>[combatEquipCap(n)?.Type,n]));
+            if(slots.size!==kit.length||slots.has(undefined))continue;
+            const tier=qty(purchased,namespaced('AutoEat3'))>0?3:qty(purchased,namespaced('AutoEat2'))>0?2:1;
+            if(tier!==1)continue;
+            const p=buildCombatSetup(sample.levels,slots,weapon,slash,null,food,tier,true);
+            if(p.invalid.length||p.unsupported.size||p.ammo||p.runes.length||p.chaining||p.doubleWardChance)continue;
+            const q=combatPlannerFight(enemy,area,p,0,48172,1),v=q?.matchup,c=sample.cfg;
+            const eq=(x,y)=>Number.isFinite(x)&&Math.abs(x-y)<1e-8;
+            if(!v||!eq(p.spawn*60,c.spawnTicks)||!eq(p.threshold,c.threshold)||!eq(p.eatLimit,c.limit)||!eq(p.heal,c.heal)||
+              !eq(p.defenceMod,c.damageTakenPercent)||!eq(p.critChance,c.critChance)||!eq(p.critMultiplier,c.critMultiplier)||
+              !eq(p.interval*1000,N.interval(c.playerInterval,false))||!eq(v.playerEvasion,N.evasion(c.playerEvasion,false))||
+              !eq(v.playerHP,c.maxHp)||!eq(v.enemyHP,c.enemyHp)||!eq(v.enemyInterval*1000,c.enemyIntervalMS)||
+              !eq(v.playerArmour,c.playerArmour)||!eq(v.enemyArmour,c.enemyArmour)||!eq(v.playerMin,c.playerMin)||!eq(v.playerMax,c.playerMax)||
+              !eq(v.enemyMax,c.enemyMax)||!eq(v.enemyAccuracy,c.enemyAccuracy)||!eq(v.enemyEvasion,c.enemyEvasion)||!eq(v.playerAccuracy,c.playerAccuracy)||
+              !eq(v.playerResistance,c.resistance)||!eq((1+p.offenceMod)*(1-v.enemyResistance),c.outFactor)||!N.reserveInvariant(c).safe)continue;
+            const target={...c,damageGoal:count,food:26000,hardLimitTicks:60*3600*300},seed=48312481+(Number(bare(owner.id).slice(13))-28)*7789;
+            const a=N.benchmark(target,seed,64), b=N.benchmark(target,seed+0x9e3779b9,64);
+            if(!a.complete||!b.complete)continue;
+            const reserve=Math.ceil(1.1*Math.max(a.maxFood,b.maxFood))+5;
+            if(reserve>=target.food)continue;
+            const funded=fundedStandalone({plan:{player:p,result:{maxFood:reserve}},requirements:{items:[{Item:food.id,Quantity:reserve}]}}).funded;
+            if(!funded)continue;
+            const fightSeconds=(a.meanHours+b.meanHours)*1800;
+            supported.push({p,reserve,funded,fightSeconds,maxFood:Math.max(a.maxFood,b.maxFood)});
+          }
+          supported.sort((a,b)=>a.fightSeconds+a.funded.seconds-b.fightSeconds-b.funded.seconds);
+          const x=supported[0];
+          if(x){
+            add('Complete objective',enemy,{target:owner,seconds:x.fightSeconds+x.funded.seconds,
+              extra:{goal,count,area,combat:x.p.input,combatGear:[...x.p.input.slots.values()],
+                stoneDamageStandalone:{trials:128,completions:128,deaths:0,fightSeconds:x.fightSeconds,prepSeconds:x.funded.seconds,
+                reserve:x.reserve,rawCount:x.funded.rawCount,peakObserved:x.maxFood}},
+              note:'At Pebble Bank, fish about '+x.funded.rawCount+' Raw Trout and cook '+x.reserve+
+              ' Trout for this objective. Check supplies and restock if needed. Finish at the in-game damage target. Modeled time, not an idle guarantee.'});
+            return false;
+          }
+        }
+      }
       const optionsFor=(expandHeldFood=false,fundMissingNightfang=false)=>enemies.flatMap(({enemy,area})=>[true,'minimal','offensive'].flatMap(mode=>
         setupFor(enemy,area,style,stance,null,false,0,mode,true,expandHeldFood).flatMap(plan=>{
 
