@@ -1,3 +1,4 @@
+const completionGlowingCandidate={"build":"27079290","enemy":{"Id":"GlowingLurker","DisplayName":"Glowing Lurker","Sprite":"res://Assets/Monsters/GlowingLurker.png","SpriteOffset":{"X":0,"Y":0},"IsScarySpider":false,"Levels":[{"Key":"MelvorBase:Hitpoints","Value":83},{"Key":"MelvorBase:Attack","Value":82},{"Key":"MelvorBase:Strength","Value":82},{"Key":"MelvorBase:Defence","Value":71},{"Key":"MelvorBase:Ranged","Value":1},{"Key":"MelvorBase:Magic","Value":1}],"Stats":{"Stats":[{"Stat":"MelvorBase:AttackInterval","Value":2700},{"Stat":"MelvorBase:StabDefenceBonus","Value":359},{"Stat":"MelvorBase:SlashDefenceBonus","Value":208},{"Stat":"MelvorBase:CrushDefenceBonus","Value":133},{"Stat":"MelvorBase:BlockAttackBonus","Value":124},{"Stat":"MelvorBase:BlockDefenceBonus","Value":284},{"Stat":"MelvorBase:AccurateDefenceBonus","Value":321},{"Stat":"MelvorBase:PowerfulDefenceBonus","Value":170},{"Stat":"MelvorBase:LongRangeDefenceBonus","Value":359},{"Stat":"MelvorBase:OffensiveDefenceBonus","Value":110},{"Stat":"MelvorBase:DefensiveDefenceBonus","Value":239},{"Stat":"MelvorBase:MeleeStrengthBonus","Value":145}],"PowerRatings":[{"DamageType":"MelvorBase:Normal","Value":2018}],"ProtectionRatings":[{"DamageType":"MelvorBase:Normal","Value":379}]},"DamageType":"MelvorBase:Normal","Element":"MelvorBase:Neutral","Stances":[{"Stance":"MelvorBase:Block","Weight":1}],"Drops":{"FixedItems":[{"Item":"MelvorBase:BigBone","MinQuantity":1,"MaxQuantity":1}],"ItemTables":[{"Chance":0.75,"Table":[{"Item":"MelvorBase:RawSeaBass","MinQuantity":1,"MaxQuantity":3,"Weight":300},{"Item":"MelvorBase:RawLionfish","MinQuantity":1,"MaxQuantity":3,"Weight":150},{"Item":"MelvorBase:GiantFishBait","MinQuantity":1,"MaxQuantity":3,"Weight":150},{"Item":"MelvorBase:GlowingLurkerCape","MinQuantity":1,"MaxQuantity":1,"Weight":1}]}],"FixedCurrencies":[{"Currency":"MelvorBase:GoldPieces","MinQuantity":115,"MaxQuantity":445}]},"Attacks":[{"Attack":"MelvorBase:GlowingLurker","Chance":0.25}],"Passives":[],"PauseOnSpawn":false,"Height":1.5,"Requirements":[],"DisplayRequirements":null,"IgnoreCompletion":false,"OverrideMusicTrack":null},"area":{"Id":"GlowingDepths","DisplayName":"Glowing Depths","Icon":"res://Assets/Icons/missing_artwork.png","Category":"MelvorBase:CombatAreas","Difficulty":"MelvorBase:Advanced","Background":"MelvorBase:Forest","UnlockRequirements":[{"Type":"MelvorBase:Level","Data":{"Component":{"Entity":"MelvorBase:Agility","Component":"Experience"},"Level":70,"IsOr":false}},{"Type":"MelvorBase:AgilityTechniqueLevel","Data":{"Component":{"Entity":"MelvorBase:Agility","Component":"Techniques"},"Technique":"MelvorBase:Evading","Level":25,"IsOr":false}},{"Type":"MelvorBase:Level","Data":{"Component":{"Entity":"MelvorBase:Fishing","Component":"Experience"},"Level":78,"IsOr":false}}],"DisplayRequirements":[],"Darkness":0,"Enemies":["MelvorBase:GlowingJellyfish","MelvorBase:GlowingLurker","MelvorBase:Glowsquid","MelvorBase:GlowingEel","MelvorBase:HypnoticGlowsquid"],"Passives":[],"Effect":null,"CoverBackground":null},"special":{"Id":"GlowingLurker","DisplayName":"Glowing Lurker","DamageType":null,"Hits":[{"Count":1,"Damage":[{"Character":"Attacker","Formula":{"Type":"MelvorBase:NormalDamage","Data":{"Percent":1}}}],"Interval":0}],"IsAvoidable":true,"PreHitEffects":[{"Effect":{"Type":"MelvorBase:TurnCounting","Data":{"Effect":"MelvorBase:Evasive","Configuration":{"Turns":3}}},"Chance":1,"AppliesTo":"Self"}],"OnHitEffects":[]},"evasive":{"Id":"Evasive","DisplayName":"Evasive","Icon":"res://Assets/Icons/missing_artwork.png","IsPositive":true,"Modifiers":[{"Stat":{"StatsType":"MelvorBase:Character","Name":"PercentEvasionRating"},"FromContext":null,"Value":0.15,"Condition":null,"LocalContext":{"Component":{"Entity":"Placeholder:Placeholder","Component":"Placeholder"},"CombatStyle":null,"AttackStance":null,"CombatLevel":null,"CombatStat":null,"DamageType":null,"Effect":null,"Element":null},"Scaling":null}],"DefaultTurns":2,"RemovalEffect":null},"profiles":{"Attack":99,"Strength":99,"Defence":99,"Hitpoints":99,"Ranged":99,"Magic":99,"Prayer":99,"Slayer":99},"sample":{"food":"Trout","stock":0,"kit":["MelvorBase:DrownedHelmet","MelvorBase:VampireCloak","MelvorBase:DracolithRavagerAmulet","MelvorBase:DrownedPlatebody","MelvorBase:KrakelingShield","MelvorBase:DrownedPlatelegs","MelvorBase:SilverEmeraldRing","MelvorBase:KelsarinGloves","MelvorBase:DrownedBoots","MelvorBase:DragonScimitar"],"tier":1,"invalid":[],"unsupported":[],"ammo":false,"runes":0,"chaining":null,"interval":2.5,"spawn":3,"threshold":0.25,"eatLimit":1,"heal":152,"offenceMod":0,"defenceMod":0,"critChance":0,"critMultiplier":1.5,"matchup":{"playerHP":990,"enemyHP":830,"playerStyle":"Melee","enemyStyle":"Melee","playerStance":"Slash","enemyStance":"Block","playerInterval":2.5,"enemyInterval":2.7,"playerAccuracy":32832,"enemyAccuracy":17108,"playerEvasion":50868,"enemyEvasion":21760,"playerArmour":0,"enemyArmour":0,"playerMin":5,"playerMax":249,"enemyMax":328,"playerHitMin":4,"playerHitMax":215,"enemyHitMax":180,"playerResistance":0.44983642311886585,"enemyResistance":0.1331225851773797,"playerElement":"Neutral","enemyElement":"Neutral"}},"rows":{"HitpointsTask32":{"id":"HitpointsTask32","count":100000,"completed":128,"h":1.1676573350694444,"maxFood":166,"reserve":188,"minHp":70,"max":100000},"HitpointsTask33":{"id":"HitpointsTask33","count":600000,"completed":128,"h":6.969958767361111,"maxFood":860,"reserve":952,"minHp":70,"max":700000},"HitpointsTask34":{"id":"HitpointsTask34","count":2100000,"completed":128,"h":24.35795681423611,"maxFood":2958,"reserve":3259,"minHp":69,"max":2800000},"HitpointsTask35":{"id":"HitpointsTask35","count":3300000,"completed":128,"h":38.25027994791667,"maxFood":4614,"reserve":5081,"minHp":69,"max":6100000}}};
 const completionStoneNative=(()=>{
 const modules=Object.create(null);
 (()=>{const module={exports:{}};const require=(key)=>modules[key];
@@ -4367,6 +4368,48 @@ function reserveActions(hits,p,missBudget) {
               note:'At Pebble Bank, fish about '+x.funded.rawCount+' Raw Trout and cook '+x.reserve+
               ' Trout for this objective. Check supplies and restock if needed. Finish at the in-game damage target. Modeled time, not an idle guarantee.'});
             return false;
+          }
+        }
+      }
+
+      // Narrow local candidate: native Evasive behavior and an exact measured matchup.
+      const GL=completionGlowingCandidate,glowRow=GL.rows[bare(owner.id)];
+      if(glowRow&&String(payload.build)===GL.build&&
+        t==='CombatDamageEnemy'&&owner===activeGuild&&d.MaxProgress===glowRow.max&&count===glowRow.count&&
+        !d.Enemy&&!stance&&!style&&clauses.length===1&&bare(clauses[0].Type)==='EnemyCombatLevelCondition'&&
+        bare(limits.Component?.Component)==='Enemy'&&limits.MinCombatLevel===70&&limits.MaxCombatLevel===79){
+        const enemy=publicNode('Enemy','GlowingLurker'),area=publicNode('CombatArea','GlowingDepths'),
+          weapon=publicNode('Item','DragonScimitar'),slash=publicNode('AttackStance','Slash'),food=publicNode('Item','Trout');
+        const ready=n=>n&&completionRouteGates(n).every(group=>group.some(req=>test(req,n)));
+        const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b),sample=GL.sample;
+        const kit=sample.kit.map(id=>publicNode('Item',id));
+        const tier=qty(purchased,namespaced('AutoEat3'))>0?3:qty(purchased,namespaced('AutoEat2'))>0?2:
+          level('Hitpoints')>=5?1:0;
+        if(tier===1&&ready(enemy)&&ready(area)&&ready(weapon)&&slash&&food&&
+          same(enemy.data,GL.enemy)&&same(area.data,GL.area)&&
+          same(publicNode('Attack','GlowingLurker')?.data,GL.special)&&same(publicNode('TurnCountingEffect','Evasive')?.data,GL.evasive)&&
+          kit.every(n=>ready(n)&&(equipped.has(n.id)||qty(stock,n.id)>=1))&&
+          Object.entries(GL.profiles).every(([k,l])=>level(k)===l)){
+          const slots=new Map(kit.map(n=>[combatEquipCap(n)?.Type,n]));
+          if(slots.size===kit.length&&!slots.has(undefined)){
+            const p=buildCombatSetup(GL.profiles,slots,weapon,slash,null,food,tier,true);
+            const q=combatPlannerFight(enemy,area,p,0,48172,1),v=q?.matchup;
+            if(v&&!p.invalid.length&&!p.unsupported.size&&!p.ammo&&!p.runes.length&&!p.chaining&&!p.doubleWardChance&&
+              same(v,sample.matchup)&&['interval','spawn','threshold','eatLimit','heal','offenceMod','defenceMod','critChance','critMultiplier']
+                .every(k=>p[k]===sample[k])){
+              const reserve=glowRow.reserve;
+              const funded=fundedStandalone({plan:{player:p,result:{maxFood:reserve}},requirements:{items:[{Item:food.id,Quantity:reserve}]}}).funded;
+              if(funded){
+                const fightSeconds=glowRow.h*3600;
+                add('Complete objective',enemy,{target:owner,seconds:fightSeconds+funded.seconds,
+                  extra:{goal,count,area,combat:p.input,combatGear:[...p.input.slots.values()],
+                    glowingDamageStandalone:{trials:128,completions:128,deaths:0,fightSeconds,prepSeconds:funded.seconds,
+                    reserve,rawCount:funded.rawCount,peakObserved:glowRow.maxFood}},
+                  note:'Fish about '+funded.rawCount+' Raw Trout at Pebble Bank and cook '+reserve+
+                  ' Trout for this objective. Check supplies and restock if needed. Stop at the in-game damage target. Modeled time, not an idle guarantee.'});
+                return false;
+              }
+            }
           }
         }
       }
