@@ -8981,6 +8981,54 @@ function reserveActions(hits,p,missBudget) {
     run();
   }
 
+  // Research candidate. Eligibility derives entirely from proof of the existing
+  // funded encounter and the exact native ordered, Ranged-only goals.
+  {
+    const raw={"DefenceTask136":{"Id":"DefenceTask136","CustomDescription":null,"Media":"","Category":"MelvorBase:Novice","Goal":{"Type":"MelvorBase:CombatEvadeAttacks","Data":{"Component":{"Entity":"MelvorBase:Combat","Component":"Action"},"Id":"0","MaxProgress":100,"Conditions":[{"Type":"MelvorBase:EnemyCombatLevelCondition","Data":{"Component":{"Entity":"MelvorBase:Combat","Component":"Enemy"},"IsOr":false,"MinCombatLevel":75,"MaxCombatLevel":90}},{"Type":"MelvorBase:CharacterUsingCombatStyle","Data":{"Component":{"Entity":"MelvorBase:Combat","Component":"Player"},"IsOr":false,"Style":"MelvorBase:Ranged"}}],"Enemy":null}},"ConditionGoal":null,"TriggerGoal":null,"LinkedTask":null},"DefenceTask137":{"Id":"DefenceTask137","CustomDescription":null,"Media":"","Category":"MelvorBase:Easy","Goal":{"Type":"MelvorBase:CombatEvadeAttacks","Data":{"Component":{"Entity":"MelvorBase:Combat","Component":"Action"},"Id":"0","MaxProgress":2000,"Conditions":[{"Type":"MelvorBase:EnemyCombatLevelCondition","Data":{"Component":{"Entity":"MelvorBase:Combat","Component":"Enemy"},"IsOr":false,"MinCombatLevel":75,"MaxCombatLevel":90}},{"Type":"MelvorBase:CharacterUsingCombatStyle","Data":{"Component":{"Entity":"MelvorBase:Combat","Component":"Player"},"IsOr":false,"Style":"MelvorBase:Ranged"}}],"Enemy":null}},"ConditionGoal":null,"TriggerGoal":null,"LinkedTask":"MelvorBase:DefenceTask136"},"DefenceTask138":{"Id":"DefenceTask138","CustomDescription":null,"Media":"","Category":"MelvorBase:Adept","Goal":{"Type":"MelvorBase:CombatEvadeAttacks","Data":{"Component":{"Entity":"MelvorBase:Combat","Component":"Action"},"Id":"0","MaxProgress":9000,"Conditions":[{"Type":"MelvorBase:EnemyCombatLevelCondition","Data":{"Component":{"Entity":"MelvorBase:Combat","Component":"Enemy"},"IsOr":false,"MinCombatLevel":75,"MaxCombatLevel":90}},{"Type":"MelvorBase:CharacterUsingCombatStyle","Data":{"Component":{"Entity":"MelvorBase:Combat","Component":"Player"},"IsOr":false,"Style":"MelvorBase:Ranged"}}],"Enemy":null}},"ConditionGoal":null,"TriggerGoal":null,"LinkedTask":"MelvorBase:DefenceTask137"},"DefenceTask139":{"Id":"DefenceTask139","CustomDescription":null,"Media":"","Category":"MelvorBase:Intermediate","Goal":{"Type":"MelvorBase:CombatEvadeAttacks","Data":{"Component":{"Entity":"MelvorBase:Combat","Component":"Action"},"Id":"0","MaxProgress":20000,"Conditions":[{"Type":"MelvorBase:EnemyCombatLevelCondition","Data":{"Component":{"Entity":"MelvorBase:Combat","Component":"Enemy"},"IsOr":false,"MinCombatLevel":75,"MaxCombatLevel":90}},{"Type":"MelvorBase:CharacterUsingCombatStyle","Data":{"Component":{"Entity":"MelvorBase:Combat","Component":"Player"},"IsOr":false,"Style":"MelvorBase:Ranged"}}],"Enemy":null}},"ConditionGoal":null,"TriggerGoal":null,"LinkedTask":"MelvorBase:DefenceTask138"}}, due=[100,1900,7000,11000];
+    const get=(t,id)=>publicNode(t,id), same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+    const enemy=get('Enemy','WindDrifter'), area=get('CombatArea','WindyPlains'),
+      stance=get('AttackStance','Powerful'), bolts=get('Item','DiamondBolts'),
+      owner=get('MasteryGuildTask','StrengthTask48');
+    const exactRows=steps.filter(s=>s.extra?.windDrifterStandalone);
+    const paid=exactRows[0], w=paid?.extra?.windDrifterStandalone;
+    if(String(payload.build)==='27079290'&&enemy&&area&&stance&&bolts&&owner&&
+        exactRows.length===1&&paid.node===enemy&&paid.target===owner&&paid.guildTask===owner&&
+        paid.extra.area===area&&paid.extra.stance===stance&&w.ammo===bolts&&w.kills===5000&&
+        w.ammoReserve>=65603&&w.foodReserve>=8239&&paid.seconds===w.fightSeconds+w.prepSeconds&&w.prepSeconds>0) {
+      const tasks=Object.entries(raw).map(([id,obj])=>[get('MasteryGuildTask',id),obj]);
+      const rows=tasks.map(([q])=>steps.filter(s=>s.guildTask===q));
+      const saved=save?.mastery?.get('Defence'),first=rows.findIndex(set=>set.some(r=>r.seconds===null)),pending=[];
+      if(first>=0&&tasks.every(([q,obj],i)=>{
+        if(!q||!same(q.data,obj))return false;
+        const max=obj.Goal.Data.MaxProgress,cur=saved?.get(q.id);
+        if(i<first){
+          const prior=rows[i][0],skill=get('Skill','Defence');
+          return cur?.completed===true&&Number.isSafeInteger(cur.progress)&&cur.progress===max&&
+            (rows[i].length===0||(rows[i].length===1&&prior.action==='Verify guild progress'&&
+            prior.seconds===0&&prior.target===q&&prior.node===skill&&prior.extra?.goal===q.data.Goal));
+        }
+        if(cur?.completed||(cur&&(!Number.isSafeInteger(cur.progress)||cur.progress<0||cur.progress>max)))return false;
+        const prior=i===0?0:tasks[i-1][1].Goal.Data.MaxProgress;
+        const count=max-Math.max(prior,cur?.progress||0),r=rows[i][0];
+        if(!(count>0&&count<=due[i]&&rows[i].length===1&&r.node===q&&!r.context&&
+          r.phase==='Mastery Guild'&&r.action==='Complete objective'&&r.seconds===null&&
+          r.extra?.goal===q.data.Goal&&r.extra?.count===count))return false;
+        pending.push([r,q]);
+        return true;
+      })) {
+        const batch=pending.map(([r,q])=>{
+          return {...r, action:'Covered by Wind Drifter combat',node:enemy,target:q,seconds:0,
+            extra:{...r.extra,coveredByWindDrifterEvades:true,windDrifterEvadeAnchor:owner},
+            note:'Do this during the funded Wind Drifter fight in Powerful stance. Check that this Defence task is available before fighting, claim each milestone in order, and check its actual counter before moving on. Normal enemy misses cover the modeled route; if the counter is short, continue only with enough food and bolts.'};
+        });
+        for(const [prev] of pending) steps.splice(steps.indexOf(prev),1);
+        steps.splice(steps.indexOf(paid)+1,0,...batch);
+        steps.forEach((s,i)=>s.number=i+1);
+        unknown-=batch.length;
+      }
+    }
+  }
+
   const measured=steps.reduce((sum,step)=>sum+(step.seconds||0),0);
   return {steps,unknown,measured,priority};
 }
