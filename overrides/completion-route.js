@@ -9029,6 +9029,57 @@ function reserveActions(hits,p,missBudget) {
     }
   }
 
+  // Research candidate. Reserve no additional herd or feed; only scope after
+  // the existing paid 12-Elk batch with exactly the native goal contracts.
+  {
+    const raw={"RanchingTask135":{"Id":"RanchingTask135","CustomDescription":null,"Media":"","Category":"MelvorBase:Novice","Goal":{"Type":"MelvorBase:RanchingPetAnimal","Data":{"Component":{"Entity":"MelvorBase:Ranching","Component":"Passive"},"Id":"0","MaxProgress":10,"Animal":null,"Variant":null,"Conditions":null}},"ConditionGoal":null,"TriggerGoal":null,"LinkedTask":null},"RanchingTask136":{"Id":"RanchingTask136","CustomDescription":null,"Media":"","Category":"MelvorBase:Easy","Goal":{"Type":"MelvorBase:RanchingPetAnimal","Data":{"Component":{"Entity":"MelvorBase:Ranching","Component":"Passive"},"Id":"0","MaxProgress":60,"Animal":null,"Variant":null,"Conditions":null}},"ConditionGoal":null,"TriggerGoal":null,"LinkedTask":"MelvorBase:RanchingTask135"},"RanchingTask137":{"Id":"RanchingTask137","CustomDescription":null,"Media":"","Category":"MelvorBase:Adept","Goal":{"Type":"MelvorBase:RanchingPetAnimal","Data":{"Component":{"Entity":"MelvorBase:Ranching","Component":"Passive"},"Id":"0","MaxProgress":240,"Animal":null,"Variant":null,"Conditions":null}},"ConditionGoal":null,"TriggerGoal":null,"LinkedTask":"MelvorBase:RanchingTask136"},"RanchingTask138":{"Id":"RanchingTask138","CustomDescription":null,"Media":"","Category":"MelvorBase:Intermediate","Goal":{"Type":"MelvorBase:RanchingPetAnimal","Data":{"Component":{"Entity":"MelvorBase:Ranching","Component":"Passive"},"Id":"0","MaxProgress":500,"Animal":null,"Variant":null,"Conditions":null}},"ConditionGoal":null,"TriggerGoal":null,"LinkedTask":"MelvorBase:RanchingTask137"},"RanchingTask139":{"Id":"RanchingTask139","CustomDescription":null,"Media":"","Category":"MelvorBase:Hard","Goal":{"Type":"MelvorBase:RanchingPetAnimal","Data":{"Component":{"Entity":"MelvorBase:Ranching","Component":"Passive"},"Id":"0","MaxProgress":1400,"Animal":null,"Variant":null,"Conditions":null}},"ConditionGoal":null,"TriggerGoal":null,"LinkedTask":"MelvorBase:RanchingTask138"},"RanchingTask140":{"Id":"RanchingTask140","CustomDescription":null,"Media":"","Category":"MelvorBase:Expert","Goal":{"Type":"MelvorBase:RanchingPetAnimal","Data":{"Component":{"Entity":"MelvorBase:Ranching","Component":"Passive"},"Id":"0","MaxProgress":3000,"Animal":null,"Variant":null,"Conditions":null}},"ConditionGoal":null,"TriggerGoal":null,"LinkedTask":"MelvorBase:RanchingTask139"}}, due=[10,50,180,260,900,1600];
+    const get=(t,id)=>publicNode(t,id), same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+    const elk=get('RanchingAnimal','Elk'), pen=get('RanchingEnclosure','ElkEnclosureV'),
+      owner=get('MasteryGuildTask','RanchingTask129');
+    const unlock=steps.filter(s=>s.guildTask===owner&&s.extra?.ranchProduction);
+    const anchor=unlock[0], ranch=anchor?.extra?.ranchProduction;
+    if(String(payload.build)==='27079290'&&elk?.data.RequiresPets===true&&pen?.data.AnimalLimit===12&&
+      pen.data.Animals?.includes(elk.id)&&owner&&unlock.length===1&&anchor.node===elk&&anchor.seconds>0&&
+      ranch.count===12&&ranch.pen===pen) {
+      const tasks=Object.entries(raw).map(([id,obj])=>[get('MasteryGuildTask',id),obj]);
+      const rows=tasks.map(([q])=>steps.filter(s=>s.guildTask===q));
+      const saved=save?.mastery.get('Ranching');
+      const first=steps.indexOf(anchor)+1;
+      const start=rows.findIndex(set=>set.some(r=>r.seconds===null));
+      const pending=[];let keptPrefix=0;
+      if(start>=0&&tasks.every(([q,obj],i)=>{
+        if(!q||!same(q.data,obj))return false;
+        const max=q.data.Goal.Data.MaxProgress;
+        const cur=saved?.get(q.id);
+        if(i<start){
+          const previous=rows[i][0],skill=get('Skill','Ranching');
+          if(cur?.completed!==true||!Number.isSafeInteger(cur.progress)||cur.progress!==max)return false;
+          if(!rows[i].length)return true;
+          if(rows[i].length!==1||previous!==steps[first+keptPrefix]||previous.action!=='Verify guild progress'||
+            previous.seconds!==0||previous.node!==skill||previous.target!==q||previous.extra?.goal!==q.data.Goal)return false;
+          keptPrefix++;return true;
+        }
+        if(cur?.completed||(cur&&(!Number.isSafeInteger(cur.progress)||cur.progress<0||cur.progress>max)))return false;
+        const prior=i===0?0:tasks[i-1][1].Goal.Data.MaxProgress;
+        const count=max-Math.max(prior,cur?.progress||0);
+        const row=rows[i][0];
+        if(!(count>0&&count<=due[i]&&rows[i].length===1&&row===steps[first+keptPrefix+i-start]&&
+          row.node===q&&!row.context&&row.phase==='Mastery Guild'&&row.action==='Complete objective'&&
+          row.seconds===null&&row.extra?.goal===q.data.Goal&&row.extra?.count===count))return false;
+        pending.push({row,task:q,count});
+        return true;
+      })) {
+        pending.forEach(({row,task,count})=>{
+          const presses=Math.ceil(count/12);
+          row.action='Pet animals';row.node=elk;row.target=task;row.seconds=presses;
+          row.extra={...row.extra,ranchPetBatch:{presses,animals:12,assumedSecondsPerPress:1,successfulInteractions:count}};
+          row.note='Use Pet All on the 12 living Elk already prepared above. Allow roughly one second per manual press; menu and checking time are not included. Claim each linked milestone before continuing. If there are fewer than 12 eligible animals, check the real counter and expect more presses.';
+        });
+        unknown-=pending.length;
+      }
+    }
+  }
+
   const measured=steps.reduce((sum,step)=>sum+(step.seconds||0),0);
   return {steps,unknown,measured,priority};
 }
