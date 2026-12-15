@@ -4016,15 +4016,17 @@ function* completionRoutePlan(save,profile,done,priority) {
       const picks=['Defiance','Guard'].map(p=>quotePrayerTurnObjective(owner,goal,count,p,true)).filter(Boolean);
       return picks.sort((a,b)=>a.seconds-b.seconds)[0]?.apply()||false;
     }
-    if (['PrayerTask12','PrayerTask29','PrayerTask46'].includes(bare(owner.id)))
-      return quotePrayerTurnObjective(owner,goal,count,'Defiance',false);
+    if (['PrayerTask12','PrayerTask29','PrayerTask46'].includes(bare(owner.id))){
+      const options=[false,true].map(discount=>quotePrayerTurnObjective(owner,goal,count,'Defiance',true,discount)).filter(Boolean);
+      return options.sort((a,b)=>a.seconds-b.seconds)[0]?.apply()||false;
+    }
     if(!features.includes('native-funded-prayer-defiance')||!['PrayerTask10','PrayerTask27','PrayerTask44'].includes(bare(owner.id)))
       return quotePrayerTurnObjective(owner,goal,count);
     const candidates=[quotePrayerTurnObjective(owner,goal,count,'Guard',true),quotePrayerTurnObjective(owner,goal,count,'Defiance',true)]
       .filter(Boolean).sort((a,b)=>a.seconds-b.seconds);
     return candidates.length?candidates[0].apply():false;
   }
-  function quotePrayerTurnObjective(owner,goal,count,prayerName='Guard',quoteOnly=false) {
+  function quotePrayerTurnObjective(owner,goal,count,prayerName='Guard',quoteOnly=false,discount=false) {
     const id=bare(owner.id), pairs={PrayerTask10:'PrayerTask9',PrayerTask27:'PrayerTask26',PrayerTask44:'PrayerTask43',PrayerTask12:'PrayerTask11',PrayerTask29:'PrayerTask28',PrayerTask46:'PrayerTask45'};
     const predecessor=pairs[id], isLinked=features.includes('native-funded-prayer-linked')&&Boolean(predecessor);
     const longLinked=id==='PrayerTask12'||id==='PrayerTask29'||id==='PrayerTask46';
@@ -4059,6 +4061,18 @@ function* completionRoutePlan(save,profile,done,priority) {
     const expectedCost=prayerName==='Defiance'?6:1, prayer=publicNode('Prayer',prayerName), bone=publicNode('Item','BigBone'), trout=publicNode('Item','Trout');
     const raw=publicNode('Item','RawTrout'), fish=publicNode('FishingRecipe','PebbleBank'), cook=publicNode('CookingRecipe','Trout');
     const ready=n=>n&&completionRouteGates(n).every(group=>group.some(req=>test(req,n)));
+    const amulet=discount?publicNode('Item','GoldDiamondAmulet'):null;
+    const amuletSlot=discount?publicNode('EquipmentSlot','Amulet'):null;
+    if(discount){
+      const eq=amulet?.data.Capabilities?.[namespaced('Equipment')], bonuses=eq?.Bonuses;
+      const flat=bonuses?.Component?.[0];
+      if(!(longLinked&&String(payload.build)==='27079290'&&expectedCost===6&&ready(amulet)&&ready(amuletSlot)&&
+          amuletSlot.data.FitsType===namespaced('Amulet')&&(qty(stock,amulet.id)>=1||equipped.has(amulet.id))&&
+          eq.Type===namespaced('Amulet')&&!eq.Attacks?.length&&!eq.ConsumesOn&&!eq.CanEquipQuantity&&!eq.OccupiesSlots?.length&&
+          !bonuses.Global?.length&&!bonuses.CombatEffect?.length&&bonuses.Component?.length===1&&
+          flat.Stat?.StatsType===namespaced('Prayer')&&flat.Stat.Name==='FlatPrayerCost'&&flat.Value===-3&&
+          !flat.FromContext&&!flat.Condition&&!flat.Scaling&&Object.values(flat.LocalContext||{}).every(v=>v==null)))return false;
+    }
     const simple=(e,a)=>ready(e)&&ready(a)&&!a.data.Effect&&!a.data.Darkness&&!a.data.Passives?.length&&
       !e.data.Attacks?.length&&!e.data.Passives?.length&&!payload.monsters.enemies[bare(e.id)]?.ward&&
       e.data.Stances?.length===1&&e.data.Stances[0].Weight>0&&a.data.Enemies.includes(e.id);
@@ -4088,7 +4102,13 @@ function* completionRoutePlan(save,profile,done,priority) {
           equipment:[item],weapon:item,stance,tier:1,food:null})}];
       });
       return [...ranked,...borrowed].flatMap(p=>{
-          const input=p.player.input, bonuses=[input.stance.data.Bonuses,prayer.data.Bonuses,
+          let input=p.player.input;
+        if(withPrayer&&discount){
+          const slots=new Map(input.slots);
+          slots.set(amuletSlot.id,amulet);
+          input={...input,slots,equipment:[...slots.values()]};
+        }
+        const bonuses=[input.stance.data.Bonuses,prayer.data.Bonuses,
             ...input.equipment.map(item=>combatEquipCap(item).Bonuses),
             ...p.player.activeSets.map(s=>s.bonuses),input.food?.data.Capabilities?.[namespaced('Food')]?.Bonuses?.Modifiers,
             ...(input.passives||[]).map(x=>x.bonuses)];
@@ -4114,7 +4134,8 @@ function* completionRoutePlan(save,profile,done,priority) {
       const c=source(trout,foodCount,cook,'Cooking'), n=Math.ceil(c?.actions||0), f=source(raw,n,fish,'Fishing');
       return c?.seconds>0&&f?.seconds>0&&Number.isFinite(c.seconds+f.seconds)?{rawCount:n,seconds:c.seconds+f.seconds}:null;
     };
-    const charges=Math.ceil(count/expectedCost), bones=Math.ceil((charges*expectedCost+expectedCost)/6);
+    const paid=discount?3:expectedCost;
+    const charges=Math.ceil(count/expectedCost), bones=Math.ceil(((charges+1)*paid)/6);
     // Acquire the entire separate stack; do not assume there are spare,
     // already-buried points in the player or planner wallet.
     const fuelPlans=plans(fuel,fuelArea,false).flatMap(player=>{
@@ -4143,14 +4164,14 @@ function* completionRoutePlan(save,profile,done,priority) {
     const apply=()=>{
     add('Complete objective',target,{target:owner,seconds,
       extra:{goal,count,area,combat:hit.player.input,combatGear:[...hit.player.input.slots.values()],
-        prayerTurns:{prayer,walletReserve:bones*6,charges,...(expectedCost!==1?{progressPerTurn:expectedCost}:{}),bones,fuel,fuelArea,fuelCombat:f.player.input,
+        prayerTurns:{prayer,walletReserve:bones*6,charges,...(expectedCost!==1?{progressPerTurn:expectedCost}:{}),...(discount?{adjustedPerTurn:paid,amulet}:{}),bones,fuel,fuelArea,fuelCombat:f.player.input,
           prepSeconds:f.sim.time+meals.seconds+1,prayerSeconds:hit.sim.time,foodReserve:reserve,
           rawTrout:meals.rawCount,trials:64,deaths:0}},
       note:(isLinked?(longLinked?'Finish the linked predecessor and confirm the Guild shows '+number(nextExpected-count)+' progress before starting. ':'Finish the linked predecessor and check that its 3,000 progress carried over first. '):'')+'Separate supplies: use '+f.player.input.weapon.name+' ('+f.player.input.stance.name+') to defeat '+bones+
         ' Giant Chickens, bury all Big Bones for '+bones*6+' Prayer Points, then equip '+prayer.name+' and the listed setup against '+target.name+'. '+
         (reserve?'Fish at Pebble Bank (roughly '+meals.rawCount+' Raw Trout) and cook at least '+reserve+
           ' Trout before both fights; recheck and restock if needed. ':'No replacement food was used in the sampled trials. ')+
-        (creeper?'The estimate includes Creeper Vines’ Ensnare. ':'')+'Only enemy turn starts advance this modeled prayer counter. Keep '+prayer.name+' affordable and stop at the actual Guild target. Not an idle guarantee.'});
+        (creeper?'The estimate includes Creeper Vines’ Ensnare. ':'')+((discount?'Keep the Gold Diamond Amulet equipped: each turn counts as 6 progress but costs at most 3 points. ':'')+'Only enemy turn starts advance this modeled prayer counter. Keep ')+prayer.name+' affordable and stop at the actual Guild target. Not an idle guarantee.'});
     verifiedStandalonePrayer.set(owner.id,d.MaxProgress);
     return true;
     };
