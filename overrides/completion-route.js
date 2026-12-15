@@ -4010,6 +4010,8 @@ function* completionRoutePlan(save,profile,done,priority) {
   }
   const verifiedStandalonePrayer = new Map();
   function prayerTurnObjective(owner,goal,count) {
+    if (['PrayerTask12','PrayerTask46'].includes(bare(owner.id)))
+      return quotePrayerTurnObjective(owner,goal,count,'Defiance',false);
     if(!features.includes('native-funded-prayer-defiance')||!['PrayerTask10','PrayerTask27','PrayerTask44'].includes(bare(owner.id)))
       return quotePrayerTurnObjective(owner,goal,count);
     const candidates=[quotePrayerTurnObjective(owner,goal,count,'Guard',true),quotePrayerTurnObjective(owner,goal,count,'Defiance',true)]
@@ -4017,24 +4019,27 @@ function* completionRoutePlan(save,profile,done,priority) {
     return candidates.length?candidates[0].apply():false;
   }
   function quotePrayerTurnObjective(owner,goal,count,prayerName='Guard',quoteOnly=false) {
-    const id=bare(owner.id), pairs={PrayerTask10:'PrayerTask9',PrayerTask27:'PrayerTask26',PrayerTask44:'PrayerTask43'};
+    const id=bare(owner.id), pairs={PrayerTask10:'PrayerTask9',PrayerTask27:'PrayerTask26',PrayerTask44:'PrayerTask43',PrayerTask12:'PrayerTask11',PrayerTask46:'PrayerTask45'};
     const predecessor=pairs[id], isLinked=features.includes('native-funded-prayer-linked')&&Boolean(predecessor);
+    const longLinked=id==='PrayerTask12'||id==='PrayerTask46';
+    const priorExpected=longLinked?10000:3000, nextExpected=longLinked?70000:20000;
+    if(longLinked&&(!isLinked||prayerName!=='Defiance'))return false;
     if(isLinked){
       if(owner.data.LinkedTask!==namespaced(predecessor))return false;
       const previous=tasksById.get(owner.data.LinkedTask)?.node;
       const currentGoal=goal.Data||{}, previousGoal=previous?.data.Goal?.Data;
-      if(!previousGoal||previous.data.Goal.Type!==goal.Type||previousGoal.MaxProgress!==3000||currentGoal.MaxProgress!==20000||
+      if(!previousGoal||previous.data.Goal.Type!==goal.Type||previousGoal.MaxProgress!==priorExpected||currentGoal.MaxProgress!==nextExpected||
         previous.data.TriggerGoal||owner.data.TriggerGoal||!memo('guild',tasksById.get(owner.data.LinkedTask)))return false;
       const {MaxProgress:x,...priorContract}=previousGoal,{MaxProgress:y,...currentContract}=currentGoal;
       if(JSON.stringify(priorContract)!==JSON.stringify(currentContract))return false;
-      const validPrior=verifiedStandalonePrayer.get(previous.id)===3000||
-        save?.mastery.get('Prayer')?.get(previous.id)?.progress>=3000;
+      const validPrior=verifiedStandalonePrayer.get(previous.id)===priorExpected||
+        save?.mastery.get('Prayer')?.get(previous.id)?.progress>=priorExpected;
       const ownProgress=save?.mastery.get('Prayer')?.get(owner.id)?.progress||0;
-      if(!validPrior||count!==20000-Math.max(3000,ownProgress))return false;
+      if(!validPrior||count!==nextExpected-Math.max(priorExpected,ownProgress))return false;
     }
     if(!features.includes('native-funded-prayer-guard')||owner!==activeGuild||
        (!isLinked&&!['PrayerTask9','PrayerTask11','PrayerTask26','PrayerTask43','PrayerTask45'].includes(id))||(!isLinked&&owner.data.LinkedTask)||owner.data.TriggerGoal||
-       !Number.isInteger(count)||count<=0||count>(isLinked?17000:10000))return false;
+       !Number.isInteger(count)||count<=0||count>(isLinked?nextExpected-priorExpected:10000))return false;
     const d=goal.Data||{}, conditions=d.Conditions||[], cap=conditions.find(c=>bare(c.Type)==='EnemyCombatLevelCondition')?.Data;
     const style=conditions.find(c=>bare(c.Type)==='CharacterUsingCombatStyle')?.Data;
     if(d.Currency!==namespaced('PrayerPoints')||d.UseBaseCost!==true||d.Component?.Entity!==namespaced('Combat')||
@@ -4132,7 +4137,7 @@ function* completionRoutePlan(save,profile,done,priority) {
         prayerTurns:{prayer,walletReserve:bones*6,charges,...(expectedCost!==1?{progressPerTurn:expectedCost}:{}),bones,fuel,fuelArea,fuelCombat:f.player.input,
           prepSeconds:f.sim.time+meals.seconds+1,prayerSeconds:hit.sim.time,foodReserve:reserve,
           rawTrout:meals.rawCount,trials:64,deaths:0}},
-      note:(isLinked?'Finish the linked predecessor and check that its 3,000 progress carried over first. ':'')+'Separate supplies: use '+f.player.input.weapon.name+' ('+f.player.input.stance.name+') to defeat '+bones+
+      note:(isLinked?(longLinked?'Finish the linked predecessor and confirm the Guild shows '+number(nextExpected-count)+' progress before starting. ':'Finish the linked predecessor and check that its 3,000 progress carried over first. '):'')+'Separate supplies: use '+f.player.input.weapon.name+' ('+f.player.input.stance.name+') to defeat '+bones+
         ' Giant Chickens, bury all Big Bones for '+bones*6+' Prayer Points, then equip '+prayer.name+' and the listed setup against '+target.name+'. '+
         (reserve?'Fish at Pebble Bank (roughly '+meals.rawCount+' Raw Trout) and cook at least '+reserve+
           ' Trout before both fights; recheck and restock if needed. ':'No replacement food was used in the sampled trials. ')+
