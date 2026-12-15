@@ -3313,7 +3313,7 @@ function* completionRoutePlan(save,profile,done,priority) {
   }
   function canSimNightfangInScope(){
     if (features.includes('native-nightfang-standalone')&&String(payload.build)==='27079290'&&
-      activeGuild?.data.Goal?.Type===namespaced('SpendPrayerCurrency')&&bare(activeGuild.id)==='PrayerTask48')return true;
+      activeGuild?.data.Goal?.Type===namespaced('SpendPrayerCurrency')&&['PrayerTask48','PrayerTask49'].includes(bare(activeGuild.id)))return true;
     return features.includes('native-nightfang-standalone')&&activeGuild?.data.Goal?.Type===namespaced('CombatKillEnemy')&&
       ['AttackTask57','AttackTask58','AttackTask59'].includes(bare(activeGuild.id));
   }
@@ -4018,7 +4018,7 @@ function* completionRoutePlan(save,profile,done,priority) {
       const picks=['Defiance','Guard'].map(p=>quotePrayerTurnObjective(owner,goal,count,p,true)).filter(Boolean);
       return picks.sort((a,b)=>a.seconds-b.seconds)[0]?.apply()||false;
     }
-    if (['PrayerTask12','PrayerTask29','PrayerTask46','PrayerTask14','PrayerTask48'].includes(bare(owner.id))){
+    if (['PrayerTask12','PrayerTask29','PrayerTask46','PrayerTask14','PrayerTask48','PrayerTask15','PrayerTask49'].includes(bare(owner.id))){
       const options=[false,true].map(discount=>quotePrayerTurnObjective(owner,goal,count,'Defiance',true,discount)).filter(Boolean);
       return options.sort((a,b)=>a.seconds-b.seconds)[0]?.apply()||false;
     }
@@ -4029,11 +4029,13 @@ function* completionRoutePlan(save,profile,done,priority) {
     return candidates.length?candidates[0].apply():false;
   }
   function quotePrayerTurnObjective(owner,goal,count,prayerName='Guard',quoteOnly=false,discount=false) {
-    const id=bare(owner.id), pairs={PrayerTask10:'PrayerTask9',PrayerTask27:'PrayerTask26',PrayerTask44:'PrayerTask43',PrayerTask12:'PrayerTask11',PrayerTask29:'PrayerTask28',PrayerTask46:'PrayerTask45'};
+    const id=bare(owner.id), pairs={PrayerTask10:'PrayerTask9',PrayerTask27:'PrayerTask26',PrayerTask44:'PrayerTask43',PrayerTask12:'PrayerTask11',PrayerTask29:'PrayerTask28',PrayerTask46:'PrayerTask45',PrayerTask15:'PrayerTask14',PrayerTask49:'PrayerTask48'};
     const predecessor=pairs[id], isLinked=features.includes('native-funded-prayer-linked')&&Boolean(predecessor);
-    const longLinked=id==='PrayerTask12'||id==='PrayerTask29'||id==='PrayerTask46';
-    const high=id==='PrayerTask14'||id==='PrayerTask48';
-    const priorExpected=longLinked?10000:3000, nextExpected=longLinked?70000:20000;
+    const highLinked=id==='PrayerTask15'||id==='PrayerTask49';
+    const longLinked=highLinked||id==='PrayerTask12'||id==='PrayerTask29'||id==='PrayerTask46';
+    const high=highLinked||id==='PrayerTask14'||id==='PrayerTask48';
+    const hHarpy=id==='PrayerTask14'||id==='PrayerTask15';
+    const priorExpected=highLinked?20000:longLinked?10000:3000, nextExpected=highLinked?200000:longLinked?70000:20000;
     if(longLinked&&(!isLinked||prayerName!=='Defiance'))return false;
     if(isLinked){
       if(owner.data.LinkedTask!==namespaced(predecessor))return false;
@@ -4082,9 +4084,9 @@ function* completionRoutePlan(save,profile,done,priority) {
     const creeperScope=id==='PrayerTask28'||id==='PrayerTask29';
     const creeper=creeperScope&&canSimCreeperInScope()&&ready(target)&&ready(area)&&d.MaxProgress===(isLinked?70000:10000)&&
       cap.MinCombatLevel===30&&style.Style===namespaced('Magic')&&!!completionCreeperEnsnare(target,area);
-    const highReady=high&&String(payload.build)==='27079290'&&ready(target)&&ready(area)&&d.MaxProgress===20000&&
+    const highReady=high&&String(payload.build)==='27079290'&&ready(target)&&ready(area)&&d.MaxProgress===(highLinked?200000:20000)&&
       cap.MinCombatLevel===50&&area.data.Enemies.includes(target.id)&&(
-       id==='PrayerTask14'?style.Style===namespaced('Ranged')&&features.includes('trial-harpy-haste')&&!!completionHarpyMechanic(target,area):
+       hHarpy?style.Style===namespaced('Ranged')&&features.includes('trial-harpy-haste')&&!!completionHarpyMechanic(target,area):
        style.Style===namespaced('Melee')&&canSimNightfangInScope()&&!!completionNightfang(target,area,payload.monsters.enemies[bare(target.id)]));
     if(!(high?highReady:creeperScope?creeper:simple(target,area))||!simple(fuel,fuelArea)||payload.monsters.enemies[bare(target.id)].combatLevel<cap.MinCombatLevel||
       publicNode('AttackStance',target.data.Stances[0].Stance)?.data.CombatStyle!==style.Style||
@@ -4178,7 +4180,7 @@ function* completionRoutePlan(save,profile,done,priority) {
         ' Giant Chickens, bury all Big Bones for '+bones*6+' Prayer Points, then equip '+prayer.name+' and the listed setup against '+target.name+'. '+
         (reserve?'Fish at Pebble Bank (roughly '+meals.rawCount+' Raw Trout) and cook at least '+reserve+
           ' Trout before both fights; recheck and restock if needed. ':'No replacement food was used in the sampled trials. ')+
-        (creeper?'The estimate includes Creeper Vines’ Ensnare. ':high?(id==='PrayerTask14'?'The estimate includes Harpy’s Rapid Dive and Haste. ':'The estimate includes Nightfang Fish’s ward and special attack. '):'')+((discount?'Keep the Gold Diamond Amulet equipped: each turn counts as 6 progress but costs at most 3 points. ':'')+'Only enemy turn starts advance this modeled prayer counter. Keep ')+prayer.name+' affordable and stop at the actual Guild target. Not an idle guarantee.'});
+        (creeper?'The estimate includes Creeper Vines’ Ensnare. ':high?(hHarpy?'The estimate includes Harpy’s Rapid Dive and Haste. ':'The estimate includes Nightfang Fish’s ward and special attack. '):'')+((discount?'Keep the Gold Diamond Amulet equipped: each turn counts as 6 progress but costs at most 3 points. ':'')+'Only enemy turn starts advance this modeled prayer counter. Keep ')+prayer.name+' affordable and stop at the actual Guild target. Not an idle guarantee.'});
     verifiedStandalonePrayer.set(owner.id,d.MaxProgress);
     return true;
     };
