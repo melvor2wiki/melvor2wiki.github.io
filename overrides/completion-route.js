@@ -3306,6 +3306,8 @@ function* completionRoutePlan(save,profile,done,priority) {
       ["AttackTask11", "AttackTask12", "AttackTask13", "AttackTask14", "AttackTask83", "AttackTask84", "RangedTask11", "RangedTask12", "RangedTask47", "RangedTask48", "RangedTask49", "RangedTask50", "MagicTask47", "MagicTask48", "MagicTask83", "MagicTask84", "MagicTask85", "MagicTask86"].includes(id);
   }
   function canSimCreeperInScope(){
+    if (features.includes('native-creeper-standalone')&&payload.build==27079290&&
+      activeGuild?.data.Goal?.Type===namespaced('SpendPrayerCurrency')&&['PrayerTask28','PrayerTask29'].includes(bare(activeGuild.id)))return true;
     return features.includes('native-creeper-standalone')&&activeGuild?.data.Goal?.Type===namespaced('CombatKillEnemy')&&
       ['AttackTask87','AttackTask88','AttackTask89'].includes(bare(activeGuild.id));
   }
@@ -4010,7 +4012,11 @@ function* completionRoutePlan(save,profile,done,priority) {
   }
   const verifiedStandalonePrayer = new Map();
   function prayerTurnObjective(owner,goal,count) {
-    if (['PrayerTask12','PrayerTask46'].includes(bare(owner.id)))
+    if(bare(owner.id)==='PrayerTask28'&&payload.build==27079290){
+      const picks=['Defiance','Guard'].map(p=>quotePrayerTurnObjective(owner,goal,count,p,true)).filter(Boolean);
+      return picks.sort((a,b)=>a.seconds-b.seconds)[0]?.apply()||false;
+    }
+    if (['PrayerTask12','PrayerTask29','PrayerTask46'].includes(bare(owner.id)))
       return quotePrayerTurnObjective(owner,goal,count,'Defiance',false);
     if(!features.includes('native-funded-prayer-defiance')||!['PrayerTask10','PrayerTask27','PrayerTask44'].includes(bare(owner.id)))
       return quotePrayerTurnObjective(owner,goal,count);
@@ -4019,9 +4025,9 @@ function* completionRoutePlan(save,profile,done,priority) {
     return candidates.length?candidates[0].apply():false;
   }
   function quotePrayerTurnObjective(owner,goal,count,prayerName='Guard',quoteOnly=false) {
-    const id=bare(owner.id), pairs={PrayerTask10:'PrayerTask9',PrayerTask27:'PrayerTask26',PrayerTask44:'PrayerTask43',PrayerTask12:'PrayerTask11',PrayerTask46:'PrayerTask45'};
+    const id=bare(owner.id), pairs={PrayerTask10:'PrayerTask9',PrayerTask27:'PrayerTask26',PrayerTask44:'PrayerTask43',PrayerTask12:'PrayerTask11',PrayerTask29:'PrayerTask28',PrayerTask46:'PrayerTask45'};
     const predecessor=pairs[id], isLinked=features.includes('native-funded-prayer-linked')&&Boolean(predecessor);
-    const longLinked=id==='PrayerTask12'||id==='PrayerTask46';
+    const longLinked=id==='PrayerTask12'||id==='PrayerTask29'||id==='PrayerTask46';
     const priorExpected=longLinked?10000:3000, nextExpected=longLinked?70000:20000;
     if(longLinked&&(!isLinked||prayerName!=='Defiance'))return false;
     if(isLinked){
@@ -4038,7 +4044,7 @@ function* completionRoutePlan(save,profile,done,priority) {
       if(!validPrior||count!==nextExpected-Math.max(priorExpected,ownProgress))return false;
     }
     if(!features.includes('native-funded-prayer-guard')||owner!==activeGuild||
-       (!isLinked&&!['PrayerTask9','PrayerTask11','PrayerTask26','PrayerTask43','PrayerTask45'].includes(id))||(!isLinked&&owner.data.LinkedTask)||owner.data.TriggerGoal||
+       (!isLinked&&!['PrayerTask9','PrayerTask11','PrayerTask26','PrayerTask28','PrayerTask43','PrayerTask45'].includes(id))||(!isLinked&&owner.data.LinkedTask)||owner.data.TriggerGoal||
        !Number.isInteger(count)||count<=0||count>(isLinked?nextExpected-priorExpected:10000))return false;
     const d=goal.Data||{}, conditions=d.Conditions||[], cap=conditions.find(c=>bare(c.Type)==='EnemyCombatLevelCondition')?.Data;
     const style=conditions.find(c=>bare(c.Type)==='CharacterUsingCombatStyle')?.Data;
@@ -4046,7 +4052,7 @@ function* completionRoutePlan(save,profile,done,priority) {
       d.Component?.Component!=='Prayer'||conditions.length!==2||[cap,style].some(c=>!c||c.IsOr||c.Component?.Entity!==namespaced('Combat')||
       c.Component.Component!=='Enemy')||!['Ranged','Magic','Melee'].includes(bare(style.Style))||cap.MaxCombatLevel!=null)return false;
     const pinned={PrayerTask9:['BugSwarm','GreenMangroves'],PrayerTask11:['BugSwarm','GreenMangroves'],
-      PrayerTask26:['JackOLantern','CorruptedFarmlands'],PrayerTask43:['MangroveStrider','GreenMangroves'],
+      PrayerTask26:['JackOLantern','CorruptedFarmlands'],PrayerTask28:['CreeperVines','GreenMangroves'],PrayerTask43:['MangroveStrider','GreenMangroves'],
       PrayerTask45:['MangroveCaterpillar','GreenMangroves']}[isLinked?predecessor:id];
     const target=publicNode('Enemy',pinned[0]), area=publicNode('CombatArea',pinned[1]);
     const fuel=publicNode('Enemy','GiantChicken'), fuelArea=publicNode('CombatArea','CorruptedFarmlands');
@@ -4056,7 +4062,10 @@ function* completionRoutePlan(save,profile,done,priority) {
     const simple=(e,a)=>ready(e)&&ready(a)&&!a.data.Effect&&!a.data.Darkness&&!a.data.Passives?.length&&
       !e.data.Attacks?.length&&!e.data.Passives?.length&&!payload.monsters.enemies[bare(e.id)]?.ward&&
       e.data.Stances?.length===1&&e.data.Stances[0].Weight>0&&a.data.Enemies.includes(e.id);
-    if(!simple(target,area)||!simple(fuel,fuelArea)||payload.monsters.enemies[bare(target.id)].combatLevel<cap.MinCombatLevel||
+    const creeperScope=id==='PrayerTask28'||id==='PrayerTask29';
+    const creeper=creeperScope&&canSimCreeperInScope()&&ready(target)&&ready(area)&&d.MaxProgress===(isLinked?70000:10000)&&
+      cap.MinCombatLevel===30&&style.Style===namespaced('Magic')&&!!completionCreeperEnsnare(target,area);
+    if(!(creeperScope?creeper:simple(target,area))||!simple(fuel,fuelArea)||payload.monsters.enemies[bare(target.id)].combatLevel<cap.MinCombatLevel||
       publicNode('AttackStance',target.data.Stances[0].Stance)?.data.CombatStyle!==style.Style||
       !prayer||(prayer.data.UnlockRequirements||[]).some(req=>!test(req,prayer))||
       prayer.data.ConsumesOn?.Type!==namespaced('AttackTurn')||prayer.data.ConsumesOn.Data?.Character?.Component!=='Enemy'||
@@ -4141,7 +4150,7 @@ function* completionRoutePlan(save,profile,done,priority) {
         ' Giant Chickens, bury all Big Bones for '+bones*6+' Prayer Points, then equip '+prayer.name+' and the listed setup against '+target.name+'. '+
         (reserve?'Fish at Pebble Bank (roughly '+meals.rawCount+' Raw Trout) and cook at least '+reserve+
           ' Trout before both fights; recheck and restock if needed. ':'No replacement food was used in the sampled trials. ')+
-        'Only enemy turn starts advance this modeled prayer counter. Keep '+prayer.name+' affordable and stop at the actual Guild target. Not an idle guarantee.'});
+        (creeper?'The estimate includes Creeper Vines’ Ensnare. ':'')+'Only enemy turn starts advance this modeled prayer counter. Keep '+prayer.name+' affordable and stop at the actual Guild target. Not an idle guarantee.'});
     verifiedStandalonePrayer.set(owner.id,d.MaxProgress);
     return true;
     };
