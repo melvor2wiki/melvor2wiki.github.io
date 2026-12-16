@@ -439,8 +439,12 @@ function combatPlannerFight(target, area, player, trials, seed, tripSeconds=0,po
   const random=combatRandom(seed), roll=(min,max)=>min+Math.floor(random()*(Math.max(min,max)-min+1));
   const threshold=idleRoundEven(player.hp*player.threshold);
   let seconds=0, deaths=0, kills=0, damage=0, prayerXP=0, food=0, swings=0, enemySwings=0, maxTaken=0, lowest=player.hp;
+  const carry=policy?.harvestWaveCarry===true;
+  const initialHP=carry?policy.initialHP:player.hp;
+  if(carry&&(trials!==1||!Number.isInteger(initialHP)||initialHP<=0||initialHP>player.hp))return null;
+  let endingHP=null;
   for(let trial=0;trial<trials;trial++){
-    let hp=player.hp,targetHP=stats.hitpoints,pa=player.armour,ea=stats.armour,nextP=player.interval,nextE=stats.attackSeconds;
+    let hp=initialHP,targetHP=stats.hitpoints,pa=player.armour,ea=stats.armour,nextP=player.interval,nextE=stats.attackSeconds;
     let time=0, chain=0, vinesTurns=0, ward=nightfang?.ward||0;
     const damageOf=(n,factor,armour)=>Math.max(1,Math.floor(n*factor-armour));
     for(let turn=0;hp>0&&targetHP>0&&turn<4000;turn++){
@@ -485,8 +489,10 @@ function combatPlannerFight(target, area, player, trials, seed, tripSeconds=0,po
     if(targetHP>0&&hp>0) return null;
     seconds+=time+player.spawn;
     if(hp<=0) deaths++; else kills++;
+    if(carry)endingHP=hp;
   }
   return {node:target,area,advanced,reward,probability,incoming,time:seconds/trials,kills:kills/trials,
+    ...(carry?{endingHP}:{}),
     deaths:deaths/trials,xpDamage:damage/trials,prayerXP:prayerXP/trials,food:food/trials,swings:swings/trials,enemySwings:enemySwings/trials,maxTaken,lowest,trials};
 }
 

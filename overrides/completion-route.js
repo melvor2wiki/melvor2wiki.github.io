@@ -3647,6 +3647,34 @@ function* completionRoutePlan(save,profile,done,priority) {
     activeStyle=previousStyle;
     return Boolean(model);
   }
+  function harvestWaveSeries(node,waves,player,count){
+    const paths=64, totals={time:0,swings:0,food:0,xpDamage:0,prayerXP:0}, parts=[];
+    const max={swings:0,food:0};
+    const floor=idleRoundEven(player.hp*player.threshold);
+    if(!Number.isInteger(floor)||floor<=0||floor>player.hp||!Number.isInteger(count)||count<=0||count>59)return null;
+    const damageCushion=2;
+    for(let trial=0;trial<paths;trial++){
+      // Sample from low starting health to budget healing even if a preceding
+      // clear stopped near Auto Eat. Carry actual HP across all four waves.
+      let hp=floor;
+      const total={time:0,swings:0,food:0,xpDamage:0,prayerXP:0};
+      for(let clear=0;clear<count;clear++)for(let i=0;i<waves.length;i++){
+        const seed=(Math.imul(trial+1,2654435761)^Math.imul(i+1,2246822519)^Math.imul(clear,3266489917)^48172)>>>0;
+        const row=combatPlannerFight(waves[i],node,player,1,seed,0,{harvestWaveCarry:true,initialHP:hp});
+        if(!row||row.trials!==1||row.kills!==1||row.deaths!==0||row.advanced.length||
+          row.maxTaken+damageCushion>=floor||row.probability<.7||!Number.isInteger(row.endingHP)||row.endingHP<=0||
+          Object.keys(total).some(k=>!Number.isFinite(row[k])))return null;
+        hp=row.endingHP;
+        for(const k of Object.keys(total))total[k]+=row[k];
+        if(!parts[i])parts[i]={row:{...row,time:0,food:0,swings:0,trials:paths,deaths:0},weight:1};
+        for(const k of ['time','food','swings'])parts[i].row[k]+=row[k]/(paths*count);
+      }
+      for(const k of Object.keys(total))totals[k]+=total[k]/(paths*count);
+      for(const k of Object.keys(max))max[k]=Math.max(max[k],total[k]);
+    }
+    return {node,aggregate:true,benchmark:false,parts,max,count,...totals};
+  }
+
   function clear(node,count,item,amount,method,restriction=null,chestCleanup=null) {
     if (!count||running.has(node.key))return;
     running.add(node.key);
@@ -3713,13 +3741,93 @@ function* completionRoutePlan(save,profile,done,priority) {
           first=plan;
         }
     }
+    // Estimate just the Ranged Guild objectives with four
+    // known simple waves and a modelled, actually owned bow and ammo.
+    let harvestReserve=null;
+    if(!combined&&required&&String(payload.build)==='27079290'&&!chestCleanup&&!item&&
+      bare(node.id)==='HarvestFarm'&&['RangedTask117','RangedTask118'].includes(bare(activeGuild?.id||''))&&
+      bare(restriction?.enemy?.id)==='MorgistheGraveCorruptor'&&bare(restriction.style||'')==='Ranged'&&targetGuaranteed&&
+      count===(activeGuild.id.endsWith('117')?1:59)&&
+      !node.data.Passives?.length&&!node.data.Effect&&!node.data.Darkness){
+      const waves=(node.data.Enemies||[]).map(w=>{
+        if(w.Count!==1||w.Enemies.length!==1||w.Enemies[0].Weight!==1)return null;
+        const en=publicNode('Enemy',w.Enemies[0].Enemy);
+        const stat=en&&payload.monsters.enemies[bare(en.id)];
+        return stat&&!stat.ward&&!stat.armour&&stat.maxHits?.length===1&&
+          !en.data.Attacks?.length&&!en.data.Passives?.length&&!en.data.PauseOnSpawn?en:null;
+      });
+      const a=namespaced('AutoEat2'), b=namespaced('AutoEat3');
+      const tier=qty(purchased,b)>0?3:qty(purchased,a)>0?2:1;
+      const gl=Object.fromEntries(['Attack','Strength','Defence','Hitpoints','Ranged','Magic','Prayer','Slayer'].map(k=>[k,level(k)]));
+      const ready=n=>n&&completionRouteGates(n).every(g=>g.some(r=>test(r,n)));
+      const owned=n=>ready(n)&&(qty(stock,n.id)>=1||equipped.has(n.id));
+      const get=(k)=>publicNode('Item',k), stance=publicNode('AttackStance',restriction.requiredStance||'Accurate');
+      const foods=[...stock.keys()].map(get).filter(n=>ready(n)&&qty(stock,n.id)>=Math.ceil(4*count)&&
+        n.data.Capabilities?.[namespaced('Food')]?.BaseHealing>0).sort((a,b)=>
+        b.data.Capabilities[namespaced('Food')].BaseHealing-a.data.Capabilities[namespaced('Food')].BaseHealing);
+      const trout=get('Trout'), raw=get('RawTrout'), stove=publicNode('CookingRecipe','Trout'), spot=publicNode('FishingRecipe','PebbleBank');
+      const source=(item,count,node,skill)=>{
+        const matches=candidatesFor(item.id,skill).filter(x=>x.node===node);
+        return matches.length===1?itemOption(item,count,skill,new Set(),matches[0]):null;
+      };
+      const meals=count=>{
+        if(!count)return {seconds:0,rawCount:0,count:0};
+        if(![trout,raw,stove,spot].every(ready)||inputs(spot).Items?.length||inputs(spot).Currencies?.length||
+          stove.data.Ingredients?.Items?.length!==1||stove.data.Ingredients.Items[0].Item!==raw.id||
+          stove.data.Ingredients.Items[0].Quantity!==1||stove.data.Ingredients.Currencies?.length)return null;
+        const cook=source(trout,count,stove,'Cooking'),rawCount=Math.ceil(cook?.actions||0);
+        const fish=rawCount?source(raw,rawCount,spot,'Fishing'):null;
+        return cook?.seconds>0&&fish?.seconds>0&&Number.isFinite(cook.seconds+fish.seconds)?
+          {rawCount,seconds:cook.seconds+fish.seconds,count}:null;
+      };
+      const plain=foods.find(n=>!n.data.Capabilities[namespaced('Food')].Bonuses);
+      const foodOptions=[...new Set([plain,...foods.slice(0,3),ready(trout)?trout:null].filter(Boolean))],options=[];
+      if(waves.map(e=>bare(e?.id||'')).join()===['MagicCow','JackOLantern','UndeadFarmer','MorgistheGraveCorruptor'].join()&&
+        stance?.data.CombatStyle===namespaced('Ranged')&&foodOptions.length&&gl.Hitpoints>=60){
+        for(const weapon of ['RedwoodBow','MagicBow','YewBow','MapleBow'].map(get).filter(owned)){
+          if(!publicNode('WeaponType',weapon.data.Capabilities['MelvorBase:Weapon'].Type)?.data.Stances.includes(stance.id))continue;
+          for(const ammo of ['DragonArrows','DawnsteelArrows','RuneArrows','SteelArrows','StoneArrows'].map(get).filter(owned))for(const food of foodOptions){
+            const slots=new Map([[namespaced('Weapon'),weapon],[namespaced('Ammo'),ammo]]);
+            const player=buildCombatSetup(gl,slots,weapon,stance,null,food,tier,false);
+            if(player.invalid.length||player.unsupported.size||!(player.heal>0&&player.threshold>0&&player.eatLimit>player.threshold))continue;
+            const trial=harvestWaveSeries(node,waves,player,count);
+            if(!trial)continue;
+            const model={player,result:trial};
+            const supplies=combatInputs(model,count);
+            // Require spare supplies as well as the modeled draws; evaluate the
+            // actual stock at this step before enabling the candidate.
+            const foodReserve=Math.max(1,Math.ceil(1.15*trial.max.food));
+            const shortage=Math.max(0,foodReserve-Math.floor(qty(stock,food.id)));
+            const prep=shortage?(food===trout?meals(shortage):null):meals(0);
+            if(!prep||qty(stock,ammo.id)<Math.max(Math.ceil(14*count),Math.ceil(1.1*trial.max.swings))||
+              [...supplies].some(([id,need])=>qty(stock,id)+(id===food.id?prep.count:0)<need))continue;
+            options.push({model,trial,supplies:[...supplies],prep,foodReserve,ammoReserve:Math.max(Math.ceil(14*count),Math.ceil(1.1*trial.max.swings)),score:trial.time*count+prep.seconds});
+          }
+        }
+      }
+      const best=options.sort((a,b)=>a.score-b.score||a.model.result.swings-b.model.result.swings)[0];
+      if(best){
+        if(best.prep.count){
+          const need=best.supplies.find(([id])=>id===trout.id)?.[1]||0;
+          const missing=Math.max(0,need-qty(stock,trout.id));
+          add('Prepare food',stove,{target:trout,amount:best.prep.count,seconds:best.prep.seconds,
+            note:'Separate supply for this dungeon. Fish at Pebble Bank for about '+best.prep.rawCount+' Raw Trout, then cook at least '+best.prep.count+' Trout.'});
+          // No surplus is credited to later objectives.
+          if(missing)addStock(trout.id,missing);
+        }
+        first={player:best.model.player,result:{trials:64}};
+        combined=best.trial;
+        harvestReserve={food:best.foodReserve,ammo:best.ammoReserve};
+      }
+    }
+
     let estimate=null;
     if(combined?.parts?.length&&combined.parts.every(({row})=>row.trials&&row.deaths===0)){
       const total=key=>combined.parts.reduce((sum,{row,weight})=>sum+weight*row[key],0);
       estimate={player:first.player,result:{...combined,food:total('food'),swings:total('swings')}};
     }
     if(chestCleanup&&(!combined?.time||!benchmarkOnly)) {running.delete(node.key);return false;}
-    const timed=!chestCleanup&&useCombatModel(estimate,count);
+    const timed=!chestCleanup&&useCombatModel(estimate,count,!harvestReserve);
     const fullSeconds=combined?.time!=null?combined.time*count:null;
     const armourNote=first?.player.input.breakableArmourBenchmark?' Armour can break; specials are not simulated.':'';
     add(item?'Clear until drop':'Clear dungeon',node,{target:item||restriction?.enemy,amount:item?amount:count,
@@ -3727,7 +3835,9 @@ function* completionRoutePlan(save,profile,done,priority) {
       extra:{method,actions:item?count:null,combat:combined?first.player.input:null,waveComparison,
         ...(chestCleanup?{chestCleanup:chestCleanup.item,conditionalLoot:{fullSeconds,remainingChance:chestCleanup.chance}}:{}),
         style:restriction?.style,stance:publicNode('AttackStance',restriction?.requiredStance)},
-      note:chestCleanup?'Wave-by-wave benchmark. Skip this dungeon batch if the second item already dropped. Otherwise open each chest as you get it; stop as soon as the item drops.'+armourNote:timed?'64 trials per wave option with this set. Check supplies and worst-case damage before idling.':
+      note:chestCleanup?'Wave-by-wave benchmark. Skip this dungeon batch if the second item already dropped. Otherwise open each chest as you get it; stop as soon as the item drops.'+armourNote:timed?(harvestReserve?
+          'Estimated from 64 full batches with health carried across waves. Start with at least '+harvestReserve.ammo+' '+first.player.ammo.name+' and '+harvestReserve.food+' '+first.player.input.food.name+'; verify supplies and Auto Eat before idling.':
+          '64 trials per wave option with this set. Check supplies and worst-case damage before idling.'): 
         combined?'Wave-by-wave benchmark. Specials and deaths may change this estimate.'+armourNote:required?
           'Use the required combat style or stance. No matching dungeon setup could be timed.':
           'Check all waves against your setup in Can I Idle or fight manually.' });
