@@ -1852,8 +1852,8 @@ function* completionRoutePlan(save,profile,done,priority) {
     return goldRoute=fastest;
   }
   function quotedKurenCoins(gap) {
-    if(String(payload.build)!=='27079290'||gap!==1000000||level('Slayer')!==99||
-       !['FletchingTask32','HerbloreTask175','HerbloreTask152'].includes(bare(activeGuild?.id||'')))return null;
+    if(String(payload.build)!=='27079290'||!(gap===1000000||gap===229200&&bare(activeGuild?.id||'')==='HerbloreTask209')||level('Slayer')!==99||
+       !['FletchingTask32','HerbloreTask175','HerbloreTask152','HerbloreTask209'].includes(bare(activeGuild?.id||'')))return null;
     const master=publicNode('SlayerMaster','Kuren');
     if(!master||master.data.BaseTaskLength!==15||master.data.RewardCurrency!==namespaced('SlayerCoins')||
        !completionRouteGates(master).every(g=>g.some(r=>test(r,master))))return null;
@@ -6609,6 +6609,227 @@ function reserveActions(hits,p,missBudget) {
   const tasksById=new Map(byGroup.get('guild').map(row=>[row.node.id,row]));
   const guildProgressByTask=new Map();
   let stoneHp31RankGuard=null;
+  function p2AllA(owner,goal,count) {
+    const n=namespaced, g=(t,id)=>publicNode(t,id);
+    if(String(payload.build)!=='27079290'||owner.id!==n('HerbloreTask209')||
+        count!==275000||bare(goal.Type)!=='HerbloreBrewPotionGroup'||goal.Data?.Potency!==n('Potency2')||goal.Data?.PotionGroup!==n('SuperPrayerPotion'))return false;
+    const legal=x=>!!x&&completionRouteGates(x).every(a=>a.some(r=>test(r,x)));
+    const potion=g('HerbloreRecipe','SuperPrayerPotionP2A'),crop=g('FarmingRecipe','SporlyleHerb'),
+      seed=g('Item','SporlyleHerbSeed'),herb=g('Item','SporlyleHerb'), bones=g('Item','BigBone'),
+      shop=g('ShopPurchase','BloodEssence'), vial=g('ShopPurchase','PackofVials1'), glass=g('ArtisanRecipe','MoltenGlass'),
+      sand=g('ShopPurchase','BucketofSand'),npc=g('ThievingRecipe','Herbalist'), fish=g('FishingRecipe','PebbleBank'),
+      cook=g('CookingRecipe','Trout'),trout=g('Item','Trout'),raw=g('Item','RawTrout'),
+      area=g('CombatArea','CorruptedFarmlands'),enemy=g('Enemy','GiantChicken'),sword=g('Item','DragonDagger'),stance=g('AttackStance','Slash');
+    const p1=g('HerbloreRecipe','SuperPrayerPotionP1A');
+    const pending=completionRouteGates(potion).filter(a=>!a.some(r=>test(r,potion)));
+    const req=pending.length===1&&pending[0].length===1?pending[0][0]:null;
+    if(pending.length&&(!save||!legal(p1)||bare(req?.Type)!=='ItemStatistic'||
+      req.Data.Item!==n('SuperPrayerPotionP1A')||req.Data.Value!==20000||
+      req.Data.Statistic!==n('HerbloreItemGained')))return false;
+    const hist=req?(qty(itemGains,n('HerbloreItemGained')+'/'+req.Data.Item)+(profile?.statistic(req.Data)||0)):20000;
+    if(!Number.isFinite(hist)||hist<0)return false;
+    const numP1=Math.ceil(Math.max(0,20000-hist)/42);
+    if(![crop,shop,vial,glass,sand,fish,cook,trout,raw,area,enemy,sword,stance].every(legal)||
+       [herb,seed,bones].some(x=>!x)||qty(stock,sword.id)<1||!area.data.Enemies.includes(enemy.id)||
+       [...plotOwned].filter(id=>g('FarmingPlot',id)?.data.Category===n('Herbs')).length!==10)return false;
+    const expect=(id,value)=>Math.floor(qty(stock,n(id)))===value;
+    const heldHerbs=save?20:67,heldBones=save?(numP1?2573:330):4;
+    if(!expect('SporlyleHerb',heldHerbs)||!expect('BigBone',heldBones)||!expect('SporlyleHerbSeed',save?(numP1?1135:615):2)||
+       !['EmptyVial','BloodEssence','MoltenGlass','BucketofSand'].every(id=>expect(id,0))||qty(wallet,n('SlayerCoins'))!==0||
+       qty(wallet,n('GoldPieces'))<2540)return false;
+    const mods=bonusesFor(potion,'Herblore');
+    if(mods.PercentProductQuantity!==.2||mods.PercentHeatingInterval!==(save&&!numP1?-.2:-.1)||
+       Object.entries(mods).some(([k,v])=>v&&/Interval|ProductQuantity/.test(k)&&!['PercentHeatingInterval','PercentProductQuantity'].includes(k)))return false;
+    const phases=potion.data, timed=['BasePreparingInterval','BaseHeatingInterval','BaseStirringInterval','BaseBottlingInterval'];
+    if(timed.some((key,i)=>phases[key]!==[10500,35000,19500,500][i]))return false;
+    const all=potion.data.Ingredients?.Items||[];
+    if(all.length!==4||!Object.entries({EmptyVial:1,SporlyleHerb:1,BloodEssence:1,BigBone:2})
+      .every(([id,v])=>all.some(x=>x.Item===n(id)&&x.Quantity===v))||
+       potion.data.Products?.length!==1||potion.data.Products[0].Quantity!==50||potion.data.Products[0].Chance!==1)return false;
+    if(numP1){
+      const q=p1.data, m=bonusesFor(p1,'Herblore'), i=q.Ingredients?.Items||[], r=q.Products?.[0];
+      if(timed.some(key=>q[key]!==phases[key])||Object.entries(m).some(([k,v])=>v!==(mods[k]||0))||
+        q.Products.length!==1||r.Item!==n('SuperPrayerPotionP1A')||r.Quantity!==35||r.Chance!==1||
+        i.length!==3||!['EmptyVial','SporlyleHerb','BigBone'].every(id=>i.some(x=>x.Item===n(id)&&x.Quantity===1)))return false;
+    }
+    const cropM=bonusesFor(crop,'Farming');
+    if(Object.entries(cropM).some(([k,v])=>v&&!/XP/i.test(k))||crop.data.BaseInterval!==25200000)return false;
+    const bottles=4584,totalBottles=bottles+numP1,plants=Math.ceil((totalBottles-heldHerbs)/47),farmH=Math.ceil(plants/10)*7;
+    const packs=Math.ceil(totalBottles/20),glassNeeded=packs*2,sandGold=5*glassNeeded;
+    const targetBones=bottles*2+numP1-heldBones,needSeeds=Math.max(0,plants*2-Math.floor(qty(stock,seed.id)));
+    const fixed=enemy.data.Drops?.FixedItems?.find(x=>x.Item===bones.id);
+    if(fixed?.MinQuantity!==1||fixed.MaxQuantity!==1)return false;
+    const lv=Object.fromEntries(['Attack','Strength','Defence','Ranged','Magic','Hitpoints','Prayer','Slayer'].map(k=>[k,level(k)]));
+    if(Object.values(lv).some(x=>x!==99))return false;
+    const player=buildCombatSetup(lv,new Map([[n('Weapon'),sword]]),sword,stance,null,trout,1,false);
+    if(player.invalid.length||player.unsupported.size||player.ammo||player.runes.length)return false;
+    const z=fightWithSetup(enemy,area,player,64,20*targetBones,{type:'CombatKillEnemy',count:targetBones});
+    if(z?.completions!==64||z.deaths||z.maxFood>20||z.advanced.length)return false;
+    const quote=quotedKurenCoins(229200);
+    if(!quote||quote.rows.length!==10)return false;
+    const itemSource=(item,source,skill,amount)=>{
+      const c=candidatesFor(item.id,skill).find(x=>x.node===source);
+      return c&&itemOption(item,amount,skill,new Set(),c);
+    };
+    let secondsSeed=0;
+    if(needSeeds){
+      if(save||needSeeds!==192||!legal(npc)||moneyRecurringInputs(npc).length||npc.data.Damage!==100||
+         trout.data.Capabilities[n('Food')].BaseHealing!==152)return false;
+      const m=bonusesFor(npc,'Thieving',seed.id);
+      const kt=thievingTiming(npc,level('Thieving'),m);
+      const opt=candidatesFor(seed.id,'Thieving').find(r=>r.node===npc);
+      const p=opt&&dropRollChance(completionDropRolls(opt.method,seed.id).rolls);
+      if(!p||Math.abs(p-.01316)>1e-9||kt.stealth!==129||kt.perception!==251||kt.wins!==1||m.DoublingChance!==.03||
+         Math.abs(kt.seconds-5.6637554585152845)>1e-10)return false;
+      secondsSeed=7267*kt.seconds/kt.attempts+928*2; // upper attempt budget at 99.9%; manual food time
+    }
+    const manualFood=(needSeeds?928:0)+30;
+    const cookQuote=itemSource(trout,cook,'Cooking',manualFood);
+    const rawNeeded=Math.ceil(cookQuote?.actions||0),fishQuote=itemSource(raw,fish,'Fishing',rawNeeded);
+    const glassQuote=actionStats(glass);
+    if(!(cookQuote?.seconds>0&&fishQuote?.seconds>0&&glassQuote.seconds>0))return false;
+    const brewTime=x=>Math.ceil(x/10)*(10.5+35*(1+mods.PercentHeatingInterval)+19.5)+x*.5;
+    const brew=brewTime(bottles);
+    const gear=[...Map.groupBy(quote.rows,r=>r.equipment.map(t=>t.id).sort().join('|')+'/'+r.stance.id).values()]
+      .map(gg=>gg[0].equipment.map(t=>t.name).join(', ')+' ('+gg[0].stance.name+': '+gg.map(t=>t.enemy.name).join(', ')+')').join('; ');
+    add('Prepare dedicated Trout reserve',cook,{amount:manualFood,seconds:cookQuote.seconds+fishQuote.seconds,
+      note:'Fish '+rawNeeded+' Raw Trout at Pebble Bank (expected fishing and cooking rates); cook until the full reserve is in your bank. Separate from Kuren’s reserve.'});
+    if(needSeeds)add('Pickpocket for Sporlyle seeds',npc,{target:seed,amount:needSeeds,seconds:secondsSeed,
+      note:'Supervise every attempt. Start at full HP with at least 500 max HP, keep HP above 100 before another action, and pause to heal with Trout. Count only successful drops; stop once '+needSeeds+' new seeds are in the bank. Budget models 99.9% completion, not a guarantee; replenish food or rethink if modifiers, damage or healing differ.'});
+    add('Grow watered Sporlyle Herb',crop,{target:herb,amount:totalBottles-heldHerbs,seconds:farmH*3600+3*plants,
+      extra:{passiveGrowthSeconds:farmH*3600},note:'Plant '+plants+' times across ten herb plots. Water and replant immediately at harvest; each wave takes seven hours. Run the next combat and crafting steps during growth. Do not begin brewing until harvested; check actual output.'});
+    add('Earn Slayer Coins for Blood Essence',quote.master,{target:shop,amount:229200,seconds:quote.seconds,
+      note:'First fish '+quote.rawCount+' Raw Trout and cook '+quote.reserve+' Trout as a separate reserve. Complete Kuren assignments across all ten targets with no rerolls, and buy 4,584 Blood Essence. Monitor HP and refill meals if needed. Assignment time is modeled. Tested setups: '+gear+'.'});
+    add('Collect guaranteed Big Bones',enemy,{target:bones,amount:targetBones,seconds:z.time,
+      note:'Corrupted Farmlands: use Slash and Dragon Dagger with a separate 30-Trout reserve. Fight until the full bone count is banked; monitor HP.'});
+    add('Smelt Glass and buy Pack of Vials',glass,{target:vial,amount:packs,seconds:glassNeeded*glassQuote.seconds,
+      note:'Buy '+glassNeeded+' Bucket of Sand for '+sandGold+' GP, smelt '+glassNeeded+' Molten Glass, and redeem '+packs+' packs. Reserve '+totalBottles+' vials for this task.'});
+    if(numP1)add('Brew prerequisite Super Prayer Potion',p1,{target:potion,amount:numP1,seconds:brewTime(numP1),
+      note:'Use this first batch to reach 20,000 Potency 1 Super Prayer Potions brewed on the in-game historical counter. Existing bank items alone do not prove the counter. Verify Potency 2 is unlocked before switching.'});
+    add('Brew Super Prayer Potion',potion,{target:owner,amount:275000,seconds:brew,
+      extra:{goal},note:'After all harvests and supplies are ready, brew until the guild counter reaches its target. Budget is 4,584 bottles in one continuous recipe; no doubling or preservation credit. Check the counter and claim the milestone.'});
+    for(const [item,cost] of [[seed.id,Math.min(plants*2,Math.floor(qty(stock,seed.id)))],[herb.id,heldHerbs],[bones.id,heldBones]])
+      stock.set(item,Math.max(0,qty(stock,item)-cost));
+    addStock(herb.id,Math.max(0,47*plants+heldHerbs-totalBottles));
+    wallet.set(n('GoldPieces'),qty(wallet,n('GoldPieces'))-sandGold);
+    state++;
+    return true;
+  }
+
+  const fundedLeatherTasks=new Set();
+  function quoteFundedLeather(owner,goal,count){
+    const n=namespaced, id=bare(owner.id), g=goal.Data;
+    if(String(payload.build)!=='27079290'||!['CraftingTask42','CraftingTask43'].includes(id)||
+      bare(goal.Type)!=='ArtisanCreateRecipe'||g.Component?.Entity!==n('Crafting')||g.Component?.Component!=='Action'||
+      g.Subcategory!==n('CraftingLeatherGear')||g.Category||g.Recipe||g.Conditions?.length||g.UseOutputQuantity||
+      owner.data.TriggerGoal||owner.data.ConditionGoal||
+      (id==='CraftingTask42'?(g.MaxProgress!==250||owner.data.LinkedTask||![248,250].includes(count)):
+        (g.MaxProgress!==1500||owner.data.LinkedTask!==n('CraftingTask42')||count!==1250||!fundedLeatherTasks.has(n('CraftingTask42')))))return false;
+    const ready=x=>!!x&&completionRouteGates(x).every(a=>a.some(r=>test(r,x)));
+    const get=(type,id)=>publicNode(type,id);
+    const cow=get('HuntingAnimal','WildCow'), chicken=get('HuntingAnimal','WildChicken'),
+      loc=get('HuntingLocation','Bushlands'), tool=get('HuntingTool','TrackingStick'),
+      tan=get('ArtisanRecipe','Leather'), vam=get('ArtisanRecipe','LeatherVambraces'),
+      snare=get('ArtisanRecipe','BasicSnare'), string=get('ArtisanRecipe','String'),
+      flax=get('WoodcuttingRecipe','FlaxBush'), amber=get('WoodcuttingRecipe','AmbervineBush'), rock=get('MiningRecipe','Stone');
+    const simple=m=>m&&!m.Condition&&!m.FromContext&&!m.Scaling;
+    const config=(a,min,max,exp)=>{const d=a?.data;return d&&!d.IsScarySpider&&d.Location===loc?.id&&d.Tool===tool?.id&&
+      d.TrapType===n('Snare')&&d.BaseMinTrackingSteps===3&&d.BaseMaxTrackingSteps===6&&
+      d.BaseMinTrackInterval===min&&d.BaseMaxTrackInterval===max&&d.BaseMinTrapInterval===7000&&d.BaseMaxTrapInterval===11000&&
+      d.BaseTrackSuccessChance===.5&&d.BaseTrapSuccessChance===.4&&d.BaseExperience===exp};
+    const recipe=(r,need,product,quantity)=>r?.data.Products?.length===1&&r.data.Products[0].Item===n(product)&&
+      r.data.Products[0].Quantity===quantity&&r.data.Products[0].Chance===1&&
+      inputs(r).Items?.length===Object.keys(need).length&&!inputs(r).Currencies?.length&&
+      inputs(r).Items.every(i=>need[bare(i.Item)]===i.Quantity)&&
+      recipeCost(r,1).cost.Items?.every(i=>need[bare(i.Item)]===i.Quantity);
+    if(![loc,tool,tan,vam].every(ready)||loc.data.BaseSurveyInterval!==4000||!config(cow,5000,9000,108)||
+      !cow.data.Products?.some(x=>x.Item===n('Cowhide')&&x.Quantity===6&&x.Chance===1)||
+      !guildMatchesCraft(goal,vam)||!recipe(tan,{Cowhide:1},'Leather',2)||!recipe(vam,{Leather:1},'LeatherVambraces',1)||
+      actionStats(tan).seconds!==2||actionStats(vam).seconds!==4||qty(stock,n('Cowhide'))||qty(stock,n('Leather')))return false;
+    const modifiers=(x)=>Object.entries(bonusesFor(x,'Hunting')).every(([k,v])=>!v||
+      ['PercentXPGained','FlatTrappingSuccessChance'].includes(k)&&v>=0);
+    if(!modifiers(cow))return false;
+    const hide=Math.ceil(count/2), cows=Math.ceil(hide/6);
+    const trapless=ready(cow)&&cow.data.EnableTrapless&&cow.data.TraplessRequirements?.length&&
+      cow.data.TraplessRequirements.every(r=>test(r,cow))&&cow.data.TraplessBonuses?.length===1&&
+      simple(cow.data.TraplessBonuses[0])&&cow.data.TraplessBonuses[0].Stat.Name==='FlatTrappingSuccessChance'&&
+      cow.data.TraplessBonuses[0].Value===.15;
+    const catchExpected=(target,p,multiple)=>{const d=target.data,unit=(d.BaseMinTrackInterval+d.BaseMaxTrackInterval)/2000;
+      return {mean:7+4.5*unit+multiple*9+(multiple-1)*3*unit, discovery:(24-4.5)*unit};};
+    let supply=null, chickenCount=0, chickenSeconds=0, cowSeconds;
+    if(trapless){
+      const q=catchExpected(cow,.55,1/.55);
+      cowSeconds=q.mean*cows+q.discovery;
+    }else{
+      // Budget both hunts together, including the level-5 unlock and materials.
+      // The base 40% chance is a conservative lower bound when failures add 2 percentage points.
+      const cap=get('Item','BasicSnare')?.data.Capabilities?.[n('HuntingTrap')];
+      const crafting3=x=>x&&completionRouteGates(x).every(a=>a.some(r=>test(r,x)||
+        bare(r.Type)==='Level'&&r.Data.Component?.Entity===n('Crafting')&&r.Data.Level===3));
+      if(![snare,string].every(crafting3)||![flax,amber,rock].every(ready)||!cap||cap.TrapType!==n('Snare')||
+        cap.TrapBonuses?.length||cap.FailBonuses?.length!==1||!simple(cap.FailBonuses[0])||
+        cap.FailBonuses[0].Stat.Name!=='FlatTrappingSuccessChance'||cap.FailBonuses[0].Value!==.02||
+        !recipe(snare,{Stone:1,Stick:2,String:3},'BasicSnare',1)||!recipe(string,{Flax:1},'String',3)||
+        flax.data.BaseMaxHealth!==2||flax.data.Product?.Item!==n('Flax')||flax.data.Product.Quantity!==1||
+        amber.data.BaseMaxHealth!==2||!amber.data.RandomProductsPerHit?.some(x=>x.Item===n('Stick')&&x.Quantity===1&&x.Chance===.5)||
+        rock.data.Product?.Item!==n('Stone')||rock.data.Product.Quantity!==1)return false;
+      if(!ready(cow)){
+        if(![1,2,3,4].includes(level('Hunting'))||thresholds[5]!==388||!ready(chicken)||!config(chicken,4000,6000,80)||!modifiers(chicken)||
+          !completionRouteGates(cow).every(a=>a.some(r=>test(r,cow)||bare(r.Type)==='Level'&&
+            r.Data.Component?.Entity===n('Hunting')&&r.Data.Level===5)))return false;
+        // If the independently funded first block unlocks cows, don't charge the
+        // same bootstrap again. Never add unspent loot or levels to other objectives.
+        if(!fundedLeatherTasks.has(n('CraftingTask42'))){
+          chickenCount=Math.ceil(Math.max(0,thresholds[5]-qty(xp,'Hunting'))/80);
+          if(!Number.isSafeInteger(chickenCount)||chickenCount<1||chickenCount>5)return false;
+        }
+      }
+      const source=(item,amount,node,kind)=>{
+        const i=get('Item',item);
+        const src=candidatesFor(i?.id,null).filter(x=>x.node===node&&x.method?.roll===kind);
+        const quote=src.length===1&&itemOption(i,amount,null,new Set(),src[0]);
+        return quote?.seconds>0?quote.seconds:null;
+      };
+      const attempts=reserveActions(cows+chickenCount,.4,1/1000)+cows+chickenCount-1;
+      const stickHits=reserveActions(attempts*2,.5,1/1000)+2*attempts-1;
+      if(!(attempts>0&&stickHits>0))return false;
+      const bow=get('ArtisanRecipe','Bowstring'), needsCraft3=(!ready(snare)||!ready(string))&&!fundedLeatherTasks.has(n('CraftingTask42'));
+      const prepCraft3=needsCraft3?Math.ceil(Math.max(0,thresholds[3]-qty(xp,'Crafting'))/2):0;
+      if(needsCraft3&&(!ready(bow)||!recipe(bow,{Flax:1},'Bowstring',1)||
+        actionStats(bow).seconds!==2||actionStats(bow).earned<2||!(prepCraft3>0&&prepCraft3<=100)))return false;
+      const rawFlax=source('Flax',attempts+prepCraft3,flax,'Product');
+      const stone=source('Stone',attempts,rock,'Product');
+      if(!(rawFlax>0&&stone>0&&actionStats(snare).seconds===2&&actionStats(string).seconds===2&&
+        amber.data.BaseInterval===1000&&!Object.values(bonusesFor(amber,'Woodcutting')).some(v=>v<0)))return false;
+      const steps=(target,count)=>{
+        let retry=0;
+        for(let k=0,tail=1;tail>1e-14;k++){retry+=tail;tail*=1-Math.min(1,.4+.02*k);}
+        const q=catchExpected(target,.4,retry);
+        return count*(q.mean)+q.discovery;
+      };
+      cowSeconds=steps(cow,cows);
+      chickenSeconds=chickenCount?steps(chicken,chickenCount):0;
+      supply={attempts,stickHits,prepCraft3,seconds:stickHits+rawFlax+stone+attempts*4+2*prepCraft3};
+    }
+    if(!(cowSeconds>0))return false;
+    if(supply)add('Craft a dedicated Basic Snare reserve',snare,{amount:supply.attempts,seconds:supply.seconds,
+      note:'Collect '+2*supply.attempts+' Stick from Ambervine Bush, '+supply.attempts+
+       ' Flax '+(supply.prepCraft3?'plus '+supply.prepCraft3+' Flax for Bowstring to reach Crafting 3, ':'and ')+
+       supply.attempts+' Stone. Craft String, then the listed snares. The stick/attempt reserve is probabilistic; restock only if needed.'});
+    if(chickenCount)add('Unlock Wild Cow at Hunting 5',chicken,{amount:chickenCount,seconds:chickenSeconds,
+      note:'Use Tracking Stick and Basic Snares; stop when Hunting reaches level 5.'});
+    add('Catch Wild Cow for a separate Cowhide reserve',cow,{target:get('Item','Cowhide'),amount:cows,seconds:cowSeconds,
+      note:'Use Tracking Stick '+(trapless?'with Trapless and no bait':'with Basic Snares and no bait')+
+        '. Each capture yields six Cowhide; stop when you have '+hide+'.'});
+    add('Tan Cowhide for this Guild task',tan,{target:get('Item','Leather'),amount:hide,seconds:hide*2,
+      note:'Tan '+hide+' Cowhide for '+2*hide+' Leather.'});
+    add('Complete objective',vam,{target:owner,amount:count,seconds:count*4,extra:{goal,count,fundedLeather:true},
+      note:(id==='CraftingTask43'?'Verify the predecessor’s 250 progress carried over before starting. ':'')+
+      'Craft Leather Vambraces until the in-game counter reaches '+g.MaxProgress+'.'});
+    fundedLeatherTasks.add(owner.id);
+    return true;
+  }
+
   function guild(row) {
     const {node,skill}=row;
     if (memo('guild',row)||running.has(node.key)) return;
@@ -6638,7 +6859,9 @@ function reserveActions(hits,p,missBudget) {
       const credited=Math.min(maximum,Math.max(saved+tracked,linkedProgress,modeled));
       // Earlier simulated objectives already account for repeated batches; do not subtract them twice.
       const directCredit=cumulative&&credited===0;
-      const complete=objective(node,goal,maximum-credited,directCredit);
+      const scopedP2=p2AllA(node,goal,maximum-credited);
+      const scopedLeather=!scopedP2&&quoteFundedLeather(node,goal,maximum-credited);
+      const complete=scopedP2||(!scopedLeather&&objective(node,goal,maximum-credited,directCredit));
       measuredGoal=Boolean(complete);
       if(complete){
         guildProgressByTask.set(node.id,maximum);
