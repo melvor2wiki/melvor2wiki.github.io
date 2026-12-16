@@ -226,7 +226,7 @@ function wikiSaveFarmingPlots(reader) {
 function wikiSaveParse(bytes) {
   const r = new WikiSaveReader(bytes), version = r.i32();
   // v33 appends an Astrology minimap preference after the progression fields.
-  if (version !== 31 && version !== 32 && version !== 33) throw new Error('Unsupported save version');
+  if (version !== 31 && version !== 32 && version !== 33 && version !== 34) throw new Error('Unsupported save version');
   r.take(16); // Character ID is deliberately discarded.
   const character=r.str(), mode=r.str(), ticks=r.i64() & 0x3fffffffffffffffn;
   const activeSkill=r.str(); r.str();
@@ -272,7 +272,7 @@ function wikiSaveParse(bytes) {
   save.thieving = component('Thieving','LootHistory',row => wikiSaveLootHistory(row,true),new Map());
   save.quests = component('Quests','Quests',wikiSaveQuest,new Map());
   save.astrology = component('Astrology','Action',wikiSaveAstrology,new Map());
-  save.farmingPlots = version===33?component('Farming','Passive',wikiSaveFarmingPlots,new Set()):new Set();
+  save.farmingPlots = version>=33?component('Farming','Passive',wikiSaveFarmingPlots,new Set()):new Set();
   save.slayer = component('Slayer','Tasks',row => row.entries(r => {
     const id = r.str(), m = r.region(), target = m.optional();
     return [id,{target,length:m.i32(),progress:m.i32(),extended:m.bool(),auto:m.bool(),
