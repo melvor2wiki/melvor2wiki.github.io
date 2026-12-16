@@ -266,6 +266,15 @@ app = app.replace('"Sell Price per Unit", "Base Chance"], entries.map',
 start = app.index('function publicDetail(')
 end = app.index('function publicGuides(', start)
 detail = app[start:end]
+technique_anchor = '  const d=n.data;'
+assert detail.count(technique_anchor) == 1, 'Unexpected detail renderer'
+detail = detail.replace(technique_anchor, technique_anchor + '''
+  if(n.type==='AgilityTechnique' && d.DifficultyMetBonuses?.length){
+    const effects=wikiAllBonusText(d.DifficultyMetBonuses,n);
+    if(effects)out+=wikiSection('technique-bonus','Technique Bonus',
+      '<p>Applies to obstacles that use this technique when its level meets or exceeds the obstacle difficulty.</p>'+effects);
+  }
+''', 1)
 detail = detail.replace('n=publicCanonical(n);', 'n=publicCanonical(n);\n  if(astrologyDetail(n)||catalogDetail(n))return true;',1)
 detail = detail.replace('let out=publicHead(n);', "let out=n.type==='HuntingAnimal'?huntingAnimalSetup(n):'';")
 detail = re.sub(r"  const req=requirements\(n\);[^\n]*\n\s*if\(d\.BaseExperience[^\n]*\n", '', detail, count=1)
