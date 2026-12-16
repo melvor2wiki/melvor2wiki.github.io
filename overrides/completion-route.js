@@ -6830,6 +6830,117 @@ function reserveActions(hits,p,missBudget) {
     return true;
   }
 
+  // Price a dedicated material chain without granting XP, loot or Guild rank
+  // elsewhere. This keeps existing ingredient reservations intact.
+  const paidHardElk=new Set();
+  function quoteHardElk(owner,goal,count,deferred=false){
+    const n=namespaced, id=bare(owner.id), g=goal.Data;
+    const chain={CraftingTask57:[80,80,null],CraftingTask58:[400,320,'CraftingTask57'],CraftingTask59:[2000,1600,'CraftingTask58'],
+      CraftingTask60:[80,80,null],CraftingTask61:[400,320,'CraftingTask60'],CraftingTask62:[2000,1600,'CraftingTask61'],
+      CraftingTask63:[4000,2000,'CraftingTask62'],CraftingTask85:[4000,2000,'CraftingTask59'],CraftingTask86:[12000,8000,'CraftingTask63']};
+    const entry=chain[id], studded=/CraftingTask(?:6[0-3]|86)$/.test(id);
+    const model=studded?'StuddedElkLeatherVambraces':'HardElkLeatherVambraces', per=studded?2:4, craftSeconds=studded?16:14;
+    if(!deferred||String(payload.build)!=='27079290'||!entry||goal.Type!==n('ArtisanCreateRecipe')||
+       g.Component?.Entity!==n('Crafting')||g.Component?.Component!=='Action'||g.Subcategory!==n(studded?'CraftingStuddedElkLeatherGear':'CraftingHardElkLeatherGear')||
+       g.Category||g.Recipe||g.Conditions?.length||g.UseOutputQuantity||owner.data.ConditionGoal||owner.data.TriggerGoal||
+       g.MaxProgress!==entry[0]||count!==entry[1]||
+       (entry[2]?owner.data.LinkedTask!==n(entry[2])||!paidHardElk.has(n(entry[2])):owner.data.LinkedTask))return false;
+    const get=(type,id)=>publicNode(type,id), ready=x=>!!x&&completionRouteGates(x).every(r=>r.some(q=>test(q,x)));
+    const cow=get('HuntingAnimal','WildCow'), elk=get('HuntingAnimal','WildElk'), snare=get('ArtisanRecipe','BasicSnare'),
+      string=get('ArtisanRecipe','String'), tan=get('ArtisanRecipe','ElkLeather'), vam=get('ArtisanRecipe',model),
+      flax=get('WoodcuttingRecipe','FlaxBush'), amber=get('WoodcuttingRecipe','AmbervineBush'), rock=get('MiningRecipe','Stone');
+    const f=(recipe,ingredients,output,quantity,duration)=>{
+      const rows=inputs(recipe).Items||[], adjusted=recipeCost(recipe,1).cost;
+      return actionStats(recipe).seconds===duration&&rows.length===Object.keys(ingredients).length&&
+        !inputs(recipe).Currencies?.length&&!adjusted.Currencies?.length&&
+        adjusted.Items?.length===rows.length&&rows.every(x=>x.Quantity===ingredients[bare(x.Item)])&&
+        adjusted.Items.every(x=>x.Quantity===ingredients[bare(x.Item)])&&recipe.data.Products?.length===1&&
+        recipe.data.Products[0].Item===n(output)&&recipe.data.Products[0].Quantity===quantity&&recipe.data.Products[0].Chance===1;
+    };
+    if(![cow,elk,snare,string,tan,vam,flax,amber,rock].every(ready)||!guildMatchesCraft(goal,vam)||
+      !f(tan,{Cowhide:1,ElkHide:2},'ElkLeather',2,2)||
+      !f(vam,studded?{ElkLeather:2,AdamantiteBar:1}:{ElkLeather:4},model,1,craftSeconds)||
+      !f(snare,{Stone:1,Stick:2,String:3},'BasicSnare',1,2)||
+      !f(string,{Flax:1},'String',3,2))return false;
+    const data=get('Item','BasicSnare').data.Capabilities?.[n('HuntingTrap')], boost=data?.FailBonuses?.[0];
+    if(data?.TrapType!==n('Snare')||data.TrapBonuses?.length||data.FailBonuses?.length!==1||
+      boost.Stat?.Name!=='FlatTrappingSuccessChance'||boost.Value!==.02||boost.Condition||boost.FromContext||boost.Scaling)return false;
+    const animal=(x,locId,toolId,item,yieldCount,witness)=>{
+      const h=x.data, loc=get('HuntingLocation',locId), tool=get('HuntingTool',toolId);
+      if(![loc,tool].every(ready)||h.Location!==loc.id||h.Tool!==tool.id||loc.data.BaseSurveyInterval!==4000||
+        h.IsScarySpider||h.TrapType!==n('Snare')||h.BaseTrackSuccessChance!==.5||h.BaseTrapSuccessChance!==.4||
+        !h.Products?.some(z=>z.Item===n(item)&&z.Quantity===yieldCount&&z.Chance===1)||
+        ['BaseMinTrackingSteps','BaseMaxTrackingSteps','BaseMinTrackInterval','BaseMaxTrackInterval','BaseMinTrapInterval','BaseMaxTrapInterval']
+          .some((key,i)=>h[key]!==witness[i])||
+        Object.entries(bonusesFor(x,'Hunting')).some(([key,v])=>v&&
+          !((['PercentXPGained','FlatTrappingSuccessChance','DoublingChance','TrappingReattemptChance'].includes(key)&&v>0)||
+            key==='PercentSurveyInterval'&&v<0&&v>=-1)))return null;
+      // Trace model uses a guaranteed third survey, retry bonus, and full
+      // minimum retracking after each failed trap; no bait or equipment boost.
+      const b=h.TraplessBonuses?.[0];
+      const trapless=deferred&&h.EnableTrapless&&h.TraplessRequirements?.length===2&&
+        h.TraplessRequirements.every(req=>test(req,x))&&h.TraplessBonuses?.length===1&&
+        b.Stat?.Name==='FlatTrappingSuccessChance'&&b.Value===.15&&!b.Condition&&!b.FromContext&&!b.Scaling;
+      if(deferred&&!trapless)return null;
+      let attempts=trapless?1/.55:0;
+      if(!trapless)for(let k=0,tail=1;tail>1e-14;k++){attempts+=tail;tail*=1-Math.min(1,.4+.02*k);}
+      const meanSteps=(witness[0]+witness[1])/2, track=(witness[2]+witness[3])/2000, trap=(witness[4]+witness[5])/2000;
+      return {node:x,tool,item:get('Item',item),yieldCount,trapless,mean:7+meanSteps*track+attempts*trap+(attempts-1)*witness[0]*track,
+        discovery:Math.max(0,4*witness[1]-meanSteps)*track};
+    };
+    const cw=animal(cow,'Bushlands','TrackingStick','Cowhide',6,[3,6,5000,9000,7000,11000]),
+      ek=animal(elk,'Steppes','AnimalWhistle','ElkHide',4,[5,8,7000,10000,9000,13000]);
+    if(!cw||!ek||!deferred&&(amber.data.BaseInterval!==1000||amber.data.BaseMaxHealth!==2||
+      !amber.data.RandomProductsPerHit?.some(x=>x.Item===n('Stick')&&x.Quantity===1&&x.Chance===.5)||
+      Object.values(bonusesFor(amber,'Woodcutting')).some(v=>v<0)))return false;
+    const tanning=count*per/2;
+    const neededCow=tanning, neededElk=tanning*2;
+    const cows=Math.ceil(neededCow/cw.yieldCount), elks=Math.ceil(neededElk/ek.yieldCount);
+    const hits=(cw.trapless?0:cows)+(ek.trapless?0:elks), reserve=hits?reserveActions(hits,.4,.001)+hits-1:0;
+    const stickHits=reserve?reserveActions(2*reserve,.5,.001)+2*reserve-1:0;
+    if(!Number.isSafeInteger(reserve)||!Number.isSafeInteger(stickHits)||reserve<hits||stickHits<2*reserve)return false;
+    const product=(id,qty,x)=>{
+      if(!qty)return 0;
+      const item=get('Item',id), cand=candidatesFor(item.id,null).filter(a=>a.node===x&&a.method?.roll==='Product');
+      const out=cand.length===1&&itemOption(item,qty,null,new Set(),cand[0]);
+      return out?.seconds>0&&Number.isFinite(out.seconds)?out.seconds:null;
+    };
+    const ft=product('Flax',reserve,flax), st=product('Stone',reserve,rock);
+    if(ft==null||st==null)return false;
+    let smelt=null, ore=null, coal=null, metalTime=null;
+    if(studded){
+      smelt=get('ArtisanRecipe','AdamantiteBar'); ore=get('MiningRecipe','AdamantiteOre'); coal=get('MiningRecipe','Coal');
+      if(![smelt,ore,coal].every(ready)||smelt.data.BaseInterval!==2500||smelt.data.Steps!==1||
+        ![2,2.5].includes(actionStats(smelt).seconds)||
+        !f(smelt,{AdamantiteOre:1,Coal:4},'AdamantiteBar',1,actionStats(smelt).seconds)||
+        ore.data.Product?.Item!==n('AdamantiteOre')||ore.data.Product.Quantity!==1||ore.data.BaseProductChance!==.125||
+        coal.data.Product?.Item!==n('Coal')||coal.data.Product.Quantity!==1||coal.data.BaseProductChance!==.33)return false;
+      const oreSec=product('AdamantiteOre',count,ore), coalSec=product('Coal',4*count,coal);
+      if(oreSec==null||coalSec==null)return false;
+      metalTime={oreSec,coalSec,smeltSec:count*actionStats(smelt).seconds};
+    }
+    if(reserve)add('Craft a separate Basic Snare reserve',snare,{amount:reserve,seconds:reserve*4+stickHits+ft+st,
+      note:'Gather '+(2*reserve)+' Stick from Ambervine Bush, '+reserve+' Flax, and '+reserve+
+        ' Stone. Craft String, then Basic Snares. The reserve is probabilistic; replenish if needed.'});
+    for(const [plan,number,needed] of [[cw,cows,neededCow],[ek,elks,neededElk]])if(number)add('Hunt '+plan.node.name+' for '+plan.item.name,plan.node,{
+      target:plan.item,amount:number,seconds:number*plan.mean+plan.discovery,
+      note:'Use '+plan.tool.name+(plan.trapless?' in trapless mode':' and Basic Snares')+', without bait. Each capture gives at least '+plan.yieldCount+
+        '; stop when this batch has '+needed+' '+plan.item.name+'.'});
+    if(tanning)add('Tan the Elk Leather for this task',tan,{target:get('Item','ElkLeather'),amount:tanning,seconds:tanning*2,
+      note:'Use '+tanning+' Cowhide and '+2*tanning+' Elk Hide to tan '+2*tanning+' Elk Leather.'});
+    if(metalTime){
+      add('Mine Adamantite Ore',ore,{target:get('Item','AdamantiteOre'),amount:count,seconds:metalTime.oreSec});
+      add('Mine Coal for Adamantite',coal,{target:get('Item','Coal'),amount:4*count,seconds:metalTime.coalSec});
+      add('Smelt Adamantite Bars for studs',smelt,{target:get('Item','AdamantiteBar'),amount:count,seconds:metalTime.smeltSec,
+        note:'Smelt '+count+' Adamantite Bars using '+count+' Adamantite Ore and '+4*count+' Coal.'});
+    }
+    add('Complete objective',vam,{target:owner,amount:count,seconds:count*craftSeconds,extra:{goal,count,fundedHardElk:true},
+      note:(entry[2]?'Confirm '+(entry[0]-count)+' already counted from the linked predecessor. ':'')+
+        'Craft until the Guild counter reaches '+entry[0]+'.'});
+    paidHardElk.add(owner.id);
+    return true;
+  }
+
   function guild(row) {
     const {node,skill}=row;
     if (memo('guild',row)||running.has(node.key)) return;
@@ -6861,7 +6972,8 @@ function reserveActions(hits,p,missBudget) {
       const directCredit=cumulative&&credited===0;
       const scopedP2=p2AllA(node,goal,maximum-credited);
       const scopedLeather=!scopedP2&&quoteFundedLeather(node,goal,maximum-credited);
-      const complete=scopedP2||(!scopedLeather&&objective(node,goal,maximum-credited,directCredit));
+      const scopedHardElk=!scopedP2&&!scopedLeather&&quoteHardElk(node,goal,maximum-credited);
+      const complete=scopedP2||(!scopedLeather&&!scopedHardElk&&objective(node,goal,maximum-credited,directCredit));
       measuredGoal=Boolean(complete);
       if(complete){
         guildProgressByTask.set(node.id,maximum);
@@ -7275,9 +7387,57 @@ function reserveActions(hits,p,missBudget) {
     if(candidates.size){
       const move=new Set(candidates.values()), ordered=steps.filter(s=>move.has(s));
       for(let i=steps.length-1;i>=0;i--)if(move.has(steps[i]))steps.splice(i,1);
-      steps.push(...ordered.map(row=>({...row,phase:'Mastery Guild',
-        note:'Complete this objective now that its Crafting recipes are unlocked. Follow the in-game counter; gathering and crafting time are not estimated yet.'})));
+      for(const row of ordered){
+        const prevPhase=phase,prevGuild=activeGuild;
+        const mark=steps.length;
+        phase='Mastery Guild'; activeGuild=row.guildTask;
+        const paid=!row.context&&row.seconds===null&&row.node===row.guildTask&&
+          row.extra?.goal===row.guildTask.data.Goal&&quoteHardElk(row.guildTask,row.extra.goal,row.extra.count,true);
+        phase=prevPhase; activeGuild=prevGuild;
+        if(paid){
+          if(steps.length<=mark)throw new Error('Empty funded deferred Crafting objective');
+          unknown--;
+        }else steps.push({...row,phase:'Mastery Guild',
+          note:'Complete this objective now that its Crafting recipes are unlocked. Follow the in-game counter; gathering and crafting time are not estimated yet.'});
+      }
       steps.forEach((s,i)=>s.number=i+1);
+    }
+  }
+
+  // Quote an untouched chain after already-planned Hunting and Strength training.
+  // Trapless is faster than paying for an early Basic Snare reserve; no earlier
+  // XP, rank, unlock or inventory is granted by reordering these estimates.
+  if(!save&&String(payload.build)==='27079290')for(const chain of [
+    ['CraftingTask57','CraftingTask58','CraftingTask59','CraftingTask85'],
+    ['CraftingTask60','CraftingTask61','CraftingTask62','CraftingTask63','CraftingTask86']
+  ]){
+    const ids=chain.map(namespaced);
+    if(ids.every(id=>!paidHardElk.has(id))){
+      const matching=ids.map(id=>steps.filter(row=>row.guildTask?.id===id));
+      const old=matching.map(set=>set[0]);
+      const guarded=matching.every((set,i)=>set.length===1&&old[i].seconds===null&&
+        old[i].action==='Complete objective'&&!old[i].context&&old[i].node===old[i].guildTask&&
+        old[i].phase==='Pre-Guild training'&&old[i].extra?.goal===old[i].guildTask.data.Goal&&
+        (i===0?!old[i].guildTask.data.LinkedTask:old[i].guildTask.data.LinkedTask===ids[i-1]));
+      const references=(byGroup.get('guild')||[]).filter(x=>ids.includes(x.node.data.LinkedTask));
+      if(guarded&&references.every(x=>ids.includes(x.node.id))){
+        const start=steps.length, prev=phase, owner=activeGuild;
+        phase='Mastery Guild';
+        const complete=old.every(row=>{
+          activeGuild=row.guildTask;
+          return quoteHardElk(row.guildTask,row.extra.goal,row.extra.count,true);
+        });
+        phase=prev; activeGuild=owner;
+        if(complete){
+          const strip=new Set(old);
+          for(let i=start-1;i>=0;i--)if(strip.has(steps[i]))steps.splice(i,1);
+          unknown-=old.length;
+          steps.forEach((step,i)=>step.number=i+1);
+        }else{
+          steps.splice(start);
+          for(const id of ids)paidHardElk.delete(id);
+        }
+      }
     }
   }
 
