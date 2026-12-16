@@ -1207,6 +1207,30 @@ function* completionRoutePlan(save,profile,done,priority) {
           state++;return;
         }
       }
+      if(target&&save&&d.Level===40&&
+        ((bare(d.Technique)==='Climbing'&&bare(activeGuild?.id||'')==='FletchingTask37')||
+         (bare(d.Technique)==='Jumping'&&bare(activeGuild?.id||'')==='BeastcraftingTask49'))){
+        const choice=[0,0.08,0.16,0.3,0.6].flatMap(risk=>{
+          const plan=auditTechniqueTraining(d.Technique,d.Level,risk);
+          const meals=plan&&agilityTrainingMeals(plan.rows.reduce((sum,q)=>sum+q.damage,0),
+            Math.max(...plan.rows.map(q=>q.maxHit)),plan.rows.reduce((sum,q)=>sum+q.failures,0));
+          return plan&&meals?[{plan,meals,seconds:plan.seconds+meals.seconds,risk}]:[];
+        }).sort((a,b)=>a.seconds-b.seconds||a.risk-b.risk)[0];
+        if(choice){
+          const {plan,meals}=choice;
+          add('Train '+target.name+' to '+d.Level,target,{target:plan.rows[0].course,seconds:plan.seconds+meals.seconds,
+            extra:{skill:'Agility',auditedTechniquePlan:plan.rows.map(q=>({path:q.path,amount:q.count,seconds:q.seconds})),
+              preparation:meals.reserve?{food:meals.meal,meals:meals.reserve,raw:meals.raw,rawCount:meals.rawCount,
+                source:meals.spot,seconds:meals.seconds}:null},
+            note:(meals.reserve?'Fish about '+meals.rawCount+' '+meals.raw.name+' at '+meals.spot.name+
+              ' and cook at least '+meals.reserve+' '+meals.meal.name+'. Start at full HP and heal after each failure; restock if needed. ':'')+
+              plan.rows.map(q=>q.count+' successful runs of '+q.course.name+' Simple Path').join(', ')+
+              '. Use no purchased shortcuts; stop at '+target.name+' '+d.Level+'. Failed attempts are included in the expected time.'});
+          techniqueLevel.set(d.Technique,d.Level);
+          state++;
+          return;
+        }
+      }
       const course=courses[0];
       if(target){
         add('Train '+target.name+' to '+d.Level,target,{target:course,extra:{skill:'Agility'},
@@ -3022,6 +3046,112 @@ function* completionRoutePlan(save,profile,done,priority) {
     return rangedNativeProof=evidenceDigest(evidence(game,types))==="40074:e3a077da";
   };
   let rangedBootProof=0;
+  function agilityTrainingMeals(damage,maxHit,failures) {
+    if(!damage)return {seconds:0,reserve:0};
+    if(!Number.isFinite(damage)||maxHit>=Math.max(10,level('Hitpoints'))*10)return null;
+    const ready=x=>x&&completionRouteGates(x).every(g=>g.some(r=>test(r,x)));
+    const choices=[];
+    for(const stove of byType.get('CookingRecipe')||[]){
+      if(!ready(stove))continue;
+      const costs=inputs(stove), only=costs.Items?.[0];
+      if(costs.Items?.length!==1||costs.Currencies?.length||!only||only.Quantity!==1)continue;
+      const raw=publicNode('Item',only.Item);
+      if(!raw)continue;
+      for(const y of stove.data.Products||[]){
+        const meal=publicNode('Item',y.Item);
+        const hp=meal?.data.Capabilities?.[namespaced('Food')]?.BaseHealing;
+        if(!(hp>0&&ready(meal)))continue;
+        const reserve=Math.ceil(1.25*(damage/hp+failures));
+        const fodder=candidatesFor(meal.id,'Cooking').filter(r=>r.node===stove);
+        if(fodder.length!==1)continue;
+        const cook=itemOption(meal,reserve,'Cooking',new Set(),fodder[0]);
+        const rawCount=Math.ceil(cook?.actions||0);
+        if(!(cook?.seconds>0&&rawCount>0))continue;
+        for(const m of candidatesFor(raw.id,'Fishing')){
+          const spot=m.node;
+          if(spot.type!=='FishingRecipe'||!ready(spot)||inputs(spot).Items?.length||inputs(spot).Currencies?.length)continue;
+          const fish=itemOption(raw,rawCount,'Fishing',new Set(),m);
+          const seconds=(fish?.seconds||0)+cook.seconds+2*reserve;
+          if(fish?.seconds>0&&Number.isFinite(seconds))choices.push({seconds,reserve,rawCount,raw,meal,spot,stove});
+        }
+      }
+    }
+    return choices.sort((a,b)=>a.seconds-b.seconds||a.meal.id.localeCompare(b.meal.id))[0]||null;
+  }
+  function auditTechniqueTraining(tid,target,riskWeight){
+    if(!Number.isInteger(target)||target<2||target>40||String(payload.build)!=='27079290'||!tid)return null;
+    const state=exactTechniqueXP();
+    let xp_=qty(state,tid); const bound=exactTechBounds[target-1], rows=[];
+    const defs=byType.get('AgilityTechnique')||[], n=namespaced;
+    const ready=(node,l,lv)=>node&&completionRouteGates(node).every(group=>group.some(r=>{
+      const t=bare(r.Type), d=r.Data||{};
+      if(t==='Level'&&bare(d.Component?.Entity)==='Agility')return l>=d.Level;
+      if(t==='AgilityTechniqueLevel')return (lv.get(d.Technique)||0)>=d.Level;
+      if(t==='AgilityNumTechniquesLevel')return [...lv.values()].filter(x=>x>=d.Level).length>=d.NumTechniques;
+      if(/^Quest(?:Step|Task)?Active$/.test(t))return false;
+      return test(r,node);
+    }));
+    for(let loop=0;xp_<bound&&loop<400;loop++){
+      const l=level('Agility');
+      const lv=new Map(defs.filter(t=>ready(t,l,new Map())).map(t=>[t.id,exactTechniqueLevel(state,t.id)]));
+      const offers=(byType.get('AgilityCourse')||[]).flatMap(course=>{
+        const location=publicNode('AgilityLocation',course.data.Location);
+        if(!course.data.GivesTechniqueXP||course.data.EntryCost||!ready(location,l,lv)||!ready(course,l,lv))return [];
+        return (course.data.Paths||[]).flatMap(id=>{
+          const p=publicNode('AgilityCoursePath',id);
+          if(!p||!bare(id).endsWith('SimplePath')||!ready(p,l,lv)||
+            !(p.data.BaseExperience>0&&p.data.BaseTechniqueExperience>0))return [];
+          const obs=p.data.Obstacles.map(k=>publicNode('AgilityObstacle',k));
+          const tl=lv.get(tid);
+          if(!(tl>0)||obs.some(o=>!o||o.data.IsTrap||o.data.Technique!==tid||!ready(o,l,lv)))return [];
+          const moments=obs.map(o=>{
+            const x=o.data, b=bonusesFor(o,'Agility');
+            const difficulty=x.Difficulty+(b.FlatObstacleDifficulty||0);
+            for(const t of defs)if((lv.get(t.id)||0)>=difficulty)for(const v of t.data.DifficultyMetBonuses||[]){
+              const sc=v.LocalContext||{};
+              if(v.Condition||v.Scaling||v.FromContext||Object.entries(sc).some(([k,val])=>val&&
+                k!=='Component'&&({Course:course.id,Path:p.id,Location:location.id,Obstacle:o.id,Technique:tid})[k]!==val))continue;
+              const k=v.Stat?.Name; if(k)b[k]=(b[k]||0)+v.Value;
+            }
+            const ms=Math.floor((x.BaseInterval+(b.FlatInterval||0)+(b.GlobalFlatActionInterval||0))*
+              (1+(b.PercentInterval||0)+(b.GlobalPercentActionInterval||0)));
+            const secs=Math.max(1,idleRoundEven(.06*ms))/60;
+            return {chance:Math.pow(.95,Math.max(0,difficulty-tl+1)/2),seconds:secs,
+              damage:x.Damage||0,retry:idleClamp(b.RepeatFailedObstacleChance||0,1),skip:idleClamp(b.SkipObstacleChance||0,1)};
+
+          });
+          const cycle=agilityGuidePathCycle(moments), boost=bonusesFor(p,'Agility');
+          const points=(p.data.BaseExperience+(boost.FlatXPGained||0)+(boost.GlobalFlatXpGained||0))*(1+(boost.PercentXPGained||0)+(boost.GlobalPercentXpGained||0));
+          const techxp=p.data.BaseTechniqueExperience;
+          const maxHit=Math.max(0,...moments.filter(m=>m.chance<1).map(m=>m.damage));
+          if(maxHit>=Math.max(10,level('Hitpoints'))*10)return [];
+          // Use full damage on every failure as a conservative expectation.
+          // Include retry loops and the same one-step skip rule as the timer.
+          const loss=Array(moments.length+2).fill(0), hits=Array(moments.length+2).fill(0);
+          for(let i=moments.length-1;i>=0;i--){
+            const m=moments[i], k=1-(1-m.chance)*m.retry, skip=moments[i+1]?.skip||0;
+            loss[i]=((1-m.chance)*m.damage+m.chance*((1-skip)*loss[i+1]+skip*loss[i+2]))/k;
+            hits[i]=((1-m.chance)*Number(m.damage>0)+m.chance*((1-skip)*hits[i+1]+skip*hits[i+2]))/k;
+          }
+          const damage=cycle?loss[0]/cycle.probability:Infinity, failures=cycle?hits[0]/cycle.probability:Infinity;
+          return cycle&&points>0&&Number.isFinite(damage)?[{course,path:p,technique:tid,tl,points,techxp,damage,failures,maxHit,seconds:cycle.seconds,
+            rate:techxp/(cycle.seconds+riskWeight*(damage+15*failures))}]:[];
+        });
+      }).sort((a,b)=>b.rate-a.rate||a.path.id.localeCompare(b.path.id));
+      if(!offers.length){
+        return null;
+      }
+      const q=offers[0], have=qty(state,q.technique), cap=q.tl<40?Math.ceil((exactTechBounds[q.tl]-have)/q.techxp):Infinity;
+      const count=Math.max(1,Math.min(cap,Math.ceil((bound-xp_)/q.techxp)));
+      if(!Number.isSafeInteger(count)||!(q.seconds>0&&Number.isFinite(q.seconds)))return null;
+      xp_+=count*q.techxp; state.set(q.technique,xp_);
+      const old=rows.at(-1), to=exactTechniqueLevel(state,tid);
+      if(old?.path===q.path){old.count+=count;old.seconds+=count*q.seconds;old.to=to;old.damage+=count*q.damage;old.failures+=count*q.failures;old.maxHit=Math.max(old.maxHit,q.maxHit);}
+      else rows.push({course:q.course,path:q.path,technique:q.technique,from:l,to,count,damage:count*q.damage,failures:count*q.failures,maxHit:q.maxHit,seconds:count*q.seconds});
+    }
+    return xp_>=bound&&rows.length?{rows,seconds:rows.reduce((a,b)=>a+b.seconds,0),techniques:[...state]}:null;
+  }
+
   function train(id,target) {
     const key='train/'+id;
     if (level(id)>=target||running.has(key)) return;
