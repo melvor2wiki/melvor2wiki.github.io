@@ -890,6 +890,8 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     }
 
     await page.goto(base+'combat-simulator/');
+    await require('./combat-throwables.cjs')(page,base);
+    await page.goto(base+'combat-simulator/');
     const opt=page.locator('#combat-optimize');
     assert.equal(await opt.locator('#combat-opt-run').textContent(),'Simulate');
     assert.equal(await opt.locator('#combat-opt-target option').first().textContent(),'All Available');

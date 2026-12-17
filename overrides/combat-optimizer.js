@@ -131,7 +131,7 @@ async function combatOptimizeBuilds(context,xpSkill,progress,active,modelOptions
     const cap=weapon.data.Capabilities['MelvorBase:Weapon'];
     if (!cap) continue;
     const stances=publicNode('WeaponType',cap.Type)?.data.Stances||[];
-    const ammo=cap.RequiredAmmoType?(equipment.get(ammoSlot?.data.FitsType)||[]).filter(item=>
+    const ammo=cap.RequiredAmmoType&&!combatWeaponUsesOwnAmmo(weapon)?(equipment.get(ammoSlot?.data.FitsType)||[]).filter(item=>
       [].concat(cap.RequiredAmmoType).includes(combatEquipCap(item).AmmoType)):[null];
     for (const id of stances) {
       const stance=publicNode('AttackStance',id);

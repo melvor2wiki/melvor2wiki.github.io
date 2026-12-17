@@ -44,6 +44,14 @@ function combatStatModel(rows, levels) {
   return {stats,stat,level,power,protection};
 }
 
+// A thrown weapon supplies its own stack, reserving the separate Ammo slot.
+function combatWeaponUsesOwnAmmo(item) {
+  const caps=item?.data.Capabilities;
+  const equipment=caps?.['MelvorBase:Equipment'], required=caps?.['MelvorBase:Weapon']?.RequiredAmmoType;
+  return !!(equipment?.CanEquipQuantity&&equipment.AmmoType&&
+    equipment.OccupiesSlots?.includes('MelvorBase:Ammo')&&[].concat(required||[]).includes(equipment.AmmoType));
+}
+
 function combatPlannerBuild(input) {
   const equipment = input.equipment.map(item=>item.data.Capabilities['MelvorBase:Equipment']);
   const weapon = input.weapon?.data.Capabilities['MelvorBase:Weapon'];
@@ -55,7 +63,8 @@ function combatPlannerBuild(input) {
     if (affectsSafety) safetyUnknown.add(note);
   };
   if (!weapon || !style) return {invalid:['Select a weapon and one of its stances.']};
-  const ammo = input.equipment.find(item=>item.data.Capabilities['MelvorBase:Equipment'].Type==='MelvorBase:Ammo');
+  const ammo = combatWeaponUsesOwnAmmo(input.weapon)?input.weapon:
+    input.equipment.find(item=>item.data.Capabilities['MelvorBase:Equipment'].Type==='MelvorBase:Ammo');
   const ammoId=ammo?.data.Capabilities['MelvorBase:Equipment'].AmmoType;
   const ammoRule=weapon.RequiredAmmoType;
   if (ammoRule && ![].concat(ammoRule).includes(ammoId)) invalid.push('Equip the ammunition this weapon requires.');

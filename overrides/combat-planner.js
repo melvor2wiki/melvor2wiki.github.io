@@ -93,11 +93,12 @@ function combatGearPicker(select, imageFor) {
   });
   return () => {
     const selected=select.selectedOptions[0];
-    label.textContent=selected?.textContent||'None';
+    label.textContent=select.disabled&&select.name==='Ammo'?'Uses weapon stack':selected?.textContent||'None';
     trigger.title=name+': '+label.textContent;
     trigger.toggleAttribute('data-empty',!select.value);
     trigger.setAttribute('aria-label',name+': '+label.textContent);
-    trigger.disabled=!select.options.length;
+    trigger.disabled=select.disabled||!select.options.length;
+    if(trigger.disabled&&!popup.hidden)close();
     thumbnail(icon,select.value);
     if (!popup.hidden) {
       for(const row of list.children) thumbnail(row.firstElementChild,row.dataset.value);
@@ -477,6 +478,11 @@ function combatPlannerPage(container,params,save) {
       const invalid=['Enter integer combat levels between 1 and 99.'];
       if(renderUI){keyStats.hidden=false;keyStats.textContent=invalid[0];refreshMatchup({invalid});}
       return {invalid};
+    }
+    const ammoField=field(root,'Ammo');
+    if(ammoField){
+      ammoField.disabled=combatWeaponUsesOwnAmmo(selectedWeapon(root));
+      if(ammoField.disabled)ammoField.value='';
     }
     const slots=new Map((byType.get('EquipmentSlot')||[]).flatMap(slot=>{
       const item=publicNode('Item',field(root,bare(slot.id))?.value);
