@@ -547,3 +547,6 @@ html.write_text(markup,encoding='utf-8')
 
 # Preserve the Google Search Console verification file in each static deployment.
 shutil.copyfile(root / 'googleb39f1963ab09b921.html', out / 'googleb39f1963ab09b921.html')
+
+# Publish the AdSense seller declaration without loading ad scripts.
+shutil.copyfile(root / 'ads.txt', out / 'ads.txt')
