@@ -1522,7 +1522,7 @@ function* completionRoutePlan(save,profile,done,priority) {
       }
     }
     if(features.includes('native-quest-display-goal')&&
-      (node.type==='MiningRecipe'&&node.id===namespaced('StoneDebris')||
+      (node.type==='MiningRecipe'&&['StoneDebris','Sulfur'].some(id=>node.id===namespaced(id))||
        node.type==='WoodcuttingRecipe'&&node.id===namespaced('WoodDebris'))){
       // These quest-only actions are intentionally absent from general leveling rankings.
       // MineRockGoal accepts only WasBroken events, not individual mining hits.
