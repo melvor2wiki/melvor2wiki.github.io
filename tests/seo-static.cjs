@@ -42,6 +42,10 @@ for (const file of paths) {
   }
 
 }
+const staggering=read('attack-staggering-lash/index.html');
+const staggeringSources=staggering.match(/<section[^>]*id="attack-users"[\s\S]*?<\/section>/)?.[0] || '';
+assert.match(staggeringSources, /href="\/item-staggering-lash-greatsword\/"/, 'Special attack links to its equipment');
+assert.match(staggeringSources, /href="\/enemy-wyvern\/"/, 'Special attack links to its monster');
 const effect=read('damage-over-time-effect-asphyxiate/index.html');
 assert.match(effect, /<h1[^>]*>Asphyxiate<\/h1>/i);
 assert.match(effect, /rel="canonical" href="https:\/\/melvor2wiki\.github\.io\/damage-over-time-effect-asphyxiate\/"/);

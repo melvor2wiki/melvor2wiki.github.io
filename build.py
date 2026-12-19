@@ -269,6 +269,7 @@ detail = app[start:end]
 technique_anchor = '  const d=n.data;'
 assert detail.count(technique_anchor) == 1, 'Unexpected detail renderer'
 detail = detail.replace(technique_anchor, technique_anchor + '''
+  if(n.type==='Attack')out+=entityV2AttackUsers(n);
   if(n.type==='AgilityTechnique' && d.DifficultyMetBonuses?.length){
     const effects=wikiAllBonusText(d.DifficultyMetBonuses,n);
     if(effects)out+=wikiSection('technique-bonus','Technique Bonus',

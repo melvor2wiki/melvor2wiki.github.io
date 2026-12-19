@@ -271,6 +271,22 @@ function entityV2AppliedEffect(row, timing) {
   return '<li>' + escape(timing) + ': ' + (chance === 1 ? 'applies to ' : number(chance * 100) + '% chance to apply to ') +
     target + ' — ' + entityV2Effect(row.Effect) + '</li>';
 }
+function entityV2AttackUsers(n) {
+  // Show only entities that grant or use this exact attack in game data.
+  const hasAttack = rows => Array.isArray(rows) && rows.some(row => {
+    const id = typeof row === 'string' ? row : row?.Attack;
+    return typeof id === 'string' && namespaced(id) === n.id;
+  });
+  const groups = [
+    ['Equipment',(byType.get('Item') || []).filter(item =>
+      Object.values(item.data.Capabilities || {}).some(cap => hasAttack(cap?.Attacks)))],
+    ['Monster',(byType.get('Enemy') || []).filter(enemy => hasAttack(enemy.data.Attacks))]
+  ];
+  const rows = groups.flatMap(([label,items]) => items.filter(publicLinkable)
+    .sort((a,b) => collator.compare(a.name,b.name)).map(item => [label,link(item,true)]));
+  return rows.length ? wikiSection('attack-users','Used by',table(['Type','Source'],rows)) : '';
+}
+
 function entityV2Attack(a, chance) {
   const d = a.data;
   const hits = (d.Hits || []).map(h => '<li>' + number(h.Count ?? 1) + ' hit' + ((h.Count ?? 1) === 1 ? '' : 's') + ', each dealing ' +
