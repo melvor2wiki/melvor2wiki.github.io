@@ -164,3 +164,38 @@ body :is(button,input,select,textarea,legend,summary) { font-family:inherit !imp
   display:inline-block; inline-size:1.2rem; block-size:1.2rem;
   object-fit:contain; margin-inline-end:.3rem; vertical-align:-.28em;
 }
+
+/* Desktop article rails. Tall sidebars scroll internally instead of clipping
+   links or controls; narrow displays keep their existing layout. */
+.wiki-sidebar .sidebar-support h3 { color:#fff; }
+.wiki-sidebar .sidebar-support a { display:inline-flex;align-items:center;gap:6px; }
+.sidebar-support img { display:block;width:17px;height:17px;object-fit:contain; }
+.sidebar-support svg { flex:none;margin-left:1px; }
+.wiki-article-rail,.wiki-article-rail-copy { display:contents; }
+@media (min-width:851px) {
+  .shell>.wiki-sidebar {
+    position:sticky;top:52px;align-self:start;max-height:calc(100dvh - 52px);
+    overflow-y:auto;scrollbar-width:thin;scroll-padding-block:8px;
+  }
+}
+@media (min-width:1340px) {
+  .wiki-article-rail,.entity-layout:has(>.entity-infobox):has(>.entity-copy) {
+    display:grid;grid-template-columns:minmax(0,1fr) clamp(215px,calc(100vw - 1140px),290px);align-items:start;gap:26px;
+  }
+  .wiki-article-rail-copy,.entity-layout>.entity-copy { display:block;min-width:0;grid-column:1;grid-row:1; }
+  .wiki-article-rail>aside.wiki-infobox,.entity-layout>.entity-infobox.wiki-infobox {
+    position:sticky;top:64px;align-self:start;grid-column:2;grid-row:1;float:none;
+    width:100%;max-width:none;margin:0;max-height:calc(100dvh - 76px);
+    overflow-y:auto;scrollbar-width:thin;scroll-padding-block:8px;
+  }
+}
+@media (min-width:1340px) {
+  .wiki-article-rail .wiki-level-requirement,.entity-layout .wiki-level-requirement { flex-wrap:nowrap;white-space:nowrap; }
+  .wiki-article-rail .wiki-level-requirement>.row-link,.entity-layout .wiki-level-requirement>.row-link { white-space:nowrap; }
+}
+
+/* Keep text and controls off the edge of the mobile article surface. */
+@media (max-width:850px) {
+  .shell>.wiki-content { padding-inline:clamp(14px,4vw,22px); }
+  .wiki-content .wiki-welcome { padding-inline:0; }
+}

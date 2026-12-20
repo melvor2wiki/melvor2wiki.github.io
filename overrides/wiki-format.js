@@ -222,6 +222,19 @@ function publicRoute(screen, params) {
   if ((screen === 'categoria' && params.get('id') === 'enemies') || (screen === 'famiglia' && params.get('id') === 'Enemy')) {publicMonsterList();return true;}
   return false;
 }
+// Keep informational boxes beside long articles without covering text as
+// the reader scrolls. The prerenderer also invokes this shared finish hook.
+function wikiMountArticleRail() {
+  const info=main.querySelector(':scope > aside.wiki-infobox');
+  if(!info||!info.nextElementSibling)return;
+  const rail=document.createElement('div'),copy=document.createElement('div');
+  rail.className='wiki-article-rail';
+  copy.className='wiki-article-rail-copy';
+  info.before(rail);
+  while(info.nextSibling)copy.append(info.nextSibling);
+  rail.append(info,copy);
+}
+
 function publicFinishPage() {
   queueMicrotask(()=>{
     wikiLocalSaveStart();
@@ -232,6 +245,7 @@ function publicFinishPage() {
   });
   formatV2OriginalFinishPage();
   astrologyBind();
+  wikiMountArticleRail();
   main.querySelectorAll('section#requirements').forEach(s => {
     const heading = s.querySelector('h2'); if (heading) heading.remove();
     const text = s.innerHTML; s.innerHTML = table(['Requirements'], [[text]]); s.classList.add('compact-requirements');
