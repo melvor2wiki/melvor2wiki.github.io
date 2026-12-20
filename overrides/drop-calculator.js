@@ -717,7 +717,7 @@ function dropEstimateMarkup(sources, {pet, guide=false} = {}) {
     sources.map(({node,name},i)=>moneyOption(i,node.name+' · '+name,0)).join('')+
     moneyOption('custom','Custom rates',sources.length?0:'custom'));
   const petSource=guide ? selector('pet','Pet',dropXPPets().map((node,i)=>moneyOption(node.id,node.name,i===0?node.id:'')).join('')) : '';
-  return '<form class="drop-estimate-form">'+itemSource+petSource+
+  return wikiSaveControls()+'<form class="drop-estimate-form">'+itemSource+petSource+
     (pet||guide ? selector('action','Combat target','',true) : '')+
     '<details data-drop-manual hidden><summary>Manual overrides (optional)</summary>'+
     '<p class="wiki-note">With a save, the calculator uses the bonuses it can verify automatically. An override replaces that value, rather than adding to it.</p>'+
@@ -725,7 +725,7 @@ function dropEstimateMarkup(sources, {pet, guide=false} = {}) {
     field('success','Action success (%)',0,100)+field('xp','XP gained per roll',0,1000000000)+
     Object.entries(dropRateLabels()).map(([name,label])=>field(name,label,
       name==='specialFlat'||name==='specialRelative'?-100:0,name==='specialRelative'?100000:100)).join('')+
-    '</div><button type="button" data-drop-reset hidden>Reset overrides</button></details></form>'+wikiSaveControls()+'<p class="drop-estimate-basis"></p><p class="drop-estimate-odds" aria-live="polite"></p>'+
+    '</div><button type="button" data-drop-reset hidden>Reset overrides</button></details></form><p class="drop-estimate-basis"></p><p class="drop-estimate-odds" aria-live="polite"></p>'+
     '<div class="drop-estimate-layout"><div class="drop-estimate-result" aria-live="polite"></div>'+
     '<aside class="drop-estimate-setup" aria-label="Best owned setup"></aside></div>';
 }
