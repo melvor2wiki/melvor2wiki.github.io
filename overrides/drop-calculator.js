@@ -878,11 +878,9 @@ function dropEstimateBind(sources, {pet,guide=false} = {}) {
     for (const name of Object.keys(dropRateLabels())) {
       setDefault(name,100*(baseline?.rates?.[name]??method?.rates?.[name]),name in (method?.rates||{}));
     }
-    const needsManual = !method && !currentPet || currentPet && !profile;
     const visible = Object.values(fields).some(field=>!field.disabled);
     if (!manual.hidden && !visible) manual.open=false;
     manual.hidden=!visible;
-    if (needsManual) manual.open=true;
     reset.hidden=!edits.size;
   }
 

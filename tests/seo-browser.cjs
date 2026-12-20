@@ -781,6 +781,29 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
       saveName('MelvorBase:Shop'),saveRegion(Buffer.concat([saveI32(1),saveName('Shop'),
         saveRegion(Buffer.concat([Buffer.alloc(11),saveI32(lines.length),...lines.flatMap(id=>[saveI32(1),saveName('MelvorBase:'+id)])]))])),
     ]));
+    // Manual overrides are opt-in, including on a fresh character and custom odds.
+    const freshRates=await browser.newPage({viewport:{width:390,height:844}});
+    try {
+      for(const route of ['pet-caramel/','pets/','item-seaweed-clump/']){
+        await freshRates.goto(base+route);
+        const manual=freshRates.locator('#drop-calculator details[data-drop-manual]');
+        if(route.startsWith('item-')) {
+          await freshRates.waitForFunction(()=>typeof dropEstimateBind==='function');
+          await freshRates.locator('#drop-calculator select[name=source]').selectOption('custom');
+        }
+        await manual.locator('summary').waitFor();
+        await freshRates.waitForFunction(()=>typeof dropEstimateBind==='function'&&
+          document.querySelector('#drop-calculator .drop-estimate-basis')?.textContent.length>0);
+        assert.equal(await manual.getAttribute('open'),null,route+' must start folded');
+        const field=manual.locator(route.startsWith('item-')?'[name=chance]':'[name=xp]');
+        assert.equal(await field.isVisible(),false);
+        await manual.locator('summary').click();
+        assert.equal(await field.isVisible(),true);
+        await field.fill('5');
+        await manual.locator('summary').click();
+        assert.equal(await manual.getAttribute('open'),null);
+      }
+    } finally { await freshRates.close(); }
     await cold.goto(base+'item-seaweed-clump/');
     await cold.evaluate(()=>wikiLocalSaveState().ready);
     const calculator=cold.locator('#drop-calculator');
