@@ -239,7 +239,11 @@ function entityV2Damage(d) {
 }
 function entityV2EffectNode(effect) {
   const id = effect?.Data?.Effect;
-  return id ? (byId.get(id) || []).find(n => /Effect$/.test(n.type)) : null;
+  if(typeof id!=='string')return null;
+  const candidates=(byId.get(namespaced(id))||[]).filter(node=>/Effect$/.test(node.type));
+  const kind=bare(effect?.Type||'');
+  const typed=candidates.find(node=>node.type===kind||node.type===kind+'Effect');
+  return typed||(candidates.length===1?candidates[0]:null);
 }
 function entityV2Effect(effect, depth = 0, linked = true) {
   const e = entityV2EffectNode(effect), cfg = effect?.Data?.Configuration || {}, d = e?.data || {}, lines = [];
@@ -271,20 +275,39 @@ function entityV2AppliedEffect(row, timing) {
   return '<li>' + escape(timing) + ': ' + (chance === 1 ? 'applies to ' : number(chance * 100) + '% chance to apply to ') +
     target + ' — ' + entityV2Effect(row.Effect) + '</li>';
 }
-function entityV2AttackUsers(n) {
-  // Show only entities that grant or use this exact attack in game data.
-  const hasAttack = rows => Array.isArray(rows) && rows.some(row => {
-    const id = typeof row === 'string' ? row : row?.Attack;
-    return typeof id === 'string' && namespaced(id) === n.id;
+// Use explicit combat references, never names shared by unrelated records.
+function entityV2CombatRef(rows, field, target) {
+  return Array.isArray(rows) && rows.some(row => {
+    const id=typeof row==='string'?row:row?.[field];
+    return typeof id==='string' && namespaced(id)===target;
   });
-  const groups = [
-    ['Equipment',(byType.get('Item') || []).filter(item =>
-      Object.values(item.data.Capabilities || {}).some(cap => hasAttack(cap?.Attacks)))],
-    ['Monster',(byType.get('Enemy') || []).filter(enemy => hasAttack(enemy.data.Attacks))]
-  ];
-  const rows = groups.flatMap(([label,items]) => items.filter(publicLinkable)
-    .sort((a,b) => collator.compare(a.name,b.name)).map(item => [label,link(item,true)]));
-  return rows.length ? wikiSection('attack-users','Used by',table(['Type','Source'],rows)) : '';
+}
+function entityV2EnemyNormalChance(rows) {
+  return Math.max(0,1-(rows||[]).reduce((sum,row)=>sum+Math.max(0,row?.Chance??1),0));
+}
+function entityV2UsedBy(id, groups) {
+  const rows = groups.flatMap(([label,nodes]) => nodes.filter(publicLinkable)
+    .sort((a,b)=>collator.compare(a.name,b.name)).map(node=>[label,link(node,true)]));
+  return wikiSection(id,'Used by',rows.length?table(['Type','Source'],rows):
+    '<p>No source is recorded for this entry in the current game data.</p>');
+}
+function entityV2AttackUsers(n) {
+  const has = rows => entityV2CombatRef(rows,'Attack',n.id);
+  const monsters=byType.get('Enemy')||[];
+  return entityV2UsedBy('attack-users',[
+    ['Equipment',(byType.get('Item')||[]).filter(n => Object.values(n.data.Capabilities||{}).some(cap=>has(cap?.Attacks)))],
+    ['Monster',monsters.filter(e=>has(e.data.Attacks))],
+    ['Monster (default attack)',bare(n.id)==='Normal'?monsters.filter(e=>!has(e.data.Attacks)&&entityV2EnemyNormalChance(e.data.Attacks)>0):[]],
+    ['Spell',(byType.get('MagicSpell')||[]).filter(s=>typeof s.data.AttackOverride==='string'&&namespaced(s.data.AttackOverride)===n.id)]
+  ]);
+}
+function entityV2PassiveUsers(n) {
+  const has = source => entityV2CombatRef(source.data.Passives,'Passive',n.id);
+  return entityV2UsedBy('passive-users',[
+    ['Monster',(byType.get('Enemy')||[]).filter(has)],
+    ['Combat area',(byType.get('CombatArea')||[]).filter(has)],
+    ['Dungeon',(byType.get('Dungeon')||[]).filter(has)]
+  ]);
 }
 
 function entityV2Attack(a, chance) {
@@ -293,7 +316,7 @@ function entityV2Attack(a, chance) {
     (h.Damage || []).map(entityV2Damage).join(' + ') + ((h.Count ?? 1) > 1 ? '; ' + number(h.Interval / 1000) + ' s between hits' : '') + '.</li>').join('');
   const effects = [...(d.PreHitEffects || []).map(x => entityV2AppliedEffect(x, 'Before hit')), ...(d.OnHitEffects || []).map(x => entityV2AppliedEffect(x, 'On hit'))].join('');
   const image = icon(a);
-  return '<div class="entity-attack"><h4 class="entity-mechanic-title">' + image + '<span>' + escape(a.name) + ' <span class="entity-chance">(' + number(chance * 100) + '%)</span></span></h4>' +
+  return '<div class="entity-attack"><h4 class="entity-mechanic-title">' + image + '<span>' + (publicLinkable(a)?link(a):escape(a.name)) + ' <span class="entity-chance">(' + number(chance * 100) + '%)</span></span></h4>' +
     '<ul>' + hits + effects + '</ul><p class="wiki-note">' + (d.IsAvoidable === false ? 'Cannot be avoided.' : 'Can be avoided.') +
     (d.DamageType ? ' Damage type: ' + escape(human(d.DamageType)) + '.' : '') + '</p></div>';
 }
@@ -307,7 +330,7 @@ function entityV2Trigger(trigger) {
 }
 function entityV2Passive(p) {
   const b = p.data.Modifiers || {}, numeric = wikiAllBonusText({Global:b.Global, Component:b.Component}, p);
-  return '<div class="entity-passive"><h4 class="entity-mechanic-title">' + icon(p) + '<span>' + escape(p.name) + '</span></h4>' +
+  return '<div class="entity-passive"><h4 class="entity-mechanic-title">' + icon(p) + '<span>' + (publicLinkable(p)?link(p):escape(p.name)) + '</span></h4>' +
     (numeric !== '—' ? '<p>' + numeric + '</p>' : '') +
     (b.CombatEffect?.length ? '<ul>' + b.CombatEffect.map(r => entityV2AppliedEffect({...r.Modifier, Chance:r.Chance}, entityV2Trigger(r.Modifier?.Trigger))).join('') + '</ul>' : '') + '</div>';
 }
@@ -522,7 +545,7 @@ function publicMonster(n) {
     const id=typeof row==='string'?row:row.Attack, chance=row.Chance??1;
     if(chance>0)weights.set(id,(weights.get(id)||0)+chance);
   }
-  const total=[...weights.values()].reduce((sum,chance)=>sum+chance,0), normalChance=Math.max(0,1-total);
+  const total=[...weights.values()].reduce((sum,chance)=>sum+chance,0), normalChance=entityV2EnemyNormalChance(attacks);
   const attackBody=(normal&&normalChance>0?entityV2Attack(normal,normalChance):'')+
     [...weights].map(([id,chance])=>{const attack=publicNode('Attack',id);return attack?entityV2Attack(attack,chance/Math.max(1,total)):'';}).join('');
   const passiveBody=passives.map(r=>{const p=publicNode('CombatPassive',typeof r==='string'?r:r.Passive);return p?entityV2Passive(p):'';}).join('');

@@ -429,6 +429,31 @@ function combatStatsEntryText(row, source, topic) {
   return result;
 }
 
+// Also expose verified origins from the original game-data record.
+function combatStatsEffectSourceSection(node) {
+  if(!/Effect$/.test(node.type))return null;
+  const topic=combatStatsEffectsIndex().get(bare(node.id));
+  if(topic?.group!=='Effects'||!topic.variants?.includes(node))return null;
+  const multiple=topic.variants.length>1;
+  const sources=[...topic.sources.values()].sort((a,b)=>collator.compare(a.node.name,b.node.name));
+  const rows=sources.flatMap(({node:source,entries})=>{
+    const interactions=[...entries.values()].filter(row=>{
+      if(!multiple)return true;
+      // Bleed has two native records with the same ID. Only a typed effect
+      // application identifies which record a source really applies.
+      const type=bare(row.action?.Type||'');
+      return type===node.type||type+'Effect'===node.type;
+    });
+    return interactions.length?[[combatStatsSourceLink(source),escape(combatStatsSourceKind(source)),
+      escape([...new Set(interactions.map(row=>row.role))].join(' / '))]]:[];
+  });
+  const detail='<p>'+combatStatsEffectsLink(topic.id,multiple?
+    'See combined effect data, shared modifiers and source filters':'See values, requirements and source filters')+'</p>';
+  return {id:'combat-effect-sources',title:'Sources',body:rows.length?
+    table(['Source','Type','Interaction'],rows,true)+detail:
+    '<p>No sources are recorded for this effect in the current game data.</p>'+(multiple?detail:'')};
+}
+
 function combatStatsEffectsPage(params) {
   const topics = combatStatsEffectsIndex();
   const topic = topics.get(params.get('id'));

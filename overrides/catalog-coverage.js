@@ -239,6 +239,8 @@ function catalogRecord(node, full = false) {
   if (node.type === 'FarmingPlot') facts.push(['Plot type',escape(farmingPlotLabel(node))]);
   if (entityV2HasRequirements(node)) facts.push(['Requirements',entityV2Requirements(node)]);
   const sections = [];
+  const sourceSection=combatStatsEffectSourceSection(node);
+  if(sourceSection)sections.push(sourceSection);
   if (node.type === 'HuntingTrapType') sections.push({
     id:'hunting-traps',title:'Compatible Traps',body:huntingTrapTable(node.id)
   });
