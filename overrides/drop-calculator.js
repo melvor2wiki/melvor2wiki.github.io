@@ -719,18 +719,13 @@ function dropEstimateMarkup(sources, {pet, guide=false} = {}) {
   const petSource=guide ? selector('pet','Pet',dropXPPets().map((node,i)=>moneyOption(node.id,node.name,i===0?node.id:'')).join('')) : '';
   return '<form class="drop-estimate-form">'+itemSource+petSource+
     (pet||guide ? selector('action','Combat target','',true) : '')+
-    '<fieldset class="drop-estimate-mode"><legend>Calculation mode</legend>'+
-    '<label><input type="radio" name="dropMode" value="save" checked> Save</label>'+
-    '<div data-drop-save>'+wikiSaveControls()+'</div>'+
-    '<label><input type="radio" name="dropMode" value="manual"> Manual</label>'+
-    '<div data-drop-manual hidden>'+
-    '<p class="wiki-note">Enter your own values. These settings are used only in Manual mode.</p>'+
+    '<details data-drop-manual hidden><summary>Manual overrides (optional)</summary>'+
+    '<p class="wiki-note">With a save, the calculator uses the bonuses it can verify automatically. An override replaces that value, rather than adding to it.</p>'+
     '<div class="drop-estimate-fields">'+field('chance','Drop chance (%)',0,100)+
     field('success','Action success (%)',0,100)+field('xp','XP gained per roll',0,1000000000)+
     Object.entries(dropRateLabels()).map(([name,label])=>field(name,label,
       name==='specialFlat'||name==='specialRelative'?-100:0,name==='specialRelative'?100000:100)).join('')+
-    '</div><button type="button" data-drop-reset hidden>Reset manual settings</button>'+
-    '<p data-drop-no-manual hidden>No manual settings for this source.</p></div></fieldset></form><p class="drop-estimate-basis"></p><p class="drop-estimate-odds" aria-live="polite"></p>'+
+    '</div><button type="button" data-drop-reset hidden>Reset overrides</button></details></form>'+wikiSaveControls()+'<p class="drop-estimate-basis"></p><p class="drop-estimate-odds" aria-live="polite"></p>'+
     '<div class="drop-estimate-layout"><div class="drop-estimate-result" aria-live="polite"></div>'+
     '<aside class="drop-estimate-setup" aria-label="Best owned setup"></aside></div>';
 }
@@ -804,8 +799,6 @@ function dropEstimateBind(sources, {pet,guide=false} = {}) {
   const odds=section.querySelector('.drop-estimate-odds');
   const manual = form.querySelector('[data-drop-manual]');
   const reset = form.querySelector('[data-drop-reset]');
-  const savePanel = form.querySelector('[data-drop-save]'), noManual=form.querySelector('[data-drop-no-manual]');
-  const mode=form.elements.namedItem('dropMode');
   const source=form.elements.namedItem('source'), petSelect=form.elements.namedItem('pet'), action=form.elements.namedItem('action');
   const names=['chance','success','xp',...Object.keys(dropRateLabels())];
   const fields=Object.fromEntries(names.map(name=>[name,form.elements.namedItem(name)]));
@@ -817,18 +810,14 @@ function dropEstimateBind(sources, {pet,guide=false} = {}) {
 
   function setDefault(name,value,visible) {
     const field=fields[name];
-    field.parentElement.hidden=!visible;
-    field.disabled=mode.value!=='manual'||!visible;
-    const entry=mode.value==='manual'&&edits.has(name)?edits.get(name)*(name==='xp'?1:100):value;
-    const desired=Number.isFinite(entry)?String(Number(entry.toPrecision(10))):'';
-    if (field.value!==desired&&field!==document.activeElement) field.value=desired;
+    field.disabled=field.parentElement.hidden=!visible;
+    if (!edits.has(name)) field.value=Number.isFinite(value)?Number(value.toPrecision(10)):'';
   }
 
   function render() {
-    const enabled=mode.value==='manual';
-    const xp=enabled?edits.get('xp'):null;
+    const xp=edits.get('xp');
     const p=currentPet ? (xp!=null ? dropClamp(xp/xpFactor) : baseline?.p) :
-      method ? baseline?.p ?? (method.tiers ? null : method.p) : enabled?dropClamp((edits.get('chance')??0)*(edits.get('success')??1)):null;
+      method ? baseline?.p ?? (method.tiers ? null : method.p) : dropClamp((edits.get('chance')??0)*(edits.get('success')??1));
     const shownProbability=p>0;
     const rollLabel=currentPet ? usingCombat&&baseline?.target&&xp==null ? (baseline.target.kind==='slayer'?'Slayer kills':'Kills') : 'XP gains' :
       ({Enemy:'Kills',Dungeon:'Clears',AgilityCourse:'Clears',Item:'Openings',ShopPurchase:'Purchases',
@@ -845,10 +834,8 @@ function dropEstimateBind(sources, {pet,guide=false} = {}) {
       'Chance '+(method?.trigger==='stage'?'per attempt':method?.name||'per attempt');
     let note='';
     if(!shownProbability) {
-      if (mode.value==='save'&&!profile&&currentPet) note='Import a save to calculate from your character, or select Manual to enter XP.';
-      else if (enabled&&currentPet&&!baseline) note='Enter the XP awarded by one eligible gain to calculate its odds.';
-      else if (!method&&!currentPet&&!enabled) note='Select a known source for automatic rates, or use Manual for custom odds.';
-      else if (!method&&!currentPet&&!edits.has('chance')) note='Enter the final chance of receiving the item in one attempt.';
+      if (currentPet&&!baseline) note='Enter the XP awarded by one eligible gain to calculate its odds.';
+      else if (!method&&!edits.has('chance')) note='Enter the final chance of receiving the item in one attempt.';
       else if(method?.tiers&&!baseline?.seconds) note='The reward tier depends on clear time. A verified clear-time model is unavailable.';
       else if(currentPet&&p==null) note='A timed XP model is unavailable for this action.';
       else note='With these rates the item cannot drop.';
@@ -891,10 +878,11 @@ function dropEstimateBind(sources, {pet,guide=false} = {}) {
     for (const name of Object.keys(dropRateLabels())) {
       setDefault(name,100*(baseline?.rates?.[name]??method?.rates?.[name]),name in (method?.rates||{}));
     }
-    const isManual=mode.value==='manual';
-    savePanel.hidden=isManual;
-    manual.hidden=!isManual;
-    noManual.hidden=Object.values(fields).some(field=>!field.parentElement.hidden);
+    const needsManual = !method && !currentPet || currentPet && !profile;
+    const visible = Object.values(fields).some(field=>!field.disabled);
+    if (!manual.hidden && !visible) manual.open=false;
+    manual.hidden=!visible;
+    if (needsManual) manual.open=true;
     reset.hidden=!edits.size;
   }
 
@@ -907,7 +895,7 @@ function dropEstimateBind(sources, {pet,guide=false} = {}) {
     skill=currentPet ? bare(currentPet.data.Trigger?.Data?.Component?.Entity||'') : method ? dropSkillFor(method.node) : '';
     usingCombat=['Enemy','Dungeon'].includes(method?.node.type)||
       Boolean(currentPet&&['Attack','Strength','Defence','Hitpoints','Ranged','Magic','Prayer','Slayer'].includes(skill));
-    const rates=mode.value==='manual'?Object.fromEntries([...edits].filter(([name])=>name!=='xp')):{};
+    const rates=Object.fromEntries([...edits].filter(([name])=>name!=='xp'));
     let detail=method ? 'Source '+link(method.node,true)+'.' : currentPet ?
       'Each eligible XP gain rolls at XP divided by '+number(xpFactor)+'.' :
       'Custom rates use the item chance after loot-table activation.';
@@ -991,7 +979,7 @@ function dropEstimateBind(sources, {pet,guide=false} = {}) {
     }
     if (currentPet&&profile?.petIds.has(currentPet.id)) detail+=' This pet is already unlocked in your save.';
     if (profile && (method || currentPet)) detail+=' Using supported bonuses from your save.'+
-      (mode.value==='manual'&&edits.size?' Manual settings are active.':'');
+      (edits.size?' Manual overrides are active.':'');
     if (skill==='Fishing'&&method?.rates?.secondSpecial!=null&&baseline?.rates) {
       const {specialFlat, specialRelative, secondSpecial} = baseline.rates;
       const pct = value => number(100*(value||0));
@@ -1003,26 +991,25 @@ function dropEstimateBind(sources, {pet,guide=false} = {}) {
     render();
   }
 
-  source?.addEventListener('change',()=>{edits.clear();if(source.value==='custom')mode.value='manual';refresh();connectControls();});
-  form.addEventListener('change',event=>{if(event.target.name==='dropMode')refresh();});
+  source?.addEventListener('change',()=>{edits.clear();refresh();connectControls();});
   petSelect?.addEventListener('change',()=>{edits.clear();refresh();connectControls();});
   action?.addEventListener('change',()=>{edits.delete('xp');refresh();});
   form.addEventListener('input',event=>{
     const {name,value}=event.target;
-    if (mode.value!=='manual'||!names.includes(name)||event.target.disabled) return;
+    if (!names.includes(name)) return;
     if (value==='') edits.delete(name);
     else edits.set(name,Number(value)/(name==='xp'?1:100));
     if (name==='xp'||usingCombat||!method) render();
     else refresh();
   });
-  reset.addEventListener('click',()=>{edits.clear();refresh();});
+  reset.addEventListener('click',()=>{edits.clear(); manual.open=false; refresh();});
   form.addEventListener('submit',event=>event.preventDefault());
 
   function connectControls(){
     if(controlsBound||!section.isConnected)return;
     controlsBound=true;
     wikiBindSaveControls(section,localSave=>{
-      if (save!==localSave && localSave) { edits.clear(); mode.value='save'; }
+      if (save!==localSave) { edits.clear(); manual.open=false; }
       save=localSave;
       profile=save?wikiSaveProfile(save):null;
       combatContext=combatBuild=null;

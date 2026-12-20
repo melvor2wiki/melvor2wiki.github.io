@@ -61,10 +61,7 @@
 .hunting-overview .sort-indicator { right:0; }
 .hunting-overview .table-frame:focus-visible { outline:2px solid var(--link); outline-offset:-2px; }
 .drop-fishing-rates { display:block; margin-block-start:.4rem; }
-.drop-estimate-mode { min-inline-size:0; margin-block:.65rem; padding:.45rem .7rem; }
-.drop-estimate-mode > label { display:block; padding-block:.25rem; }
-.drop-estimate-mode [data-drop-manual], .drop-estimate-mode [data-drop-save] { margin:.3rem 0 .6rem 1rem; }
-.drop-estimate-mode [hidden] { display:none !important; }
+.drop-estimate-form [data-drop-manual] { margin-block:.45rem; }
 
 /* Let wide creation tables use the article width on smaller desktop layouts. */
 @media (min-width: 621px) and (max-width: 1360px) {

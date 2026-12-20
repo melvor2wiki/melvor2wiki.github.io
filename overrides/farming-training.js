@@ -19,14 +19,14 @@ function farmingSeedMethods(item) {
   return farmingSeedMethods.cache.get(item.key);
 }
 
-function farmingSeedModel(support,supportLevel=()=>support) {
+function farmingSeedModel(support) {
   const memo=new Map();
   let money;
   function acquire(item,level,parents=new Set()){
     if(!item||parents.has(item.key))return null;
     const key=level+'/'+item.key;
     if(!parents.size&&memo.has(key))return memo.get(key);
-    const levelFor=skill=>skill==='Farming'?level:supportLevel(skill);
+    const levelFor=skill=>skill==='Farming'?level:support;
     const ancestry=new Set([...parents,item.key]);
     let best=null;
     for(const method of farmingSeedMethods(item).methods){
@@ -45,7 +45,7 @@ function farmingSeedModel(support,supportLevel=()=>support) {
         inputs=d.Costs?.Items||[];
         currencies=d.Costs?.Currencies||[];
       }else if(node.type==='ThievingRecipe'){
-        const timing=thievingTiming(node,supportLevel('Thieving'));
+        const timing=thievingTiming(node,support);
         duration=method.trigger==='completion'?timing.seconds:timing.seconds/timing.wins;
       }else if(['WoodcuttingRecipe','FishingRecipe','MiningRecipe','FiremakingRecipe','ArtisanRecipe'].includes(node.type)){
         duration=method.min?(method.min+(method.max||method.min))/2:null;
@@ -73,7 +73,7 @@ function farmingSeedModel(support,supportLevel=()=>support) {
 }
 
 function farmingTrainingChoices(crops,level,profile,acquire) {
-  const levelFor=skill=>skill==='Farming'?level:(profile.supportLevel?.(skill)??profile.support);
+  const levelFor=skill=>skill==='Farming'?level:profile.support;
   const eligible=node=>trainingEligible(node,levelFor,true);
   const available=new Map();
   for(const plot of byType.get('FarmingPlot')||[]){
@@ -214,14 +214,9 @@ function farmingStartTraining() {
     return modifiers.get(node.id);
   };
   const render=()=>{
-    const manual=trainingIsManual(form);
-    const supportLevel=!manual&&loadedSave?skill=>wikiSaveLevel(loadedSave.skills.get(skill)||0):undefined;
-    const support=manual?form.elements.support.valueAsNumber:supportLevel?
-      Math.min(...['Thieving','Fishing','Woodcutting','Mining'].map(supportLevel)):99;
-    const profile={...trainingTargetValues(form),support,supportLevel,
-      banked:manual&&form.elements.banked.checked,savedValues};
-    const acquire=farmingSeedModel(profile.support,profile.supportLevel),plan=farmingTrainingPlan(crops,profile,acquire);
-    const remaining=Math.max(0,trainingXP(profile.to)-profile.currentXP),measuredRate=manual?trainingXPInputValue(form.elements.rate):NaN;
+    const profile={...trainingTargetValues(form),support:form.elements.support.valueAsNumber,banked:form.elements.banked.checked,savedValues};
+    const acquire=farmingSeedModel(profile.support),plan=farmingTrainingPlan(crops,profile,acquire);
+    const remaining=Math.max(0,trainingXP(profile.to)-profile.currentXP),measuredRate=trainingXPInputValue(form.elements.rate);
     result.innerHTML='<p><strong>'+trainingWholeXP(Math.ceil(remaining))+' XP left to level '+profile.to+'</strong>'+
       (plan.reached>=profile.to&&remaining?' · Estimated elapsed time <strong>'+farmingDuration(plan.elapsed)+'</strong>':'')+
       (measuredRate>0&&remaining?' · At your measured rate <strong>'+farmingDuration(remaining*3600/measuredRate)+'</strong>':'')+'</p>'+

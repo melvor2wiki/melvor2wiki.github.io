@@ -14,7 +14,7 @@ module.exports = async function checkTrainingSaveCoverage(browser, base) {
       const controls=page.locator('[data-training-save]');
       const manual=page.locator('details[data-training-extra]');
       assert.equal(await manual.count(),1,id+': exactly one manual panel');
-      assert(await manual.locator(':scope > summary').isVisible(),id+': manual controls can be expanded');
+      assert(await manual.locator('summary').isVisible(),id+': manual controls can be expanded');
       assert.equal(await manual.locator('[name=from]').inputValue(),'1',id+': default start');
       assert.equal(await manual.locator('[name=to]').inputValue(),'99',id+': default target');
       for(const field of ['from','to','currentXP']){

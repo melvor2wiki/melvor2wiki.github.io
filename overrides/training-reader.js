@@ -362,7 +362,7 @@ function publicGuides(id) {
   const notes=readerNotes(id),rates=readerCandidates(id).length;
   const trainingTitle='Training (1–99)';
   const sections=[[rates?'fastest-route':'leveling',trainingTitle],['boosters','Boosters']];
-  const saveImport='<details data-training-save aria-label="Import character save" open><summary>Save</summary>'+wikiSaveControls()+'</details>';
+  const saveImport='<div data-training-save aria-label="Import character save">'+wikiSaveControls()+'</div>';
   main.innerHTML='<article class="training-guide-v2 reader-guide"><h1>'+escape(skill.name)+'/Training</h1><p class="guide-back">&lt; '+link(skill,true)+'</p>'+
     wikiContents(sections)+wikiSection(sections[0][0],trainingTitle,saveImport+(rates?trainingPlanSection(id):(id==='Farming'?'':trainingManualSection())+(id==='Farming'?readerUnlockTraining(id):'<div data-training-options data-level-range="1:99">'+readerUnlockTraining(id)+'</div>')))+
     wikiSection('boosters','Boosters','<p>'+readerText(notes[2])+'</p>'+readerBoosters(skill))+

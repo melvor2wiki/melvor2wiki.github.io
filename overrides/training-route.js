@@ -426,9 +426,10 @@ function trainingPlanSection(skill) {
     (skill==='Fishing'?'<label>Bait preservation chance (%) <input name="bait" type="number" min="0" max="100" step="any" value="0" required></label> ':'')+
     (skill==='Thieving'?'<label>Extra Stealth <input name="stealth" type="number" min="0" max="100000" value="0" required></label> '+
       '<label>Hunting level <input name="hunting" type="number" min="1" max="99" value="1" required></label>':'')
-    +(skill==='Thieving'?'<label class="training-picks"><input type="checkbox" name="allowLockpicks" checked> Allow Lockpicks when you have no matching key</label>'+
-      trainingDistractionControls():'')
-    )+'<p data-training-save-mode></p></form>'+
+    )+'<p data-training-save-mode></p>'+
+    (skill==='Thieving'?'<label class="training-picks"><input type="checkbox" name="allowLockpicks" checked> Allow Lockpicks when you have no matching key</label>'+
+      trainingDistractionControls():'')+
+    '</form>'+
     (skill==='Thieving'?'<p>Food is assumed unlimited for every route. Failures and stuns still count. If the route uses Lockpicks, it includes the time and XP to replace them.</p>':
       supplies?'<p>Times include the listed supply chains at base rates for other skills. Check source unlocks before starting a range.</p>':'')+
     (skill==='Smithing'?'<p>Supply quantities are estimates for each level range, including intermediate materials. Stock and preservation are not deducted. If you make an intermediate material, you do not need to get it separately.</p>':'')+
@@ -469,26 +470,22 @@ function trainingStartPlanner(skill) {
   };
   const render=()=>{
     const {from,to,currentXP}=trainingTargetValues(form);
-    const manual=trainingIsManual(form), values=manual?new FormData(form):new FormData();
-    const activeDistractions=manual?values.getAll('locationBonus'):groups.flatMap(({location,distractions})=>distractions
-      .filter(distraction=>loadedSave&&trainingDistractionUnlocked(loadedSave,savedProfile,distraction))
-      .map(distraction=>location.id+'|'+distraction.id));
+    const values=new FormData(form);
     const profile={from,to,currentXP,support:99,mode:supplies?'supply':'bank',
       bait:Number(values.get('bait')),
       xpBonus:Number(values.get('xpBonus')),speed:Number(values.get('speed')),
       chestKeys:new Set(chests.filter(({key})=>inventory.stock.has(key.id)).map(({key})=>key.id)),chests,inventory,
       supportLevel:loadedSave?id=>wikiSaveLevel(loadedSave.skills.get(id)||0):null,
-      allowLockpicks:!manual||values.has('allowLockpicks'),
-      distractionMods:trainingDistractionMods(groups,new Set(activeDistractions)),
-      stealth:Number(values.get('stealth')),hunting:manual?Number(values.get('hunting')):wikiSaveLevel(loadedSave?.skills.get('Hunting')||0),
-      pickSources,savedValues,savedThieving};
+      allowLockpicks:values.has('allowLockpicks'),
+      distractionMods:trainingDistractionMods(groups,new Set(values.getAll('locationBonus'))),
+      stealth:Number(values.get('stealth')),hunting:Number(values.get('hunting')),pickSources,savedValues,savedThieving};
     form.querySelector('[data-training-save-mode]').textContent=savedProfile?
       skill==='Cooking'?'Using your bank and Cooking bonuses from the save. Times include expected failed cooks; supply rates for other skills are base-rate estimates.':
       'Using permanent bonuses from your save where modeled. Finite consumables and supply-chain boosts are not automatically included in the full training route.':
       '';
     pickSources.clear();
     if(comparison){
-      const count=activeDistractions.length;
+      const count=values.getAll('locationBonus').length;
       form.querySelector('[data-training-location-count]').textContent=count?'('+count+' applied)':'';
       comparison.innerHTML=trainingChestComparison(chests,profile);
     }
@@ -579,7 +576,7 @@ function trainingFormatXPInput(field) {
 }
 // Retain live form values while keeping the default Training view uncluttered.
 function trainingManualControls(fields) {
-  return '<details data-training-extra><summary>Manual</summary>'+
+  return '<details data-training-extra><summary>Manual adjustments (optional)</summary>'+
     trainingTargetFields()+fields+'</details>';
 }
 
@@ -589,15 +586,7 @@ function trainingTargetFields() {
     '<label>Current total XP <input name="currentXP" type="text" inputmode="numeric" autocomplete="off" placeholder="Optional"></label> ';
 }
 
-function trainingIsManual(form) {
-  return form.querySelector('[data-training-extra]')?.open ?? true;
-}
-
 function trainingTargetValues(form) {
-  if(!trainingIsManual(form)){
-    const currentXP=Number(form.dataset.trainingSavedXP)||0;
-    return {from:Math.max(1,Math.min(99,wikiSaveLevel(currentXP))),to:99,currentXP};
-  }
   const currentXP=trainingXPInputValue(form.elements.currentXP), from=form.elements.from.valueAsNumber;
   return {from:Number.isFinite(currentXP)?Math.max(1,Math.min(99,wikiSaveLevel(currentXP))):from,
     to:form.elements.to.valueAsNumber,currentXP:Number.isFinite(currentXP)?currentXP:trainingXP(from)};
@@ -622,20 +611,6 @@ function trainingTargetEvents(form,skill,renderResults,configureSave,renderOptio
     renderResults();
   };
   let timer;
-  const manual=form.querySelector('[data-training-extra]'), savePane=section?.querySelector('[data-training-save]');
-  function syncManual(){
-    if(!manual)return;
-    for(const control of manual.querySelectorAll('input, select, textarea'))control.disabled=!manual.open;
-  }
-  syncManual();
-  manual?.addEventListener('toggle',()=>{
-    syncManual();
-    if(manual.open&&savePane)savePane.open=false;
-    if (!manual.open||form.checkValidity())render();
-  });
-  savePane?.querySelector('summary')?.addEventListener('click',event=>{
-    if(manual?.open){event.preventDefault();manual.open=false;savePane.open=true;}
-  });
   form.addEventListener('submit',event=>event.preventDefault());
   form.addEventListener('input',event=>{
     if(event.target===form.elements.from){
@@ -675,15 +650,10 @@ function trainingTargetEvents(form,skill,renderResults,configureSave,renderOptio
     from.value=trainingTargetValues(form).from;
     return true;
   };
-  let painting=false, previousSave;
+  let painting=false;
   wikiLocalSaveWatch(form,state=>{
-    const save=state.record?.save, exact=save?.skills.get(skill);
-    const nextXP=String(Number.isFinite(exact)?exact:0), changed=form.dataset.trainingSavedXP!==nextXP;
-    form.dataset.trainingSavedXP=nextXP;
-    if(save&&save!==previousSave&&manual?.open&&painting){manual.open=false;syncManual();}
-    previousSave=save;
-    const xp=restoreXP(save), settings=configureSave?.(save);
-    if(painting&&(xp||settings||changed)&&form.checkValidity())render();
+    const save=state.record?.save, xp=restoreXP(save), settings=configureSave?.(save);
+    if(painting&&(xp||settings)&&form.checkValidity())render();
   },true);
   painting=true;
   render();
@@ -704,7 +674,7 @@ function trainingStartManual(skill) {
   let agilitySave=null,lastSave=null,lastRange=null;
   trainingTargetEvents(form,skill,()=>{
     const {to,currentXP}=trainingTargetValues(form);
-    const left=Math.max(0,trainingXP(to)-currentXP), rate=trainingIsManual(form)?trainingXPInputValue(form.elements.rate):NaN;
+    const left=Math.max(0,trainingXP(to)-currentXP), rate=trainingXPInputValue(form.elements.rate);
     result.innerHTML='<strong>'+trainingWholeXP(Math.ceil(left))+' XP left to level '+to+'</strong>'+
       (rate>0||!left?' · Estimated time <strong>'+trainingTime(left?left*3600/rate:0)+'</strong>':'');
   },isAgility?save=>{
