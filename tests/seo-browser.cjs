@@ -17,8 +17,9 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
 
     async function checkEditToolbar(tab){
       const toolbar=tab.locator('.article-tabs');
-      assert.deepEqual(await toolbar.locator('a').allTextContents(),['Suggest an edit','Patch notes on Ko-fi']);
-      const release = toolbar.locator('.wiki-release');
+      assert.deepEqual(await toolbar.locator('a').allTextContents(),['Suggest an edit']);
+      assert.equal(await toolbar.locator('.wiki-release').count(),0);
+      const release = tab.locator('main > footer.community-footer .wiki-release');
       assert.match(await release.innerText(), /^Wiki v\d+\.\d+ \(Patch notes on Ko-fi\)$/);
       assert.equal(await release.locator('a').getAttribute('href'),'https://ko-fi.com/sectex');
       assert.equal(await release.locator('a').getAttribute('rel'),'noopener noreferrer');

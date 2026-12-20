@@ -432,9 +432,25 @@ for character in '\u2013\u2014\u2019\u00d7\u00b7':
     assert character.encode('utf-8').decode('cp1252') not in app, 'Corrupted text in app.js'
 app=app.replace('toLocaleString("en-US", {', 'toLocaleString(wikiNumberLocale(), { useGrouping: "always",')
 app=app.replace('toLocaleString("en-US")', 'toLocaleString(wikiNumberLocale(), { useGrouping: "always" })')
-footer_marker = '<span>Unofficial Melvor Idle 2 community wiki.'
-assert app.count(footer_marker) == 1, 'Unexpected footer markup'
-app = app.replace(footer_marker, ' · <a href="#/privacy">Privacy and cookies</a>' + footer_marker)
+# The version belongs beside the existing attribution in the shared footer.
+wiki_release = manifest['wikiVersion']
+assert re.fullmatch(r'\d+\.\d+', wiki_release), 'Invalid wiki version'
+footer_attribution = '<span>Unofficial Melvor Idle 2 community wiki. Game names and artwork belong to their respective owners.</span>'
+assert app.count(footer_attribution) == 1, 'Unexpected footer markup'
+release_markup = (
+    f'<div class="wiki-release">Wiki v{wiki_release} ('
+    '<a href="https://ko-fi.com/sectex" target="_blank" rel="noopener noreferrer">Patch notes on Ko-fi</a>)</div>'
+)
+app = app.replace(footer_attribution,
+    ' · <a href="#/privacy">Privacy and cookies</a><div class="wiki-footer-meta">' +
+    footer_attribution + release_markup + '</div>', 1)
+# Keep the version visible on the suggestion page, without adding a link to itself.
+footer_gate = "  if(!document.getElementById('suggest-form')){"
+footer_append = "main.append(footer);"
+assert app.count(footer_gate) == 1 and app.count(footer_append) == 1, 'Unexpected shared footer renderer'
+app = app.replace(footer_gate, "  {", 1).replace(footer_append,
+    "if(document.getElementById('suggest-form')){footer.firstElementChild.remove();footer.firstChild.remove();}"
+    + footer_append, 1)
 # Keep the toolbar mounted above main; updating its link must not move it after h1.
 for placement in (
     "  const tabs=main.querySelector('.page-head .article-tabs'); if(tabs)main.querySelector('.page-head').after(tabs);",
@@ -502,14 +518,6 @@ mobile_number_format = (
 page_tab = '<div class="article-tabs"><a href="#">Page</a>'
 assert markup.count(page_tab) == 1, 'Unexpected Page tab'
 markup = markup.replace(page_tab, '<div class="article-tabs">', 1)
-# This is the wiki release number, independent of the Melvor game build.
-wiki_release = manifest['wikiVersion']
-assert re.fullmatch(r'\d+\.\d+', wiki_release), 'Invalid wiki version'
-article_toolbar = '<div class="article-tabs"><a href="#/suggest">Suggest an edit</a></div>'
-assert markup.count(article_toolbar) == 1, 'Unexpected article toolbar markup'
-markup = markup.replace(article_toolbar, article_toolbar.removesuffix('</div>') +
-    f'<div class="wiki-release">Wiki v{wiki_release} ('
-    '<a href="https://ko-fi.com/sectex" target="_blank" rel="noopener noreferrer">Patch notes on Ko-fi</a>)</div></div>', 1)
 navigation_marker = '<section class="navigation" aria-labelledby="navigation-title">'
 assert markup.count(navigation_marker) == 1, 'Unexpected main navigation wrapper'
 markup = markup.replace(navigation_marker, mobile_number_format+'\n    '+navigation_marker, 1)
