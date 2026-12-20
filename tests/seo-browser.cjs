@@ -377,7 +377,7 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     const farmingResult=page.locator('#farming-training-result');
     const initialFarmingResult=await farmingResult.innerText();
     assert.equal(await page.locator('#farming-training [name=to]').isVisible(),false);
-    await page.locator('#farming-training [data-training-extra] summary').click();
+    await page.locator('#farming-training [data-training-extra] > summary').click();
     await page.locator('#farming-training [name=to]').fill('5');
     await farmingResult.getByText('XP left to level 5').waitFor();
     assert.notEqual(await farmingResult.innerText(),initialFarmingResult);
@@ -395,7 +395,7 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     const ranchRows=page.locator('#leveling table tbody tr td:first-child');
     assert.equal(Number(await ranchRows.first().textContent()),1);
     assert.equal(await ranchFrom.isVisible(),false);
-    await page.locator('#training-manual [data-training-extra] summary').click();
+    await page.locator('#training-manual [data-training-extra] > summary').click();
     await ranchFrom.fill('66');
     await page.getByRole('heading',{name:'Training (66–99)',exact:true}).waitFor();
     assert.ok((await ranchRows.allTextContents()).map(Number).every(level=>level>=66&&level<=99));
@@ -420,7 +420,7 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     assert.equal(await startingOption.count(),0);
     assert.equal(Number(await ranchRows.first().textContent()),70);
     await page.goto(base+'training-hunting/');
-    await page.locator('#training-manual [data-training-extra] summary').click();
+    await page.locator('#training-manual [data-training-extra] > summary').click();
     await page.locator('#training-manual [name=from]').fill('66');
     await page.locator('#training-manual [name=to]').fill('80');
     await page.getByRole('heading',{name:'Training (66–80)',exact:true}).waitFor();
@@ -475,7 +475,7 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     const thieving=page.locator('#training-plan');
     const chestRoute=page.locator('#training-plan-result');
     const chestFrom=thieving.locator('[name=from]');
-    await thieving.locator('[data-training-extra] summary').click();
+    await thieving.locator('[data-training-extra] > summary').click();
     await chestFrom.fill('64');
     await page.getByRole('heading',{name:'Training (64–99)',exact:true}).waitFor();
     assert.equal(await thieving.getByRole('radio').count(),0);
@@ -653,6 +653,12 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     assert.equal(await cold.locator('#training-manual [name=from]').isVisible(),false);
     assert.equal(await cold.locator('#training-manual [name=currentXP]').isVisible(),false);
     assert.equal(Number(await cold.locator('#leveling table tbody tr td:first-child').first().textContent()),70);
+    await cold.locator('#training-manual [data-training-extra] > summary').click();
+    await cold.locator('#training-manual [name=from]').fill('10');
+    await cold.getByRole('heading',{name:'Training (10–99)',exact:true}).waitFor();
+    await cold.locator('[data-training-save] summary').first().click();
+    await cold.getByRole('heading',{name:'Training (66–99)',exact:true}).waitFor();
+    assert.equal(await cold.locator('#training-manual [name=from]').isDisabled(),true);
     const thievingXP=Buffer.alloc(8); thievingXP.writeDoubleLE(433545);
     const huntingXP=Buffer.alloc(8); huntingXP.writeDoubleLE(1986068);
     const slot=Buffer.concat([saveI32(1),saveName('MelvorBase:ThievingTool'),
@@ -789,9 +795,22 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     await importFishing(2);
     await calculator.getByText('40%',{exact:true}).waitFor();
     assert.equal(await calculator.locator('[name=specialRelative]').isVisible(),false);
-    await calculator.getByText('Manual overrides (optional)',{exact:true}).click();
+    const manualMode=calculator.getByRole('radio',{name:'Manual',exact:true});
+    const saveMode=calculator.getByRole('radio',{name:'Save',exact:true});
+    const autoOdds=await calculator.locator('.drop-estimate-odds').innerText();
+    await manualMode.check();
     assert.equal(await calculator.getByLabel('Increased Special Item Chance (%)',{exact:true}).inputValue(),'40');
+    assert.equal(await calculator.locator('#wiki-save-file').isVisible(),false);
     await calculator.getByLabel('Increased Special Item Chance (%)',{exact:true}).fill('30');
+    await cold.waitForFunction(()=>document.querySelector('.drop-fishing-rates strong')?.textContent==='30%');
+    await saveMode.check();
+    await calculator.getByText('40%',{exact:true}).waitFor();
+    assert.equal(await calculator.locator('.drop-estimate-odds').innerText(),autoOdds);
+    assert.equal(await calculator.locator('[name=specialRelative]').isVisible(),false);
+    assert.equal(await calculator.locator('[name=specialRelative]').isDisabled(),true);
+    await manualMode.check();
+    assert.equal(await calculator.getByLabel('Increased Special Item Chance (%)',{exact:true}).inputValue(),'30');
+    await saveMode.check();
     await importFishing(3);
     await cold.waitForFunction(()=>document.querySelector('.drop-fishing-rates strong')?.textContent==='50%');
     assert.equal(await calculator.locator('[name=specialRelative]').inputValue(),'50');

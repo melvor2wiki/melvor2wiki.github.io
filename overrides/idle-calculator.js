@@ -333,9 +333,10 @@ function idlePage(params) {
   const numberField = (name, label, selectedValue, min, max, step = 1) => '<label>' + label +
     ' <input name="' + name + '" type="number" min="' + min + '" max="' + max + '" step="' + step + '" value="' +
     selectedValue + '"' + (name === 'hp' ? ' required' : '') + '></label>';
-  main.innerHTML = '<h1>Can I Idle?</h1><p>Check a fight against your Auto Eat threshold with unlimited equipped food. Enter your max HP, protection rating and armour as they appear outside combat.</p>' +
-    wikiSaveControls()+'<p id="idle-save-setup" role="status"></p>'+
-    '<form id="idle-profile"><fieldset><legend>Your character</legend><div class="idle-fields">' +
+  const manualFromURL=['hp','tier','style','eat','protection','armour','resistance','damage','maxhit'].some(name=>params.has(name));
+  main.innerHTML = '<h1>Can I Idle?</h1><p>Check a fight against your Auto Eat threshold with unlimited equipped food.</p>' +
+    '<details data-idle-save'+(manualFromURL?'':' open')+'><summary>Save</summary>'+wikiSaveControls()+'</details><p id="idle-save-setup" role="status"></p>'+
+    '<form id="idle-profile"><details data-idle-manual'+(manualFromURL?' open':'')+'><summary>Manual</summary><fieldset data-idle-character'+(manualFromURL?'':' disabled')+'><legend>Your character</legend><div class="idle-fields">' +
     numberField('hp', 'Max HP', hp, 1, 1000000) + numberField('protection', 'Protection rating', protection, 0, 1000000) +
     numberField('armour', 'Armour', armour, 0, 1000000) + numberField('maxhit','Max hit needed',maxHit,1,1000000) +
     '<label>Auto Eat <select name="tier">' +
@@ -345,7 +346,7 @@ function idlePage(params) {
     numberField('eat', 'Auto Eat bonus (percentage points)', bonus, -35, 15, .1) +
     numberField('resistance', 'Flat resistance (%)', resistance, -100, 70, .1) +
     numberField('damage', 'Extra damage taken (%)', vulnerability, 0, 1000, .1) +
-    '</div><p>Protection rating is handled separately from flat resistance.</p></details></fieldset>' +
+    '</div><p>Protection rating is handled separately from flat resistance.</p></details></fieldset></details>' +
     '<fieldset><legend>Encounters</legend><div class="idle-fields"><label>Category <select name="group">' +
     moneyOption('', 'Overview', group) + groups.map(name => moneyOption(name, name, group)).join('') + '</select></label><label>Location or master <select name="target">' +
     locationOptions(group, params.get('target') || '') + '</select></label><label>Find a monster or area <input type="search" name="q" maxlength="80" value="' + escape(query) +
@@ -353,15 +354,18 @@ function idlePage(params) {
       .map(([key, label]) => moneyOption(key, label, status)).join('') +
     '</select></label></div></fieldset></form>' +
     '<p id="idle-threshold" aria-live="polite">Calculating Auto Eat threshold…</p><p>Start above the Auto Eat threshold with enough equipped food to keep healing above it. ' +
-    'The check assumes your entered stats stay available and covers hits, armour breaks and damaging effects. Keep any ammo, runes or other supplies your setup needs.</p>' +
+    'The check assumes your selected setup stays available and covers hits, armour breaks and damaging effects. Keep any ammo, runes or other supplies your setup needs.</p>' +
     '<p>Group results include an upper bound for effects that can carry between fights. Toxic Bog also uses your max hit to calculate poison you can apply to yourself.</p>' +
     '<p>Open a result with a disclosure arrow to see its reason.</p><div id="idle-results"><p>Calculating encounters…</p></div>';
 
   const form = main.querySelector('#idle-profile');
   const results = main.querySelector('#idle-results');
   const threshold = main.querySelector('#idle-threshold');
-  const manualDefaults=new Map(['hp','tier','style','eat','protection','armour','resistance','damage','maxhit']
-    .map(name=>[name,form.elements.namedItem(name).value]));
+  const manual=form.querySelector('[data-idle-manual]'), manualFields=form.querySelector('[data-idle-character]');
+  const savePane=main.querySelector('[data-idle-save]');
+  const statKeys=['hp','tier','style','eat','protection','armour','resistance','damage','maxhit'];
+  let loadedSave=null, loadedBuild=null, autoValues=null, savedLimit='';
+  const message=main.querySelector('#idle-save-setup');
   const outline = document.getElementById('article-outline');
   const encounters = new Map();
   const locations = new Map(), coverage = new Map();
@@ -398,11 +402,20 @@ function idlePage(params) {
     return sortValue('<span class="idle-damage">' + image + number(hit.value) + '</span>', hit.value, true);
   };
 
-  let urlTimer, lastProfile, savedBuild, savedLimit='';
+  let urlTimer, lastProfile;
   function renderResults(updateUrl = false) {
-    const fields = Object.fromEntries(['hp', 'tier', 'style', 'eat', 'protection', 'armour', 'resistance', 'damage', 'maxhit', 'group', 'target', 'show', 'q']
-      .map(name => [name, form.elements.namedItem(name).value]));
-    const signature = JSON.stringify(fields);
+    const automatic=!manual.open, savedBuild=automatic?loadedBuild:null;
+    const filters=Object.fromEntries(['group','target','show','q'].map(name=>[name,form.elements.namedItem(name).value]));
+    const selectedStats=automatic?autoValues:Object.fromEntries(statKeys.map(name=>[name,form.elements.namedItem(name).value]));
+    if(automatic&&!selectedStats){
+      clearTimeout(urlTimer);lastProfile=undefined;
+      threshold.textContent=loadedSave?'The save does not contain a usable combat setup.':'Import a save to calculate your setup, or select Manual.';
+      results.innerHTML='';
+      if(outline)outline.innerHTML='';
+      return;
+    }
+    const fields={...selectedStats,...filters};
+    const signature = JSON.stringify([automatic,fields]);
     const valid = form.checkValidity();
     if (valid && signature === lastProfile) return;
     lastProfile = valid ? signature : undefined;
@@ -421,7 +434,7 @@ function idlePage(params) {
     };
     const {group, target: selected, show: status} = fields;
     const query = fields.q.trim().toLowerCase();
-    const urlParams = Object.fromEntries(Object.entries(fields).filter(([, val]) => val !== '' && val !== '0'));
+    const urlParams = Object.fromEntries(Object.entries(automatic?filters:fields).filter(([, val]) => val !== '' && val !== '0'));
     if (updateUrl) {
       const nextHash = route('idle', urlParams);
       urlTimer = setTimeout(() => {
@@ -579,15 +592,6 @@ function idlePage(params) {
     }
   }
   function refresh(event) {
-    if(savedBuild&&['hp','tier','style','eat','protection','armour','resistance','damage','maxhit'].includes(event.target.name)){
-      const savedMaxHit=event.target.name==='maxhit';
-      if(!savedMaxHit){
-        savedBuild=null;
-        savedLimit='';
-        lastProfile=undefined;
-        main.querySelector('#idle-save-setup').textContent='Using your manual character stats.';
-      }
-    }
     if (event.target === targetInput) selectLocation();
     syncLocation();
     if (frame) return;
@@ -601,22 +605,33 @@ function idlePage(params) {
   form.addEventListener('submit', event => event.preventDefault());
   selectLocation();
   update(false);
-  const message=main.querySelector('#idle-save-setup');
-  wikiBindSaveControls(main, save=>{
-    if(!form.isConnected)return;
-    if(savedBuild)for(const [key,value] of manualDefaults)form.elements.namedItem(key).value=value;
-    savedBuild=null;
-    savedLimit='';
+  function syncMode(){
+    manualFields.disabled=!manual.open;
+    if(manual.open){
+      message.textContent=loadedSave?'Using your manual character stats.':'';
+    }else{
+      message.textContent=loadedBuild?'Loaded your equipped combat setup. Protection is checked separately for each damage type.'+
+        (savedLimit?' '+savedLimit:''):'';
+    }
     lastProfile=undefined;
-    if(!save){message.textContent='';update(false);return;}
+    update(false);
+  }
+  manual.addEventListener('toggle',()=>{if(manual.open)savePane.open=false;syncMode();});
+  savePane.querySelector('summary').addEventListener('click',event=>{
+    if(manual.open){event.preventDefault();manual.open=false;savePane.open=true;syncMode();}
+  });
+  wikiBindSaveControls(main, save=>{
+    if(!form.isConnected||save===loadedSave)return;
+    loadedSave=save;
+    loadedBuild=autoValues=null;
+    savedLimit='';
+    if(!save){syncMode();return;}
+    manual.open=false;
+    savePane.open=true;
     const context=combatOwnedContext(save);
     const build=dropSavedCombatBuild(context);
-    if(!build||build.invalid.length){
-      message.textContent='Could not read a complete combat setup. Enter your character stats below.';
-      update(false);
-      return;
-    }
-    savedBuild=build;
+    if(!build||build.invalid.length){syncMode();return;}
+    loadedBuild=build;
     const minimum=idleRoundEven(build.hp*build.threshold), limit=build.hp*build.eatLimit;
     const sufficientFood=build.heal>0&&minimum>0&&Array.from({length:minimum},(_,i)=>{
       const hp=i+1;
@@ -624,13 +639,11 @@ function idlePage(params) {
     }).every(Boolean);
     savedLimit=!sufficientFood?'Equipped food and Auto Eat could not be verified.':
       build.safetyUnknown.size||build.input.assumedStance||build.input.assumedPrayers?'Some combat stats or effects in this save could not be verified.':'';
-    const values={hp:build.hp,tier:context.tier,style:build.style,armour:build.armour,
+    autoValues={hp:build.hp,tier:context.tier,style:build.style,armour:build.armour,
       protection:build.protection(namespaced('Normal')),eat:Math.min(15,Math.max(-35,Math.round((build.threshold-tiers[context.tier])*1000)/10)),
       resistance:Math.min(70,Math.max(-100,Math.round(build.resistance*1000)/10)),
-      damage:Math.min(1000,Math.max(0,Math.round(build.defenceMod*1000)/10)),maxhit:''};
-    for(const [key,value] of Object.entries(values))form.elements.namedItem(key).value=value;
-    message.textContent='Loaded your equipped combat setup. Protection is checked separately for each damage type.'+
-      (savedLimit?' '+savedLimit:'');
-    update(false);
+      damage:Math.min(1000,Math.max(0,Math.round(build.defenceMod*1000)/10)),
+      maxhit:Number.isFinite(build.max)&&!build.safetyUnknown.size?build.max:''};
+    syncMode();
   });
 }
