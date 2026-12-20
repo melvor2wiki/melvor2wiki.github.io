@@ -269,7 +269,7 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     const summary=await full.locator('#completion-route-summary p').first().textContent();
     assert.equal(routeNumbers(summary.split(' steps')[0]),guildRows.displayCount);
     assert.equal(routeNumbers(summary.split('·')[1].replace('not yet estimated','')),guildRows.missingCount);
-    const missingTotal=await full.locator('#completion-route-summary tbody tr td:last-child').allTextContents();
+    const missingTotal=await full.locator('#completion-route-summary .completion-timing-totals tbody tr td:last-child').allTextContents();
     assert.equal(missingTotal.reduce((sum,value)=>sum+routeNumbers(value),0),guildRows.missingCount);
     const conditionalWurm=await page.evaluate(async ()=>
       (await completionPreparedRoute()).priority.includes('wurm-shared-loot'));

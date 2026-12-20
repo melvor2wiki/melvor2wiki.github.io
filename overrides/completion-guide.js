@@ -106,6 +106,95 @@ function completionGuideStory(save,named) {
     table(['Checkpoint','Work on','Keep or unlock','What to do'],blocks);
 }
 
+// These are workloads on game resources, not an elapsed completion schedule.
+function completionPassiveBreakdown(route,timing){
+  const scope=step=>step.phase==='Mastery Guild'?'Mastery Guild':'Main walkthrough';
+  const lanes=new Map([...timing.groups].map(([label,row])=>[label,new Map(
+    [...row.lanes].filter(([k])=>!k.startsWith('RanchingAnimal/')).map(([k,seconds])=>{
+      const [type,id]=k.split('/');
+      return [k,{name:type==='GrainMillRecipe'?'Grain Mill':human(id),seconds,kind:type}];
+    }))]));
+  const yards=new Map(), herds=new Map(), certified=new Map();
+  const valid=step=>Number.isFinite(step?.seconds)&&step.seconds>0;
+  const posInt=n=>Number.isInteger(n)&&n>0;
+  const costs=cost=>Boolean(cost&&Array.isArray(cost.Items)&&Array.isArray(cost.Currencies)&&
+    [...cost.Items.map(r=>[r.Item,r.Quantity]),...cost.Currencies.map(r=>[r.Currency,r.Quantity])].every(([id,q])=>
+      typeof id==='string'&&posInt(q)));
+  let window=[], pending=null;
+  const flush=()=>{
+    if(window.length>1){
+      const label=window[0].scope, row=certified.get(label)||{windows:0,saved:0};
+      const saved=window.reduce((n,x)=>n+x.seconds,0)-Math.max(...window.map(x=>x.seconds));
+      if(saved>0){row.windows++;row.saved+=saved;certified.set(label,row);}
+    }
+    window=[];pending=null;
+  };
+  for(const step of route.steps){
+    const label=scope(step),n=step.node,t=step.target,e=step.extra||{};
+    const ranch=n?.type==='RanchingAnimal', id=n?.id, pick=ranch&&lanes.get(label);
+    const passive=ranch&&valid(step)&&/^(Obtain|Repeat until obtained|Complete objective|Train |Raise animals)/.test(step.action);
+    if(passive&&pick){
+      const k='RanchingAnimal/'+id, old=pick.get(k);
+      pick.set(k,{name:n.name||human(id),seconds:(old?.seconds||0)+step.seconds,kind:n.type});
+    }
+    if(window.length&&window[0].scope!==label)flush();
+    if(step.action==='Fund ranch production'&&ranch&&valid(step)&&t?.type==='RanchingEnclosure'&&
+       costs(e.cost)&&e.cost.Items.length&&e.cost.Currencies.length&&posInt(e.cohortCount)&&posInt(e.repairs)&&
+       posInt(e.replacements)&&Array.isArray(n.data?.Eats)&&!n.data.Eats.length&&n.data.Products?.length&&pending===null){
+      const pens=[...yards.entries()].filter(([,y])=>y.owner===id&&y.pen===t.id&&!y.invalid);
+      if(pens.length===1&&herds.get(id)?.pen===t.id&&herds.get(id).count>=e.cohortCount&&
+         t.data.AnimalLimit>=e.cohortCount){
+        // Both reserves are already in the route. Don't borrow another batch's planned outputs.
+        const inputs=new Set(e.cost.Items.map(r=>r.Item));
+        const plot=pens[0][0], outputs=new Set((n.data.Products||[]).map(r=>r.Item));
+        if(window.some(w=>w.plot===plot||w.id===id||[...w.outputs].some(k=>inputs.has(k))||
+           [...outputs].some(k=>w.inputs.has(k))))flush();
+        pending={scope:label,id,plot,pen:t.id,count:e.cohortCount,inputs,outputs};
+        continue;
+      }
+    }
+    if(passive&&pending&&pending.scope===label&&pending.id===id&&e.ranchProduction?.pen?.id===pending.pen&&
+       e.ranchProduction.count===pending.count&&e.ranchProduction.hours*3600===step.seconds){
+      window.push({...pending,seconds:step.seconds});pending=null;continue;
+    }
+    // Any other row can be a dependency, a wait, or a new budget. Never move a batch across it.
+    flush();
+    if(step.action==='Buy ranching land'&&n?.type==='RanchingLand'&&valid(step)&&costs(e.cost)&&
+       e.cost.Currencies.length&&e.forAnimal?.type==='RanchingAnimal'){
+      yards.set(n.id,{owner:e.forAnimal.id,pen:null,invalid:yards.has(n.id)});
+    }
+    if(['Prepare enclosure','Upgrade enclosure'].includes(step.action)&&n?.type==='RanchingEnclosure'&&t?.type==='RanchingLand'){
+      const y=yards.get(t.id);
+      if(y){
+        const legal=valid(step)&&costs(e.cost)&&e.cost.Items.length&&y.owner===e.forAnimal?.id&&n.data?.Animals?.includes(y.owner)&&
+          (step.action==='Prepare enclosure'?!y.pen:y.upgradeTo===n.id);
+        if(legal&&!y.invalid){y.pen=n.id;y.upgradeTo=n.data.UpgradesTo;}else y.invalid=true;
+      }
+    }
+    if(step.action==='Buy animals'&&ranch&&t?.type==='RanchingEnclosure'&&valid(step)&&posInt(step.amount)){
+      const previous=herds.get(id);
+      herds.set(id,{pen:t.id,count:(previous?.pen===t.id?previous.count:0)+step.amount});
+    }
+  }
+  flush();
+  return new Map([...lanes].map(([label,work])=>[label,{
+    workloads:[...work.values()].filter(x=>x.seconds>0).sort((a,b)=>b.seconds-a.seconds||a.name.localeCompare(b.name)),
+    overlap:certified.get(label)||{windows:0,saved:0}
+  }]));
+}
+function completionPassiveDetails(passive){
+  const tables=[...passive.entries()].map(([label,m])=>{
+    if(!m.workloads.length)return '';
+    return '<p><strong>'+escape(label)+'</strong></p>'+
+      formatV2OriginalTable(['Activity','Estimated work'],
+        m.workloads.map(row=>[escape(row.name),completionTime(row.seconds)]))+
+      (m.overlap.saved>0?'<p>Verified overlap within '+number(m.overlap.windows)+
+        ' funded batch group(s): '+completionTime(m.overlap.saved)+
+        ' less than running those batches one after another. Other overlap is not counted.</p>':'');
+  }).filter(Boolean).join('');
+  return tables?'<details class="completion-passive-details"><summary>Passive work by activity</summary>'+tables+'</details>':'';
+}
+
 function completionTime(seconds) {
   return Number.isFinite(seconds) ? dropEstimateTime(seconds) : '—';
 }
@@ -236,15 +325,16 @@ function completionGuidePage(params) {
     const steps=completionWalkthroughSteps(result);
     planned={...result,steps};
     routeTable.removeAttribute('aria-busy');
-    const {groups:subtotals}=completionRouteTiming(result);
+    const timing=completionRouteTiming(result), {groups:subtotals}=timing;
+    const passive=completionPassiveBreakdown(result,timing);
     const missingByScope=Map.groupBy(steps.filter(step=>step.seconds==null),step=>
       step.phase==='Mastery Guild'?'Mastery Guild':'Main walkthrough');
     put(routeSummary,'<p>'+number(planned.steps.length)+' steps · '+number(planned.steps.filter(step=>step.seconds==null).length)+' not yet estimated</p>'+
-      formatV2OriginalTable(['Scope','Est. active time','Combat benchmarks','Longest passive queue','Not yet estimated'],
+      '<div class="completion-timing-totals">'+formatV2OriginalTable(['Scope','Est. active time','Combat benchmarks','Largest passive workload','Not yet estimated'],
         [...subtotals].map(([label,timing])=>[label,completionTime(timing.active),completionTime(timing.benchmark),
-          completionTime(Math.max(0,...timing.lanes.values())),
-          number(missingByScope.get(label)?.length||0)]))+
-      '<p>Passive queues run alongside active work when their unlocks and supplies are ready. Combat benchmarks are listed separately because effects, supplies and deaths can change their real duration. The totals cover estimated steps only and are not a full completion ETA. Rows marked Rate unavailable are not counted as zero and still need to be done.</p>'+(save&&!save.demo?'<p>Quests needed for a specific unlock can appear with that step. Remaining quests come later so you can reuse progress and materials. An unestimated step is not free.</p>':''));
+          passive.get(label)?.workloads[0]?completionTime(passive.get(label).workloads[0].seconds)+' · '+escape(passive.get(label).workloads[0].name):'—',
+          number(missingByScope.get(label)?.length||0)]))+'</div>'+
+      '<p>Passive work is shown per activity, not as a countdown. Different animals can run together once suitable pens and supplies are ready. Unverified overlap is not used to estimate elapsed time. Combat benchmarks and unestimated steps are separate.</p>'+completionPassiveDetails(passive)+(save&&!save.demo?'<p>Quests needed for a specific unlock can appear with that step. Remaining quests come later so you can reuse progress and materials. An unestimated step is not free.</p>':''));
     phaseField.innerHTML=combatOption('','All phases')+
       [...new Set(planned.steps.map(step=>step.phase))].map(phase=>combatOption(phase,phase)).join('');
     phaseField.disabled=routeQuery.disabled=false;
