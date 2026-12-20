@@ -3161,16 +3161,16 @@ function* completionRoutePlan(save,profile,done,priority) {
       const lv=level(id), m=rateModel();
       const next=Math.min(target,...(rankings.get(id)||[]).map(r=>r.level).filter(x=>x>lv));
       const work=trainingXP(next)-qty(xp,id), quotes=new Map();
-      const compare=(r, unlock=false)=>{
-          if(r.level>lv)return null;
+      const compare=(r, unlock=false, quoteLevel=lv, quoteXP=work, quoteSkill=id)=>{
+          if(r.level>quoteLevel)return null;
           const unmet=completionRouteGates(r.node).filter(group=>!group.some(req=>test(req,r.node)));
           if(unmet.length&&!unlock)return null;
-          if(unmet.length&&(id!=='Herblore'||unmet.some(group=>group.length!==1||bare(group[0].Type)!=='ItemStatistic'||
+          if(unmet.length&&(quoteSkill!=='Herblore'||unmet.some(group=>group.length!==1||bare(group[0].Type)!=='ItemStatistic'||
             bare(group[0].Data.Statistic)!=='HerbloreItemGained')))return null;
 
           const a=actionStats(r.node);
           if (!a.seconds||!a.earned) return null;
-          const count=Math.max(1,Math.ceil(work/a.earned));
+          const count=Math.max(1,Math.ceil(quoteXP/a.earned));
           const {cost,count:ingredientCount}=recipeCost(r.node,count);
           let prep=0, cash=0;
           for(const input of cost.Items||[]){
@@ -3197,6 +3197,48 @@ function* completionRoutePlan(save,profile,done,priority) {
       };
       const recipes=rankings.get(id)||[];
       const best=recipes.map(r=>compare(r)).filter(Boolean).sort((a,b)=>b.rate-a.rate)[0];
+      if(id==='Astrology'){
+        // Compare the currently available action with a new constellation plus
+        // the full cost of a reachable side-skill level. Pay only one branch
+        // of an OR requirement, and only for work before the next XP breakpoint.
+        const baseline=best?best.count*(best.seconds+best.prep):Infinity;
+        const eligible=new Set(['WoodcuttingRecipe','MiningRecipe','FishingRecipe','FiremakingRecipe',
+          'CookingRecipe','ArtisanRecipe']);
+        const options=recipes.flatMap(r=>{
+          if(r.level>lv||r.node.type!=='AstrologyConstellation'||inputs(r.node).Items?.length||inputs(r.node).Currencies?.length)return [];
+          const groups=completionRouteGates(r.node).filter(group=>!group.some(req=>test(req,r.node)));
+          if(groups.length!==1||!groups[0].every(req=>bare(req.Type)==='Level'&&
+              bare(req.Data?.Component?.Component)==='Experience'&&bare(req.Data.Component.Entity)!==id))return [];
+          const {seconds,earned}=actionStats(r.node);
+          if(!(seconds>0&&earned>0))return [];
+          const astrologySeconds=Math.ceil(work/earned)*seconds;
+          if(astrologySeconds>=baseline)return [];
+          return groups[0].flatMap(req=>{
+            const required=req.Data.Level, skill=bare(req.Data.Component.Entity), skillLevel=level(skill);
+            // Do not start an unsupported chain (e.g. herbs involving farming plots,
+            // Hunting or Guild rewards) just because it has a nominal XP rate.
+            if(running.has('train/'+skill)||skillLevel>=required||required>8||
+                !['Woodcutting','Mining','Fishing','Firemaking','Smithing','Fletching','Runecrafting','Crafting','Cooking'].includes(skill))return [];
+            const missing=trainingXP(required)-qty(xp,skill);
+            const support=(rankings.get(skill)||[]).flatMap(q=>{
+              if(!eligible.has(q.node.type))return [];
+              const quote=compare(q,false,skillLevel,missing,skill);
+              return quote&&quote.rate>0&&Number.isFinite(quote.rate)?[quote.count*(quote.seconds+quote.prep)]:[];
+            });
+            const total=astrologySeconds+Math.min(...support);
+            return Number.isFinite(total)&&total<baseline?[{node:r.node,req,total,skill,required}]:[];
+          });
+        }).sort((a,b)=>a.total-b.total);
+        if(options.length){
+          const unlock=options[0], first=steps.length;
+          train(unlock.skill,unlock.required);
+          if(test(unlock.req,unlock.node)){
+            const start=steps.slice(first).find(s=>s.extra?.skill===unlock.skill);
+            if(start)start.note+=' This unlocks '+unlock.node.name+' for faster Astrology XP.';
+            continue;
+          }
+        }
+      }
       if(id==='Herblore'&&best){
         const horizon=trainingXP(Math.min(target,lv+4))-qty(xp,id);
         const faster=recipes.map(r=>compare(r,true)).filter(r=>r?.unmet.length&&r.rate>best.rate).flatMap(r=>{
