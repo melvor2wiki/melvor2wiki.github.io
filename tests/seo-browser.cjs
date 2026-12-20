@@ -24,10 +24,11 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
       assert.equal(await release.locator('a').getAttribute('href'),'https://ko-fi.com/sectex');
       assert.equal(await release.locator('a').getAttribute('rel'),'noopener noreferrer');
       const visual = await release.evaluate(el=>{
-        const a=el.querySelector('a'), toolbar=el.parentElement.getBoundingClientRect(), box=el.getBoundingClientRect();
-        return {fits:box.right<=toolbar.right+1&&box.left>=toolbar.left-1, colorsDiffer:getComputedStyle(a).color!==getComputedStyle(el).color};
+        const note=el.parentElement, a=el.querySelector('a'), prefix=el.previousSibling;
+        return {inline:getComputedStyle(el).display==='inline', followsNote:prefix?.textContent.endsWith('respective owners. '),
+          inFooter:note.parentElement.matches('footer.community-footer'), colorsDiffer:getComputedStyle(a).color!==getComputedStyle(el).color};
       });
-      assert.deepEqual(visual,{fits:true,colorsDiffer:true});
+      assert.deepEqual(visual,{inline:true,followsNote:true,inFooter:true,colorsDiffer:true});
       const top=await toolbar.boundingBox(), title=await tab.locator('main h1').boundingBox();
       assert(top&&title&&top.y+top.height<=title.y,'Suggest an edit must be above the page title');
     }

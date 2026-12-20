@@ -438,12 +438,12 @@ assert re.fullmatch(r'\d+\.\d+', wiki_release), 'Invalid wiki version'
 footer_attribution = '<span>Unofficial Melvor Idle 2 community wiki. Game names and artwork belong to their respective owners.</span>'
 assert app.count(footer_attribution) == 1, 'Unexpected footer markup'
 release_markup = (
-    f'<div class="wiki-release">Wiki v{wiki_release} ('
-    '<a href="https://ko-fi.com/sectex" target="_blank" rel="noopener noreferrer">Patch notes on Ko-fi</a>)</div>'
+    f'<span class="wiki-release">Wiki v{wiki_release} ('
+    '<a href="https://ko-fi.com/sectex" target="_blank" rel="noopener noreferrer">Patch notes on Ko-fi</a>)</span>'
 )
 app = app.replace(footer_attribution,
-    ' · <a href="#/privacy">Privacy and cookies</a><div class="wiki-footer-meta">' +
-    footer_attribution + release_markup + '</div>', 1)
+    ' · <a href="#/privacy">Privacy and cookies</a>' +
+    footer_attribution.removesuffix('</span>') + ' ' + release_markup + '</span>', 1)
 # Keep the version visible on the suggestion page, without adding a link to itself.
 footer_gate = "  if(!document.getElementById('suggest-form')){"
 footer_append = "main.append(footer);"
@@ -504,7 +504,7 @@ support_sidebar = (
 markup=html.read_text(encoding='utf-8')
 markup,count=re.subn(r'(<div class="sidebar-group"><h3>Tools</h3>).*?(<a href="https://db\.melvor\.aevv\.net/live"[^<]*</a>)(</div>)',
     lambda m: support_sidebar + '\n      ' + m[1] + '<a class="save-analyzer-link" href="#/save">Save Analyzer</a>'
-    '<a href="https://www.nexusmods.com/melvoridle2/mods/95" target="_blank" rel="noopener noreferrer"><strong>Add button:</strong> View on the Wiki</a>' + m[2] +
+    '<a href="https://www.nexusmods.com/melvoridle2/mods/95" target="_blank" rel="noopener noreferrer"><strong>Add button:</strong> View on the Wiki '+player_activity_label.removeprefix('Player Activity ')+m[2] +
     '<label class="wiki-number-preference" for="wiki-number-format"><span>Number format</span><select id="wiki-number-format"><option value="it-IT">1.234,56</option><option value="en-US">1,234.56</option></select></label>'+m[3], markup)
 assert count == 1, 'Unexpected sidebar tools markup'
 # The desktop sidebar is hidden at 850px and below. Keep the same preference

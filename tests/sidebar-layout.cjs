@@ -24,6 +24,7 @@ const ko='https://ko-fi.com/sectex', mod='https://www.nexusmods.com/melvoridle2/
    assert.deepEqual((await tools.allTextContents()).map(x=>x.trim()),['Save Analyzer','Add button: View on the Wiki','Player Activity']);
    assert.equal(await tools.nth(1).getAttribute('href'),mod);
    assert.equal(await tools.nth(1).locator('strong').textContent(),'Add button:');
+   assert.equal(await tools.nth(1).locator('svg[aria-hidden=true] path').getAttribute('d'),'M4 12 12 4M5 4h7v7');
    assert.equal(await tools.nth(1).evaluate(a=>getComputedStyle(a).fontWeight),'400');
    assert.ok(await page.locator('#wiki-number-format').isVisible());
    assert.equal(await page.locator('iframe[src*="ko-fi"],script[src*="ko-fi"]').count(),0);
