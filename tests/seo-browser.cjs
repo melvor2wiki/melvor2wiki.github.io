@@ -17,7 +17,16 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
 
     async function checkEditToolbar(tab){
       const toolbar=tab.locator('.article-tabs');
-      assert.deepEqual(await toolbar.locator('a').allTextContents(),['Suggest an edit']);
+      assert.deepEqual(await toolbar.locator('a').allTextContents(),['Suggest an edit','Patch notes on Ko-fi']);
+      const release = toolbar.locator('.wiki-release');
+      assert.match(await release.innerText(), /^Wiki v\d+\.\d+ \(Patch notes on Ko-fi\)$/);
+      assert.equal(await release.locator('a').getAttribute('href'),'https://ko-fi.com/sectex');
+      assert.equal(await release.locator('a').getAttribute('rel'),'noopener noreferrer');
+      const visual = await release.evaluate(el=>{
+        const a=el.querySelector('a'), toolbar=el.parentElement.getBoundingClientRect(), box=el.getBoundingClientRect();
+        return {fits:box.right<=toolbar.right+1&&box.left>=toolbar.left-1, colorsDiffer:getComputedStyle(a).color!==getComputedStyle(el).color};
+      });
+      assert.deepEqual(visual,{fits:true,colorsDiffer:true});
       const top=await toolbar.boundingBox(), title=await tab.locator('main h1').boundingBox();
       assert(top&&title&&top.y+top.height<=title.y,'Suggest an edit must be above the page title');
     }
@@ -516,7 +525,7 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     await page.waitForURL(/money-making-guide\/$/);
     await page.locator('main h1').filter({hasText:'Money Making Guide'}).waitFor();
     await checkEditToolbar(page);
-    await page.locator('.article-tabs a').click();
+    await page.locator('.article-tabs').getByRole('link',{name:'Suggest an edit',exact:true}).click();
     await page.locator('#suggest-form').waitFor();
     assert.equal(await page.locator('#suggest-form input[name=page]').inputValue(),'Money Making Guide');
     await page.goBack();

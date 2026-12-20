@@ -88,7 +88,7 @@ const ko='https://ko-fi.com/sectex', mod='https://www.nexusmods.com/melvoridle2/
      await tab.goto(base+'/');await tab.locator('#main h1').waitFor();
      const title=await tab.locator('#main h1').boundingBox(), card=await tab.locator('.wiki-content').boundingBox();
      const pref=await tab.locator('.wiki-mobile-preferences:visible label').first().boundingBox();
-     const suggest=await tab.locator('.article-tabs a').boundingBox();
+     const suggest=await tab.locator('.article-tabs a').first().boundingBox();
      const nav=await tab.getByRole('heading',{name:'Main Navigation',exact:true}).boundingBox();
      assert.ok(title.x-card.x>=14,JSON.stringify({width,title,card}));
      assert.ok([pref,suggest,nav].every(e=>e&&Math.abs(e.x-title.x)<2),JSON.stringify({width,title,pref,suggest,nav}));

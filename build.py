@@ -502,6 +502,14 @@ mobile_number_format = (
 page_tab = '<div class="article-tabs"><a href="#">Page</a>'
 assert markup.count(page_tab) == 1, 'Unexpected Page tab'
 markup = markup.replace(page_tab, '<div class="article-tabs">', 1)
+# This is the wiki release number, independent of the Melvor game build.
+wiki_release = manifest['wikiVersion']
+assert re.fullmatch(r'\d+\.\d+', wiki_release), 'Invalid wiki version'
+article_toolbar = '<div class="article-tabs"><a href="#/suggest">Suggest an edit</a></div>'
+assert markup.count(article_toolbar) == 1, 'Unexpected article toolbar markup'
+markup = markup.replace(article_toolbar, article_toolbar.removesuffix('</div>') +
+    f'<div class="wiki-release">Wiki v{wiki_release} ('
+    '<a href="https://ko-fi.com/sectex" target="_blank" rel="noopener noreferrer">Patch notes on Ko-fi</a>)</div></div>', 1)
 navigation_marker = '<section class="navigation" aria-labelledby="navigation-title">'
 assert markup.count(navigation_marker) == 1, 'Unexpected main navigation wrapper'
 markup = markup.replace(navigation_marker, mobile_number_format+'\n    '+navigation_marker, 1)

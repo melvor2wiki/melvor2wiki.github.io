@@ -199,3 +199,12 @@ body :is(button,input,select,textarea,legend,summary) { font-family:inherit !imp
   .shell>.wiki-content { padding-inline:clamp(14px,4vw,22px); }
   .wiki-content .wiki-welcome { padding-inline:0; }
 }
+
+.wiki-content > .article-tabs { column-gap:12px; row-gap:6px; flex-wrap:wrap; }
+.article-tabs .wiki-release { margin-inline-start:auto; color:var(--muted); font-size:13px; text-align:end; }
+.article-tabs .wiki-release a { color:var(--link); }
+.article-tabs .wiki-release a:hover, .article-tabs .wiki-release a:focus-visible { text-decoration:underline; }
+@media (max-width:400px) {
+  .wiki-content > .article-tabs { column-gap:6px; font-size:13px; }
+  .article-tabs .wiki-release { font-size:12px; }
+}
