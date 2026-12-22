@@ -77,7 +77,7 @@ function formatV2Percent(text) {
     return polishNumber(n) + '%';
   });
 }
-function table(headers, rows, sortable = false) {
+function table(headers, rows, sortable = false, options = {}) {
   let names = headers.map(h => String(h).replace(/^Base XP$/, 'XP').replace(/^Base Chance$|^Chance \/ Trigger$/, 'Chance'));
   const text = c => String(c && typeof c === 'object' ? c.html : c ?? '').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim();
   const omit = new Set(), shared = [], originalFields = headers.map((_,i)=>i);
@@ -101,7 +101,7 @@ function table(headers, rows, sortable = false) {
     if (omit.has(i)) return;
     const values = rows.map(r=>text(r[i]));
     if(rows.length && values.every(v=>!v || /^[—–-]$/.test(v))) omit.add(i);
-    else if((rows.length > 1 || /^Creation Time$/i.test(heading)) && !/^(?:Name|Item|Potion|Product|Source|Skill|Monster|Pet|Rank|Objective|Task|Action|Levels?|Tier)/i.test(heading) && values.every(v=>v===values[0]) && values[0] && !/^(?:XP|XP\/s|Value|Sell Price|Quantity|Qty|Points|Count|Chance|Result|Effects?|Bonuses?|Modifiers?)$/i.test(heading)) {
+    else if(!options.preserveColumns && (rows.length > 1 || /^Creation Time$/i.test(heading)) && !/^(?:Name|Item|Potion|Product|Source|Skill|Monster|Pet|Rank|Objective|Task|Action|Levels?|Tier)/i.test(heading) && values.every(v=>v===values[0]) && values[0] && !/^(?:XP|XP\/s|Value|Sell Price|Quantity|Qty|Points|Count|Chance|Result|Effects?|Bonuses?|Modifiers?)$/i.test(heading)) {
       omit.add(i);
       const shownAbove = pageBaseInterval != null && /(?:Time|Interval)$/i.test(heading) &&
         values[0].replace(/\s+/g, '') === number(pageBaseInterval / 1000) + 's';

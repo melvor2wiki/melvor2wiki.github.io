@@ -605,11 +605,19 @@ function trainingTargetEvents(form,skill,renderResults,configureSave,renderOptio
     if(toc&&toc.textContent!==label)toc.textContent=label;
     if(options&&renderOptions)renderOptions(options,from,to);
     else if(options&&options.dataset.levelRange!==range){
-      options.innerHTML=readerUnlockTraining(skill,from,to);
+      options.innerHTML=readerUnlockTraining(skill,from,to,options.dataset.ranchingFood!=='without');
       options.dataset.levelRange=range;
     }
     renderResults();
   };
+  if(skill==='Ranching'&&options)options.addEventListener('click',event=>{
+    const button=event.target.closest('[data-ranching-food]');
+    if(!button||button.dataset.ranchingFood===options.dataset.ranchingFood)return;
+    options.dataset.ranchingFood=button.dataset.ranchingFood;
+    delete options.dataset.levelRange;
+    if(form.checkValidity())render();
+    options.querySelector('[data-ranching-food="'+button.dataset.ranchingFood+'"]')?.focus();
+  });
   let timer;
   form.addEventListener('submit',event=>event.preventDefault());
   form.addEventListener('input',event=>{

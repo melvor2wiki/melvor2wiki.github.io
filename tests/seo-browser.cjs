@@ -390,37 +390,7 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     await page.goto(base+'training-mining/');
     await page.locator('main h1').filter({hasText:'Mining/Training'}).waitFor();
     assert.deepEqual(errors,[],'Other training guides must initialize without browser errors');
-    // Match the visible route to the selected interval, not just the XP total.
-    await page.goto(base+'training-ranching/');
-    const ranchFrom=page.locator('#training-manual [name=from]');
-    const ranchTo=page.locator('#training-manual [name=to]');
-    const ranchRows=page.locator('#leveling table tbody tr td:first-child');
-    assert.equal(Number(await ranchRows.first().textContent()),1);
-    assert.equal(await ranchFrom.isVisible(),false);
-    await page.locator('#training-manual [data-training-extra] summary').click();
-    await ranchFrom.fill('66');
-    await page.getByRole('heading',{name:'Training (66–99)',exact:true}).waitFor();
-    assert.ok((await ranchRows.allTextContents()).map(Number).every(level=>level>=66&&level<=99));
-    assert.equal(Number(await ranchRows.first().textContent()),70);
-    const startingOption=page.locator('#ranching-starting-option');
-    await startingOption.getByText('Levels 66–69:',{exact:true}).waitFor();
-    assert.match(await startingOption.innerText(),/Raise Elk if you have trapped Tame Elk.*Otherwise, raise Cow/s);
-    await ranchFrom.fill('67');
-    await startingOption.getByText('Levels 67–69:',{exact:true}).waitFor();
-    await ranchFrom.fill('66');
-    await ranchTo.fill('80');
-    await page.getByRole('heading',{name:'Training (66–80)',exact:true}).waitFor();
-    assert.deepEqual((await ranchRows.allTextContents()).map(Number),[70,75,78,80]);
-    await ranchTo.fill('68');
-    await page.getByText('No new animals unlock in this level range.',{exact:false}).waitFor();
-    assert.equal(await ranchRows.count(),0);
-    await startingOption.getByText('Levels 66–68:',{exact:true}).waitFor();
-    await ranchTo.fill('80');
-    await ranchFrom.fill('70');
-    await page.getByRole('heading',{name:'Training (70–80)',exact:true}).waitFor();
-    await startingOption.waitFor({state:'hidden'});
-    assert.equal(await startingOption.count(),0);
-    assert.equal(Number(await ranchRows.first().textContent()),70);
+    await require('./ranching-training.cjs')(page,base);
     await page.goto(base+'training-hunting/');
     await page.locator('#training-manual [data-training-extra] summary').click();
     await page.locator('#training-manual [name=from]').fill('66');
@@ -654,7 +624,8 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     assert.equal(await cold.locator('#training-manual [name=from]').inputValue(),'66');
     assert.equal(await cold.locator('#training-manual [name=from]').isVisible(),false);
     assert.equal(await cold.locator('#training-manual [name=currentXP]').isVisible(),false);
-    assert.equal(Number(await cold.locator('#leveling table tbody tr td:first-child').first().textContent()),70);
+    assert.equal(await cold.locator('#leveling table tbody tr td:first-child').first().textContent(),'66–69');
+    assert.equal(await cold.getByRole('button',{name:'With Food',exact:true}).getAttribute('aria-pressed'),'true');
     const thievingXP=Buffer.alloc(8); thievingXP.writeDoubleLE(433545);
     const huntingXP=Buffer.alloc(8); huntingXP.writeDoubleLE(1986068);
     const slot=Buffer.concat([saveI32(1),saveName('MelvorBase:ThievingTool'),

@@ -8,3 +8,7 @@
 .training-guide-v2 td:first-child{white-space:nowrap}
 .training-guide-v2 .wiki-section{scroll-margin-top:1.5rem}
 @media(max-width:700px){.training-guide-v2 td{min-width:9rem}.training-guide-v2 td:first-child{min-width:4.5rem}.training-guide-v2 .wiki-toc{max-width:100%}}
+
+.ranching-food-toggle{display:flex;flex-wrap:wrap;gap:.5rem;margin:.85rem 0}
+.ranching-food-toggle button{padding:.45rem .75rem;cursor:pointer}
+.ranching-food-toggle button[aria-pressed="true"]{font-weight:600;background:var(--panel);border-color:var(--accent,#3576af)}

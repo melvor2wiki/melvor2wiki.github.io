@@ -53,7 +53,98 @@ function readerTrainingRanges(ranges, from, to) {
   return ranges.filter(r=>r.to>=from&&r.from<=to)
     .map(r=>({...r,from:Math.max(r.from,from),to:Math.min(r.to,to)}));
 }
-function readerUnlockTraining(id,from=1,to=99) {
+/* Ranching is passive: compare configured base XP per adult hour first, then
+   the same rate times the highest level-eligible enclosure capacity. Neither
+   number is measured XP nor a net funded training ETA. */
+function readerRanchingBaseRate(n) {
+  const {BaseExperience:xp,ProductInterval:ms}=n.data;
+  return xp>0&&ms>0?xp*3600000/ms:0;
+}
+function readerRanchingNonLevelGates(n) {
+  return guideV2ReqList(n).filter(r=>!(bare(r.Type)==='Level'&&bare(r.Data?.Component?.Entity)==='Ranching'));
+}
+function readerRanchingEnclosureChain(n,pens) {
+  const chain=[],seen=new Set();
+  while(n&&!seen.has(n.id)){
+    seen.add(n.id);chain.unshift(n);
+    n=pens.find(p=>p.data.UpgradesTo&&bare(p.data.UpgradesTo)===bare(n.id));
+  }
+  return chain;
+}
+function readerRanchingGates(animal,chain) {
+  return [...new Map([animal,...chain].flatMap(readerRanchingNonLevelGates).map(r=>[JSON.stringify(r),r])).values()];
+}
+function readerRanchingRows(nodes,from,to,withFood=true) {
+  const pens=(byType.get('RanchingEnclosure')||[]).filter(p=>p.data.AnimalLimit>0);
+  const points=[...new Set([from,to+1,...[...nodes,...pens].map(n=>guideV2Level(n,'Ranching')).filter(lv=>lv>from&&lv<=to)])].sort((a,b)=>a-b);
+  const ranked=(rows,rate)=>rows.slice().sort((a,b)=>rate(b)-rate(a)||collator.compare(a.animal.name,b.animal.name));
+  const rows=[];
+  for(let i=0;i<points.length-1;i++){
+    const level=points[i];
+    const eligible=nodes.filter(n=>guideV2Level(n,'Ranching')<=level&&readerRanchingBaseRate(n)>0&&(withFood||!n.data.Eats?.length));
+    const options=eligible.flatMap(animal=>{
+      const base=readerRanchingBaseRate(animal);
+      const available=pens.filter(p=>(p.data.Animals||[]).some(id=>bare(id)===bare(animal.id))).map(pen=>({
+        pen,chain:readerRanchingEnclosureChain(pen,pens)
+      })).filter(({chain})=>chain.every(p=>guideV2Level(p,'Ranching')<=level));
+      return available.map(({pen,chain})=>({animal,base,pen,count:pen.data.AnimalLimit,gates:readerRanchingGates(animal,chain),feed:animal.data.Eats||[]}));
+    });
+    // A single animal may use several tiers. Use the least restrictive legal
+    // housing for per-animal rankings; keep all tiers for enclosure comparison.
+    const byAnimal=new Map();
+    for(const option of options){
+      const old=byAnimal.get(option.animal.id);
+      if(!old||option.gates.length<old.gates.length||option.gates.length===old.gates.length&&option.count<old.count)byAnimal.set(option.animal.id,option);
+    }
+    const adults=ranked([...byAnimal.values()],o=>o.base);
+    const free=adults.filter(o=>!o.feed.length);
+    // Highest-capacity housing is conditional on constructing all prior tiers.
+    // Preserve alternatives when a higher tier adds an external gate.
+    const byRequirements=new Map();
+    for(const option of options){
+      const key=option.animal.id+'|'+JSON.stringify(option.gates);
+      if(!byRequirements.has(key)||byRequirements.get(key).count<option.count)byRequirements.set(key,option);
+    }
+    const full=ranked([...byRequirements.values()],o=>o.base*o.count);
+    const previous=rows.at(-1);
+    const signature=JSON.stringify([adults,free,full].map(group=>group.map(o=>[o.animal.id,o.pen.id,o.count,o.gates])));
+    if(previous?.signature===signature)previous.to=points[i+1]-1;
+    else rows.push({from:level,to:points[i+1]-1,adults,free,full,signature});
+  }
+  return rows;
+}
+function readerRanchingChoice(o,full=false) {
+  const rate=o.base*(full?o.count:1);
+  const gate=o.gates.length?guideV2Html(requirements({...o.animal,data:{Requirements:o.gates}})):'';
+  const enclosure=full?' ('+number(o.count)+' × '+guideV2Num(o.base)+', '+link(o.pen,true)+')':'';
+  return '<div class="guide-option">'+link(o.animal,true)+' <strong>'+guideV2Num(rate,' XP/h')+'</strong>'+enclosure+
+    (o.feed.length?'<br>Food: '+guideV2Quantity(o.feed):'')+(gate?'<br>'+gate:'')+'</div>';
+}
+function readerRanchingList(options,full=false) {
+  if(!options.length)return 'No eligible option';
+  // Always show the top candidate and at least one non-gated fallback where
+  // available. Remaining candidates are kept in the same table cell.
+  const firstUnconditional=options.findIndex(o=>!o.gates.length);
+  const visible=new Set([0,1,...(firstUnconditional>=0?[firstUnconditional]:[])]);
+  const render=o=>readerRanchingChoice(o,full);
+  const rest=options.filter((_,i)=>!visible.has(i));
+  return options.filter((_,i)=>visible.has(i)).map(render).join('')+(rest.length?'<details><summary>Compare '+rest.length+' more</summary>'+rest.map(render).join('')+'</details>':'');
+}
+function readerRanchingTraining(nodes,from,to,withFood=true) {
+  const rows=readerRanchingRows(nodes,from,to,withFood);
+  const controls='<div class="ranching-food-toggle" role="group" aria-label="Food availability">'+
+    '<button type="button" data-ranching-food="with" aria-pressed="'+withFood+'">With Food</button>'+
+    '<button type="button" data-ranching-food="without" aria-pressed="'+!withFood+'">Without Food</button></div>';
+  const explanation='<p>Compare base XP/hour per adult animal and per full enclosure. '+(withFood?
+    'With Food includes animals requiring feed as well as feed-free animals.':'Without Food shows only animals that do not require feed.')+
+    ' Meet the listed requirements, purchase or upgrade the relevant enclosure and keep it stocked and repaired.</p>';
+  const method='<p>Base XP/hour = configured XP × 3,600 ÷ the production interval in seconds. All current animals have a one-hour production interval. Food quantities are per feeding, not per hour. Children have a −50% XP modifier; actual production XP also depends on satisfaction, care, age and bonuses. Full enclosure figures assume every slot is filled with the same adult species. They exclude feed acquisition, purchase and replacement costs, construction and repairs; select Without Food if you cannot sustain feed. Ranching runs passively alongside other skills, so gathering time does not always add to elapsed Ranching time.</p>';
+  return controls+explanation+table(['Levels','Highest base XP/hour per animal','Theoretical base XP/hour per full enclosure'],rows.map(r=>[
+    sortValue(guideV2RangeLabel(r),r.from,true),readerRanchingList(r.adults),
+    readerRanchingList(r.full,true)
+  ]),true,{preserveColumns:true})+method;
+}
+function readerUnlockTraining(id,from=1,to=99,withFood=true) {
   if(id==='Farming')return farmingTrainingSection();
   if(from>to)return '<p>Choose a target level at or above your current level.</p>';
   if(id==='Agility')return readerAgilityTraining(from,to,null);
@@ -61,27 +152,7 @@ function readerUnlockTraining(id,from=1,to=99) {
   const nodes=guideV2UnlockNodes(id),ranges=readerTrainingRanges(guideV2UnlockRanges(id,nodes),from,to);
   let html='<p>'+readerText(readerNotes(id)[0])+'</p>';
   if(id==='Hunting')return html+table(['Level','Hunt','Tool','Trap','Bait'],ranges.map(r=>[guideV2RangeLabel(r),r.nodes.map(n=>link(n,true)).join('<br>')||'Keep your current hunt',r.nodes.map(n=>guideV2Ref('HuntingTool',n.data.Tool)).join('<br>'),r.nodes.map(n=>guideV2Ref('HuntingTrapType',n.data.TrapType)).join('<br>'),r.nodes.map(n=>guideV2Ref('Item',n.data.PreferredBait)).join('<br>')]),true)+'<p>'+readerText(readerNotes(id)[1])+'</p><p>A failed trap can add more tracking steps. Animal discovery, journal levels and trap failure bonuses change the cycle, so these are supply choices by unlock level rather than a claimed fastest XP route.</p>'+huntingJournalSection();
-  if(id==='Ranching'){
-    html+='<p>'+readerText(readerNotes(id)[1])+'</p>';
-    const next=Math.min(100,...nodes.map(n=>guideV2Level(n,id)).filter(level=>level>=from));
-    if(next>from){
-      const available=nodes.filter(n=>guideV2Level(n,id)<from&&!n.data.Eats?.length)
-        .sort((a,b)=>b.data.BaseExperience-a.data.BaseExperience);
-      const ready=available.find(n=>!readerExtraRequirements(n,id));
-      const gated=available.find(n=>n!==ready&&n.data.BaseExperience>(ready?.data.BaseExperience??0)&&readerExtraRequirements(n,id));
-      const span=guideV2RangeLabel({from,to:Math.min(to,next-1)});
-      const requirements=gated?guideV2ReqList(gated).filter(r=>!(bare(r.Type)==='Level'&&bare(r.Data?.Component?.Entity)===id)):[];
-      const tame=requirements.length===1&&bare(requirements[0].Type)==='HuntingAnimalSpecies'&&requirements[0].Data?.Value===1?
-        publicNode('HuntingAnimalSpecies',requirements[0].Data.Species):null;
-      html+='<p id="ranching-starting-option"><strong>Levels '+escape(span)+':</strong> '+(gated&&ready?
-        'Raise '+link(gated,true)+(tame?' if you have trapped '+link(tame,true):' if unlocked')+
-        '. Otherwise, raise '+link(ready,true)+'.':
-        ready?'Raise '+link(ready,true)+'.':'Keep raising the animals you already have.')+
-        (ready?' These are options that do not require feed.':'')+'</p>';
-    }
-    const rows=nodes.filter(n=>{const level=guideV2Level(n,id);return level>=from&&level<=to;}).sort((a,b)=>guideV2Level(a,id)-guideV2Level(b,id)).map(n=>[numericCell(guideV2Level(n,id)),link(n,true),trainingWholeXPCell(n.data.BaseExperience),numericCell(n.data.ProductInterval/1000,' s'),publicItems(n.data.Eats,n),publicItems(n.data.Products||(n.data.Product?[n.data.Product]:[]),n)]);
-    return html+(rows.length?table(['Level','Animal','XP','Production time','Feed','Products'],rows,true):'<p>No new animals unlock in this level range. Keep raising animals you already have.</p>')+'<p>XP is the configured animal value. Maturity, satisfaction and lifespan affect the full return; this is not a sustained XP/s ranking.</p>';
-  }
+  if(id==='Ranching')return html+readerRanchingTraining(nodes,from,to,withFood);
   return html+table(['Level','Next options','Other requirements'],ranges.map(r=>[guideV2RangeLabel(r),r.nodes.map(n=>link(n,true)).join('<br>')||'Keep your current action',r.nodes.map(n=>readerExtraRequirements(n,id)||'—').join('<br>')]),true)+'<p>'+readerText(readerNotes(id)[1])+'</p>';
 }
 function readerCombatTraining(id,from,to) {
