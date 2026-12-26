@@ -142,6 +142,14 @@ function combatPlannerBuild(input) {
       if(input.conservativeRuneCost&&name==='FlatRuneCost'&&m.Value<0&&scope.Rune&&
         entity==='Combat'&&component==='MagicSpells'&&!m.Condition&&!m.Scaling&&!m.FromContext&&
         Object.entries(scope).every(([key,value])=>value==null||['Component','Spell','Element','Rune'].includes(key)))continue;
+      // A modifier scoped exclusively to post-kill loot or potion preservation
+      // cannot alter attack/damage/XP in a training simulation. Keep unknown
+      // conditional modifiers strict, and keep economic/drop models unchanged.
+      if (input.trainingXPOnly && m.Value>=0 && !m.Condition && !m.Scaling && !m.FromContext) {
+        const statsType=bare(m.Stat?.StatsType||'');
+        if (statsType==='CombatLoot' && name==='BuriableDoublingChance' && entity==='Combat' && component==='Loot') continue;
+        if (statsType==='Toolbelt' && name==='PreservationChance' && scope.SlotCategory===namespaced('Potion') && !entity) continue;
+      }
       if (other.has(name)) continue;
       if (name==='AttackDamageNegationChance' && m.Value>=0) continue;
       if (name==='PercentXPGained' && component==='Experience') {

@@ -748,7 +748,7 @@ function combatPlannerPage(container,params,save) {
     progress('Reading owned gear…');
     try {
       await new Promise(resolve=>setTimeout(resolve,0));
-      const {players,count}=await combatOptimizeBuilds(context,skill,progress,active,{simulateCrits:true,simulateDarkness:true});
+      const {players,count}=await combatOptimizeBuilds(context,skill,progress,active,{simulateCrits:true,simulateDarkness:true,trainingXPOnly:skill!=='gold'});
       if (!active()) return;
       if (!players.length) { progress('No eligible weapon, ammunition or combat spell combinations found.'); return; }
       const duration=field(form,'hours');
