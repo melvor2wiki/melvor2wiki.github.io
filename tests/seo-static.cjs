@@ -93,3 +93,5 @@ assert.match(read('skill-smithing/index.html'), /href="\/sacrificial-anvil\//);
 assert.match(read('astrology-constellation-iridan/index.html'), /href="\/sacrificial-anvil\//);
 assert.match(read('item-adamant-platebody-c/index.html'), /href="\/sacrificial-anvil\//);
 assert.match(read('sacrificial-anvil-reward-mode-sacrificial-anvil/index.html'), /data-wiki-destination="\/sacrificial-anvil\//);
+
+require('./astral-offerings-source.cjs');

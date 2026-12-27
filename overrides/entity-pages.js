@@ -422,6 +422,28 @@ function anvilDetail(node) {
   return true;
 }
 
+// Reward modes supply gifts independently of ordinary recipe products.
+function entityV2AstralOfferingSources(n) {
+  return (byType.get('AstralOfferingsRewardMode') || []).flatMap(mode =>
+    (mode.data.Rewards || []).filter(reward => reward.Item === n.id && reward.Quantity > 0)
+      .map(reward => ({mode,reward})));
+}
+function entityV2AstralUnlock(mode) {
+  const req = mode.data.UnlockRequirements?.find(r => bare(r.Type)==='AstrologyMajorNodeUnlocked');
+  const major = publicNode('AstrologyNode', req?.Data?.MajorNode);
+  const constellation = major && astrologyNodeParent(major);
+  if (!constellation || !major) return entityV2Requirements(mode);
+  const {Requirements: primary = [], SecondaryRequirements: secondary = []} = constellation.data;
+  const levels = primary.length === 1 && secondary.length === 2 && secondary[1].Data?.IsOr &&
+    [...primary,...secondary].every(r => bare(r.Type)==='Level');
+  const prerequisites = levels
+    ? wikiTaskCondition(primary[0],constellation)+' and either '+wikiTaskCondition(secondary[0],constellation)+
+      ' or '+wikiTaskCondition(secondary[1],constellation)+'.'
+    : entityV2Requirements(constellation)+entityV2Requirements({...constellation,data:{Requirements:secondary}});
+  return link(constellation,true)+' (Astrology): '+prerequisites+'<br>Activate '+
+    number(constellation.data.MinorNodesPerMajorNode)+' minor nodes, then select '+link(major)+'.';
+}
+
 function publicItem(n) {
   const refs = incoming.get(n.key) || [], cap = n.data.Capabilities || {}, sections = [];
   const sources = entityV2Unique(refs.filter(r => r.role === 'source' && publicLinkable(r.from) && !/Task|Quest/.test(r.from.type)));
@@ -429,6 +451,7 @@ function publicItem(n) {
   const isCreation = r => creationTypes.has(r.from.type) ||
     (r.from.type==='FiremakingRecipe' && r.path[0]==='Products' && r.parent?.Chance===1);
   const creation = sources.filter(isCreation);
+  const astral = entityV2AstralOfferingSources(n);
   const ranching = sources.filter(r => r.from.type === 'RanchingAnimal');
   const purchases = sources.filter(r => r.from.type === 'ShopPurchase');
   const loot = sources.filter(r => !isCreation(r) && !['RanchingAnimal','ShopPurchase'].includes(r.from.type));
@@ -442,6 +465,8 @@ function publicItem(n) {
       skill||publicNode('Skill',dropSkillFor(from))||from;
     sourceNodes.set(source.key,source);
   }
+  const beastcrafting = astral.length ? publicNode('Skill','Beastcrafting') : null;
+  if(beastcrafting)sourceNodes.set(beastcrafting.key,beastcrafting);
   if(sourceNodes.size)info.push(['Source',[...sourceNodes.values()].sort((a,b)=>collator.compare(a.name,b.name)).map(node=>link(node,true)).join('<br>')]);
   const equip = cap['MelvorBase:Equipment'], tool = cap['MelvorBase:Toolbelt'], weapon = cap['MelvorBase:Weapon'];
   if (equip?.Type) info.push(['Equipment Type', entityV2Named('EquipmentType', equip.Type)]);
@@ -468,6 +493,18 @@ function publicItem(n) {
       return [itemEntry({...(r.parent || {}),Item:n.id},a), link(a,true), ...(showPlot?[escape(plot)||'—']:[]),
         publicSkills(a), requirements(a), wikiCosts(d.Ingredients || d.Costs,a), numericCell(d.BaseExperience), duration];
     }),true));
+  }
+  if (astral.length) {
+    sourceChildren.push({id:'astral-offerings',title:'Astral Offerings'});
+    sourceBody.push('<h3 id="astral-offerings">Astral Offerings</h3>' +
+      '<p class="wiki-note">Unlock Astral Offerings in Astrology, then enable the toggle in '+entityV2Named('Skill','Beastcrafting')+
+      '. Your crafted item is offered instead of kept, and a successful eligible craft can reward a gift. The gift tier is determined by the recipe’s required level, not your current Beastcrafting level.</p>' +
+      table(['Recipe reward mode','Required recipe level','Eligible recipe categories','Gift quantity','How to unlock'],astral.map(({mode,reward})=>[
+        escape(mode.name),sortValue(number(reward.MinLevel)+'–'+number(reward.MaxLevel),reward.MinLevel,true),
+        (mode.data.AllowedCategories||[]).filter(id=>!mode.data.DisallowedCategories?.includes(id))
+          .map(id=>escape(publicNode('RecipeCategory',id)?.name||human(id))).join('<br>'),
+        numericCell(reward.Quantity),entityV2AstralUnlock(mode)
+      ]),true));
   }
   if (ranching.length) {
     sourceChildren.push({id:'ranching', title:'Ranching'});
