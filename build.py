@@ -390,17 +390,6 @@ with zipfile.ZipFile(root / 'release/completion-default.zip') as compiled:
         (out/filename).write_text('export default '+json.dumps(json.dumps(prepared['route'],separators=(',',':')))+';\n',encoding='utf-8')
         app+=('\nasync function completionPreparedRoute() { const source=await import("./'+filename+'"); '
               'return JSON.parse(source.default,(_,value)=>value?.$node ? byKey.get(value.$node)||null : value); }\n')
-with zipfile.ZipFile(root / 'release/completion-rewards.zip') as archive:
-    rewards=json.loads(archive.read('completion-rewards.json'))
-    route=rewards['route']
-    assert rewards['build']==payload['build']
-    assert route['priority']==prepared['route']['priority']+'+reward-ranks-only'
-    assert all(row['number']==i and available_step(row) for i,row in enumerate(route['steps'],1))
-    raw=json.dumps(route,separators=(',',':'))
-    filename='completion-rewards-'+hashlib.sha256(raw.encode()).hexdigest()[:12]+'.js'
-    (out/filename).write_text('export default '+json.dumps(raw)+';\n',encoding='utf-8')
-    app+=('\nasync function completionRewardsRoute() { const source=await import("./'+filename+'"); '
-          'return JSON.parse(source.default,(_,value)=>value?.$node ? byKey.get(value.$node)||null : value); }\n')
 app, community_count = re.subn(r' \+\n    wikiSection\("community-home", "Community", .*\);\n', ';\n', app)
 assert community_count == 1, 'Unexpected community section markup'
 app, reference_count = re.subn(r' \+\n    wikiSection\("reference-home", "Reference Tables", table\(.*?\n    \]\), true\)\);\n', ';\n', app, flags=re.S)

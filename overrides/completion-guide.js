@@ -241,7 +241,6 @@ function completionGuidePage(params) {
     '<button type="button" id="completion-full-mode" aria-controls="completion-walkthrough" aria-pressed="false">Full Walkthrough</button></div>'+
     '<section id="completion-simple" class="wiki-section" hidden><h2>Quick Walkthrough</h2><div></div></section>'+
     '<section id="completion-walkthrough" class="wiki-section" hidden><h2>Full Walkthrough</h2>'+
-    '<div id="completion-style"><label>Fresh character route <select id="completion-strategy"><option value="standard">Standard</option><option value="rewards">Reward ranks (beta)</option></select></label></div>'+
     '<div id="completion-route-summary" role="status"></div><div class="combat-fields">'+
     '<label>Phase<select id="completion-phase"></select></label>'+
     '<label>Find a step<input type="search" id="completion-step-query" placeholder="Quest, item, monster or step number"></label>'+
@@ -338,32 +337,15 @@ function completionGuidePage(params) {
       '<p>Passive work is shown per activity, not as a countdown. Different animals can run together once suitable pens and supplies are ready. Unverified overlap is not used to estimate elapsed time. Combat benchmarks and unestimated steps are separate.</p>'+completionPassiveDetails(passive)+(save&&!save.demo?'<p>Quests needed for a specific unlock can appear with that step. Remaining quests come later so you can reuse progress and materials. An unestimated step is not free.</p>':''));
     phaseField.innerHTML=combatOption('','All phases')+
       [...new Set(planned.steps.map(step=>step.phase))].map(phase=>combatOption(phase,phase)).join('');
-    if(planned.rewardRanks){
-      const missing=planned.rewardRanks.filter(rank=>rank.points<rank.target);
-      const info=document.createElement('p');
-      info.textContent='This route skips extra Guild tasks after the last reward rank. Times exclude unestimated steps. Check these ranks in game: '+
-        missing.map(rank=>rank.id.replace(/([a-z])([A-Z])/g,' ')+' ('+rank.points+'/'+rank.target+')').join(', ')+'.';
-      routeSummary.prepend(info);
-    }
     phaseField.disabled=routeQuery.disabled=false;
     renderWalkthrough(true);
   };
-  const strategy=guide.querySelector('#completion-strategy');
-  const styleField=guide.querySelector('#completion-style');
-  strategy.addEventListener('change',()=>{
-    ++routeToken;
-    planned=null;
-    routePage=0;
-    routeQuery.value='';
-    buildWalkthrough();
-  });
   async function buildWalkthrough() {
     if(planned)return;
     if(buildingToken===routeToken)return;
     const token=++routeToken;
     const active=()=>routeSummary.isConnected&&token===routeToken;
-    const rewards=!save&&strategy.value==='rewards';
-    if(!save&&!rewards&&completionFreshPlan){applyRoute(completionFreshPlan);return;}
+    if(!save&&completionFreshPlan){applyRoute(completionFreshPlan);return;}
     if(saveKey&&completionRecentPlan?.key===saveKey){
       applyRoute(completionRecentPlan.route);
       return;
@@ -393,9 +375,9 @@ function completionGuidePage(params) {
     };
     try {
       if(!save&&typeof completionPreparedRoute==='function'){
-        const compiled=rewards?await completionRewardsRoute():await completionPreparedRoute().catch(()=>null);
+        const compiled=await completionPreparedRoute().catch(()=>null);
         if(!active())return;
-        if(compiled){if(!rewards)completionFreshPlan=compiled;applyRoute(compiled);return;}
+        if(compiled){completionFreshPlan=compiled;applyRoute(compiled);return;}
       }
       // A late-game save benefits more from the battle benchmarks than from rebuilding the early Guild order.
       const published=typeof completionPublishedPriority==='string'?completionPublishedPriority:'source-aware';
@@ -429,7 +411,7 @@ function completionGuidePage(params) {
     } catch(error) {
       if(!active())return;
       routeTable.removeAttribute('aria-busy');
-      routeSummary.textContent='Could not load this route. Try again or choose another route.';
+      routeSummary.textContent='Could not build the route for this save.';
       console.error('Completion route failed',error);
     } finally {
       if(buildingToken===token)buildingToken=null;
@@ -465,8 +447,6 @@ function completionGuidePage(params) {
     profile=save?wikiSaveProfile(save):null;
     if (save) profile.mining=wikiSaveMining(save,profile);
     fresh.hidden=!save;
-    styleField.hidden=Boolean(save);
-    if(save)strategy.value='standard';
     quickReady=false;
     if(!root.hidden)buildQuick();
     else root.lastElementChild.replaceChildren();
