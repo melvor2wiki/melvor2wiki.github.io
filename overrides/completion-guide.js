@@ -11,6 +11,7 @@ function completionGuideHref() {
 function completionWalkthroughSteps(route) {
   const steps=[], displayedConditions=new Map();
   for(const step of route.steps){
+    if(step.action==='Find item'&&completionInactiveItem(step.node))continue;
     if(step.action==='Verify guild progress'&&step.seconds===0)continue;
     const task=step.guildTask, data=task?.data, trigger=data?.TriggerGoal;
     const condition=step.extra?.condition;
@@ -31,12 +32,18 @@ function completionWalkthroughSteps(route) {
   return steps;
 }
 
+// The inactive leaf still appears as a bare item in build 27079290.
+// Keep quest areas such as QuestBoarishBonfire: they contain active enemies.
+function completionInactiveItem(node) {
+  return String(payload.build)==='27079290'&&node?.type==='Item'&&node.id===namespaced('TaintedTreantLeaf');
+}
+
 function completionGuideCatalog() {
   if (completionGuideCatalog.cached) return completionGuideCatalog.cached;
   const config=game.EntityConfig, configured=(entity,field)=>config[namespaced(entity)]?.[field]||[];
   const registered=(type,ids)=>[...new Set(ids.map(row=>publicNode(type,row.Id)).filter(Boolean))];
   const ordered=(type,ids)=>[...new Set([...registered(type,ids),...byType.get(type)||[]])]
-    .filter(node=>!node.data.IgnoreCompletion);
+    .filter(node=>!node.data.IgnoreCompletion&&!completionInactiveItem(node));
   const skills=byType.get('Skill')||[];
   const skillEntries=(type,field)=>skills.flatMap(skill=>registered(type,configured(bare(skill.id),field)).map(node=>({node,skill})));
   const entries=(nodes)=>nodes.map(node=>({node}));
@@ -231,19 +238,80 @@ function completionGuideRoutePriority(published,hasSave,save=null) {
 
 let completionRecentPlan=null, completionFreshPlan=null;
 
+function completionSchedule(container) {
+  const panel=document.createElement('details');
+  panel.id='completion-calendar';
+  panel.innerHTML='<summary>Level 99 and Guild rank 5 · 268 stages · 1,092.28 days</summary>'+
+    '<p>Fresh character training estimate · P127. Reach level 99 and reward rank 5 in all 25 skills. Use the six-category checklist below to finish remaining tasks, quests, items, monsters and pets. Their cleanup is outside this estimate. The two tables describe overlapping work. Do not add their times.</p>'+
+    '<div class="combat-fields"><label>Find a stage<input type="search" placeholder="Skill, supply or stage number"></label>'+
+    '<label>Order<select><option value="route">Training order</option><option value="cost">Longest first</option></select></label></div>'+
+    '<div role="status"></div><div class="completion-calendar-rows"></div>';
+  container.append(panel);
+  const input=panel.querySelector('input'),sort=panel.querySelector('select');
+  const status=panel.querySelector('[role=status]'),tableHost=panel.lastElementChild;
+  const showDays=days=>days===0?'Included':days<1/24?completionTime(days*86400):number(days)+' d';
+  const supplies=items=>items.map(([name,count])=>escape(name)+' × '+number(count)).join(' · ');
+  function display(calendar){
+    const stages=calendar.stages.map((row,i)=>({...row,index:i+1}));
+    const matches=()=>{
+      const query=input.value.toLowerCase().trim();
+      const selected=stages.filter(row=>/^\d+$/.test(query)?row.index===Number(query):
+        [row.label,...row.goals,...row.cost.map(x=>x[0]),...row.hold.map(x=>x[0])].join(' ').toLowerCase().includes(query));
+      if(sort.value==='cost')selected.sort((a,b)=>b.days-a.days||a.index-b.index);
+      status.textContent=number(selected.length)+' of '+number(stages.length)+' stages · Build '+calendar.build+
+        '. Follow stage numbers for prerequisites. Included means earlier work or parallel activity covers the time.';
+      const values=selected.map(row=>{
+        const notes=[row.goals.map(escape).join(' · ')];
+        if(row.cost.length)notes.push('<strong>Use</strong> '+supplies(row.cost));
+        if(row.hold.length)notes.push('<strong>Keep in reserve</strong> '+supplies(row.hold));
+        if(row.lane)notes.push('Passive workload: '+showDays(row.passive)+'. Run Farming and Ranching together once both have supplies. Count the longer lane once.');
+        if(row.label.includes(' · ')&&row.goals[0]?.includes('assigned kills'))notes.push('Only matching assignments count. Check food and active stance before each batch.');
+        return [number(row.index),'<strong>'+escape(row.label)+'</strong><br>'+notes.filter(Boolean).join('<br>'),showDays(row.days),showDays(row.total)];
+      });
+      tableHost.innerHTML=values.length?formatV2OriginalTable(['Stage','Milestone and supplies','Added time','Elapsed'],values):'<p>No stages match.</p>';
+    };
+    input.addEventListener('input',matches);
+    sort.addEventListener('change',matches);
+    matches();
+  }
+  async function load(){
+    if(!panel.open)return;
+    panel.removeEventListener('toggle',load);
+    status.textContent='Loading training calendar…';
+    try{
+      const data=await completionCalendarData();
+      if(panel.isConnected)display(data);
+    }catch{
+      status.textContent='Calendar unavailable. Close and reopen to retry.';
+      panel.addEventListener('toggle',load);
+    }
+  }
+  panel.addEventListener('toggle',load);
+}
+
 function completionGuidePage(params) {
   const {groups}=completionGuideCatalog();
   const guide=main;
-  guide.innerHTML='<h1>100% Completion Guide <span class="completion-wip">(Work in progress)</span></h1>'+
-    '<p>Plan the six categories in the in-game Completion Log. Dungeon clears, shop purchases and Astrology nodes enter the route when they unlock or speed up a completion goal.</p>'+
+  guide.innerHTML='<h1>100% Completion Guide</h1>'+
+    '<p>Use Full Walkthrough to check all six categories. Import a save to skip completed goals. For a fresh character, use the training calendar for skill milestones and the log to check every remaining reward.</p>'+
+    '<p>Dungeon clears, shop purchases and Astrology nodes appear when needed for progression. The checklist excludes inactive Firemaking bonfires and Tainted Treant Leaf.</p>'+
     wikiSaveControls() + '<button type="button" id="completion-fresh" hidden>Preview fresh character</button>'+
     '<div class="combat-fields"><button type="button" id="completion-quick-mode" aria-controls="completion-simple" aria-pressed="false">Quick Walkthrough</button>'+
     '<button type="button" id="completion-full-mode" aria-controls="completion-walkthrough" aria-pressed="false">Full Walkthrough</button></div>'+
     '<section id="completion-simple" class="wiki-section" hidden><h2>Quick Walkthrough</h2><div></div></section>'+
     '<section id="completion-walkthrough" class="wiki-section" hidden><h2>Full Walkthrough</h2>'+
+    '<div id="completion-sources-check"></div>'+
+    '<div id="completion-roadmap"></div>'+
+    '<details id="completion-review" hidden><summary>Check all six Completion Log categories</summary>'+
+    '<p id="completion-review-note"></p><div class="combat-fields">'+
+    '<label>Category<select id="completion-review-category"></select></label>'+
+    '<label>Find a goal<input type="search" id="completion-review-search" placeholder="Name, skill or task ID"></label>'+
+    '<label><input id="completion-review-unlinked" type="checkbox"> Only goals without a direct step</label></div>'+
+    '<div id="completion-review-results"></div></details>'+
     '<div id="completion-route-summary" role="status"></div><div class="combat-fields">'+
     '<label>Phase<select id="completion-phase"></select></label>'+
     '<label>Find a step<input type="search" id="completion-step-query" placeholder="Quest, item, monster or step number"></label>'+
+    '<label><input id="completion-untimed" type="checkbox"> Only steps without a time estimate</label>'+
     '<button type="button" id="completion-route-prev">Previous steps</button><button type="button" id="completion-route-next">Next steps</button>'+
     '</div><p id="completion-route-range" role="status"></p><div id="completion-route-table"></div>'+
     '<div class="combat-fields"><button type="button" id="completion-route-prev-bottom">Previous steps</button>'+
@@ -261,12 +329,13 @@ function completionGuidePage(params) {
   const routeTable=guide.querySelector('#completion-route-table'), routeRange=guide.querySelector('#completion-route-range');
   const routePrev=guide.querySelector('#completion-route-prev'), routeNext=guide.querySelector('#completion-route-next');
   const routePrevBottom=guide.querySelector('#completion-route-prev-bottom'), routeNextBottom=guide.querySelector('#completion-route-next-bottom');
+  const untimed=guide.querySelector('#completion-untimed');
   let planned=null, routePage=0, routeToken=0, buildingToken=null, quickReady=false;
 
   const named=(node,withArt=true)=>{
     if (!node) return '—';
-    const src=privateWikiIcon(node,kit);
     if (!withArt) return link(node);
+    const src=privateWikiIcon(node,kit);
     if (!save) return link(node,true);
     if (!src) return link(node);
     return '<span class="wiki-inline-entity"><img class="icon" alt="" src="'+escape(src)+'">'+link(node)+'</span>';
@@ -307,9 +376,11 @@ function completionGuidePage(params) {
     if(reset) routePage=0;
     const query=routeQuery.value.trim().toLowerCase(), phase=phaseField.value;
     const words=query.split(/\s+/).filter(Boolean);
+    const exactStep=wikiParseWholeNumber(query);
     const rows=planned.steps.filter(step=>{
+      if(untimed.checked&&step.seconds!=null)return false;
       if(phase&&step.phase!==phase)return false;
-      if(Number.isFinite(wikiParseWholeNumber(query)))return step.number===wikiParseWholeNumber(query);
+      if(Number.isFinite(exactStep))return step.number===exactStep;
       const label=[step.action,step.node?.name,step.target?.name,step.context?.quest.name,step.guildTask?.name,
         ...(step.extra?.anvilBatch?.collectibles||[]).map(node=>node.name)].filter(Boolean).join(' ').toLowerCase();
       return words.every(word=>label.includes(word));
@@ -321,23 +392,210 @@ function completionGuidePage(params) {
     routePrev.disabled=routePrevBottom.disabled=start===0;
     routeNext.disabled=routeNextBottom.disabled=start+limit>=rows.length;
   }
+  // Link a fixed dungeon wave only when the guide actually asks for a clear.
+  // Random waves and extra drops remain checks against the player's log.
+  const waveMonsters=new Map();
+  for(const dungeon of byType.get('Dungeon')||[]){
+    const fixed=new Set();
+    for(const wave of dungeon.data.Enemies||[]){
+      const choices=wave.Enemies.filter(entry=>entry.Weight>0);
+      if(choices.length===1&&wave.Count>0)fixed.add(choices[0].Enemy);
+    }
+    waveMonsters.set(dungeon.key,fixed);
+  }
+
+  function potionBatches(steps){
+    const batches=new Map();
+    for(const step of steps){
+      if(step.action!=='Find item'||step.node?.type!=='Item'||step.amount!==1)continue;
+      const recipe=step.target;
+      const gate=completionBrewGate(recipe);
+      if(!gate)continue;
+      if(!recipe.data.Products?.some(p=>p.Item===step.node.id&&p.Quantity>=1&&p.Chance===1))continue;
+      const key=gate.Data.Item;
+      if(!batches.has(key))batches.set(key,{threshold:0,steps:[],items:new Map()});
+      const batch=batches.get(key);
+      batch.threshold=Math.max(batch.threshold,gate.Data.Value);
+      batch.steps.push(step);
+      for(const row of recipe.data.Ingredients?.Items||[])batch.items.set(row.Item,(batch.items.get(row.Item)||0)+row.Quantity);
+    }
+    const rows=[];
+    for(const [id,batch] of batches){
+      const already=statistic('HerbloreItemGained','Item',id);
+      rows.push([named(publicNode('Item',id),false),number(batch.threshold),
+        number(Math.max(0,batch.threshold-already)),
+        [...batch.items].map(([key,count])=>named(publicNode('Item',key),false)+' × '+number(count)).join(' · '),
+        batch.steps.map(step=>jumpToStep(step.number)+' '+named(step.node,false)).join('<br>')]);
+    }
+    if(!rows.length)return '';
+    return '<details id="completion-potion-batches"><summary>Group potion unlocks by shared counter ('+number(rows.length)+')</summary>'+
+      '<p>Check the Herblore items gained statistic before brewing. Reach each threshold once, then make one batch of each missing variant when unlocked. The gap uses your starting log. Subtract progress made along the route. Materials cover the variants only.</p>'+
+      formatV2OriginalTable(['Base potion','Total needed','Gap at start','Materials for variants','Brew at these steps'],rows)+'</details>';
+  }
+
+  // Group only identical event predicates. The counter can reset between tiers,
+  // so keep the original steps and never deduct time for a hypothetical overlap.
+  function trainingRuns(steps){
+    const runs=new Map();
+    for(const step of steps){
+      if(step.action!=='Complete objective'||step.seconds!=null||!step.guildTask)continue;
+      const goal=step.extra?.goal;
+      if(!goal?.Data||JSON.stringify(step.guildTask.data.Goal)!==JSON.stringify(goal)||!Number.isFinite(step.extra.count))continue;
+      const requirements={...goal.Data};
+      delete requirements.MaxProgress;
+      delete requirements.Id;
+      const key=JSON.stringify([goal.Type,requirements]);
+      if(!runs.has(key))runs.set(key,[]);
+      runs.get(key).push(step);
+    }
+    const rows=[];
+    for(const run of runs.values()){
+      if(run.length<2)continue;
+      const first=run[0];
+      const skill=first.guildTask.data.Goal.Data.Component?.Entity;
+      rows.push([skill?named(publicNode('Skill',skill),false):named(first.guildTask,false),wikiTaskObjective(first.guildTask),
+        run.map(step=>jumpToStep(step.number)+' × '+number(step.extra.count)).join(' · ')]);
+    }
+    if(!rows.length)return '<p>No matching tasks remain.</p>';
+    return '<p>'+number(rows.length)+' matching groups</p>'+
+      '<p>Keep the same setup for matching objectives when possible. Before moving to the next task, claim progress and check its requirements. Each count belongs to its own step. Stop if the next task is locked or its counter is not advancing.</p>'+
+      formatV2OriginalTable(['Skill','First objective','Steps and counts'],rows);
+  }
+
+  function jumpToStep(step){
+    return '<button type="button" data-route-step="'+step+'">Step '+number(step)+'</button>';
+  }
+  const timeline=guide.querySelector('#completion-roadmap');
+  const sourceChecks=guide.querySelector('#completion-sources-check');
+  const review=guide.querySelector('#completion-review');
+  const category=review.querySelector('select');
+  const search=review.querySelector('input[type=search]');
+  const unlinked=review.querySelector('input[type=checkbox]');
+  const results=review.querySelector('#completion-review-results');
+  const logGroups=groups.filter(group=>['skills','quests','items','monsters','pets','guild'].includes(group.id));
+  let goals=[], reviewLimit=40;
+
+  function indexGoals(rawSteps){
+    // Verification-only rows have no visible step number. Preserve their objectives
+    // for the final log review without turning them into extra paid actions.
+    const checks=new Set();
+    for(const step of rawSteps){
+      if(step.action==='Verify guild progress'||step.action==='Verify guild task'){
+        const task=step.target?.type==='MasteryGuildTask'?step.target:step.guildTask;
+        if(task)checks.add(task.key);
+      }
+    }
+    const firstStep=new Map();
+    const dungeonSteps=new Map();
+    for(const step of planned.steps){
+      if(step.node?.type==='Dungeon'&&step.action==='Clear dungeon'){
+        for(const enemy of waveMonsters.get(step.node.key)||[]){
+          if(!dungeonSteps.has(enemy))dungeonSteps.set(enemy,step.number);
+        }
+      }
+      for(const node of [step.node,step.target,step.guildTask,step.context?.quest,...(step.extra?.anvilBatch?.collectibles||[])]){
+        if(node?.key&&!firstStep.has(node.key))firstStep.set(node.key,step.number);
+      }
+    }
+    goals=[];
+    category.innerHTML=combatOption('','All categories');
+    for(const group of logGroups){
+      const remaining=save?group.rows.filter(row=>!progressOf(group.id,row).done):group.rows;
+      category.insertAdjacentHTML('beforeend',combatOption(group.id,group.label+' ('+number(remaining.length)+')'));
+      for(const row of remaining){
+        const {node,skill}=row;
+        const dungeonStep=group.id==='monsters'?dungeonSteps.get(node.id):undefined;
+        const step=firstStep.get(node.key)||dungeonStep;
+        const verify=group.id==='guild'&&checks.has(node.key)&&!step;
+        goals.push({group:group.id,label:group.label,node,skill,dungeonStep,step,verify,
+          query:[node.name,bare(node.id),skill?.name].join(' ').toLowerCase()});
+      }
+    }
+    review.querySelector('p').textContent='Step links show the first visible reference. Check incidental drops and dungeon kills in your log before repeating them. Use the filter for goals without a direct step to finish your collection.';
+    review.querySelector('summary').textContent=save?
+      (goals.length?'Check '+number(goals.length)+' remaining goals in this save':'All six categories complete in this save'):
+      'Check all six categories · '+number(goals.length)+' goals';
+    if(review.open)renderGoals();
+  }
+
+  function renderGoals(){
+    const term=search.value.trim().toLowerCase();
+    const matches=goals.filter(goal=>(!category.value||goal.group===category.value)&&
+      (!unlinked.checked||!goal.step)&&goal.query.includes(term));
+    const actions={
+      items:'Check Item Sources and collect the item if missing.',
+      monsters:'Defeat once. Check the monster page for its location.',
+      pets:'Repeat the listed unlock activity until the pet appears.',
+      quests:'Complete the quest and claim the reward.',
+      skills:'Train to level 99.',
+      guild:'Check the task requirements in the Mastery Guild.'
+    };
+    const rows=matches.slice(0,reviewLimit).map(({node,skill,step,group,label,dungeonStep,verify})=>{
+      const goal=group==='guild'?named(skill,false)+' · '+named(node,false)+'<br>'+wikiTaskObjective(node):named(node,false);
+      let jump=step?jumpToStep(step):actions[group];
+      if(verify)jump='Check the task counter before repeating work. Claim it if ready.';
+      if(dungeonStep===step&&step)jump+=' · Dungeon wave';
+      if(group==='items'&&(!step||planned.steps[step-1]?.action==='Find item'))jump+='<br>'+completionCollectionAdvice(node,n=>named(n,false));
+      if(group==='monsters'&&!step)jump+='<br>'+(completionGuideCatalog().places.get(node.id)||[]).map(n=>named(n,false)).join(' · ');
+      return [escape(label),goal,jump];
+    });
+    put(results,'<p role="status">'+number(rows.length)+' of '+number(matches.length)+' goals</p>'+
+      (rows.length?formatV2OriginalTable(['Category','Goal','First reference or next action'],rows):'')+
+      (matches.length>reviewLimit?'<button type="button" data-more-goals>Show 40 more</button>':''));
+  }
+  review.addEventListener('toggle',()=>{if(review.open&&planned)renderGoals();});
+  review.addEventListener('input',()=>{reviewLimit=40;renderGoals();});
+  walkthrough.addEventListener('click',event=>{
+    if(event.target.closest('[data-more-goals]')){
+      reviewLimit+=40;
+      renderGoals();
+      return;
+    }
+    const button=event.target.closest('[data-route-step]');
+    if(!button)return;
+    phaseField.value='';
+    untimed.checked=false;
+    routeQuery.value=button.dataset.routeStep;
+    renderWalkthrough(true);
+    routeTable.scrollIntoView({block:'start'});
+  });
   const applyRoute=result=>{
     const steps=completionWalkthroughSteps(result);
     planned={...result,steps};
+    indexGoals(result.steps);
+    timeline.replaceChildren();
+    if(!save&&typeof completionCalendarData==='function')completionSchedule(timeline);
+    review.hidden=false;
     routeTable.removeAttribute('aria-busy');
-    const timing=completionRouteTiming(result), {groups:subtotals}=timing;
-    const passive=completionPassiveBreakdown(result,timing);
+    const timing=completionRouteTiming(planned), {groups:subtotals}=timing;
+    const passive=completionPassiveBreakdown(planned,timing);
     const missingByScope=Map.groupBy(steps.filter(step=>step.seconds==null),step=>
       step.phase==='Mastery Guild'?'Mastery Guild':'Main walkthrough');
     put(routeSummary,'<p>'+number(planned.steps.length)+' steps · '+number(planned.steps.filter(step=>step.seconds==null).length)+' not yet estimated</p>'+
+      '<p><strong>Full log walkthrough</strong> · '+completionTime(timing.active)+' of estimated active work across both phases. Combat, passive activities and untimed steps are separate.</p>'+
       '<div class="completion-timing-totals">'+formatV2OriginalTable(['Scope','Est. active time','Combat benchmarks','Largest passive workload','Not yet estimated'],
         [...subtotals].map(([label,timing])=>[label,completionTime(timing.active),completionTime(timing.benchmark),
           passive.get(label)?.workloads[0]?completionTime(passive.get(label).workloads[0].seconds)+' · '+escape(passive.get(label).workloads[0].name):'—',
           number(missingByScope.get(label)?.length||0)]))+'</div>'+
       '<p>Passive work is shown per activity, not as a countdown. Different animals can run together once suitable pens and supplies are ready. Unverified overlap is not used to estimate elapsed time. Combat benchmarks and unestimated steps are separate.</p>'+completionPassiveDetails(passive)+(save&&!save.demo?'<p>Quests needed for a specific unlock can appear with that step. Remaining quests come later so you can reuse progress and materials. An unestimated step is not free.</p>':''));
+    routeSummary.insertAdjacentHTML('beforeend',potionBatches(steps));
+    if(steps.some(step=>step.action==='Complete objective'&&step.guildTask&&step.seconds==null)){
+      routeSummary.insertAdjacentHTML('beforeend','<details id="completion-training-runs"><summary>Plan repeated Guild objectives</summary><div></div></details>');
+      const runs=routeSummary.querySelector('#completion-training-runs');
+      runs.addEventListener('toggle',()=>{
+        if(runs.open&&!runs.lastElementChild.childElementCount)put(runs.lastElementChild,trainingRuns(steps));
+      });
+    }
+    const checks=steps.filter(step=>step.action==='Find item'&&step.node?.type==='Item'&&
+      !completionRouteData().sources.get(step.node.id)?.rolls.length);
+    if(checks.length){
+      put(sourceChecks,'<strong>Unconfirmed item sources</strong><p>'+
+        checks.map(step=>jumpToStep(step.number)+' '+named(step.node,false)).join(' · ')+
+        '</p><p>Confirm these entries in the game log. The estimate excludes them.</p>');
+    }else sourceChecks.replaceChildren();
     phaseField.innerHTML=combatOption('','All phases')+
       [...new Set(planned.steps.map(step=>step.phase))].map(phase=>combatOption(phase,phase)).join('');
-    phaseField.disabled=routeQuery.disabled=false;
+    untimed.disabled=phaseField.disabled=routeQuery.disabled=false;
     renderWalkthrough(true);
   };
   async function buildWalkthrough() {
@@ -359,7 +617,7 @@ function completionGuidePage(params) {
       (save?' (0% · ETA estimating…)':'')+'</span></span></p>';
     const stage=routeSummary.querySelector('.completion-route-stage');
     routeTable.setAttribute('aria-busy','true');
-    phaseField.disabled=routeQuery.disabled=routePrev.disabled=routeNext.disabled=routePrevBottom.disabled=routeNextBottom.disabled=true;
+    untimed.disabled=phaseField.disabled=routeQuery.disabled=routePrev.disabled=routeNext.disabled=routePrevBottom.disabled=routeNextBottom.disabled=true;
     routeTable.replaceChildren();
     const yieldBrowser=()=>new Promise(resolve=>setTimeout(resolve,0));
     await yieldBrowser();
@@ -432,14 +690,24 @@ function completionGuidePage(params) {
   }
   quickMode.addEventListener('click',()=>showMode(false));
   fullMode.addEventListener('click',()=>showMode(true));
-  for(const field of [phaseField,routeQuery])field.addEventListener('input',()=>renderWalkthrough(true));
+  for(const field of [phaseField,routeQuery,untimed])field.addEventListener('input',()=>renderWalkthrough(true));
   const turn=change=>{ routePage+=change; renderWalkthrough(); routeRange.scrollIntoView({block:'nearest'}); };
   for(const control of [routePrev,routePrevBottom])control.addEventListener('click',()=>turn(-1));
   for(const control of [routeNext,routeNextBottom])control.addEventListener('click',()=>turn(1));
 
   function update(saveFile,key=null) {
     ++routeToken;
+    untimed.checked=false;
     planned=null;
+    timeline.replaceChildren();
+    sourceChecks.replaceChildren();
+    review.hidden=true;
+    review.open=false;
+    goals=[];
+    results.replaceChildren();
+    search.value='';
+    unlinked.checked=false;
+    reviewLimit=40;
     routePage=0;
     routeQuery.value='';
     save=saveFile;
@@ -462,8 +730,7 @@ function completionGuidePage(params) {
     const log=guide.querySelector('#completion-progress');
     guide.querySelector('#completion-catalog').hidden=!save;
     if(save){
-      const counted=groups.filter(g=>['skills','quests','items','monsters','pets','guild'].includes(g.id));
-      const categories=counted.map(g=>{
+      const categories=logGroups.map(g=>{
         const points=row=>g.id==='guild'?(publicNode('MasteryGuildCategory',row.node.data.Category)?.data.BasePoints||0):g.id==='skills'?99:1;
         const total=g.rows.reduce((sum,row)=>sum+points(row),0);
         const done=g.rows.reduce((sum,row)=>sum+(g.id==='skills'?Math.max(1,profile.levelFor(row.node.id)):progressOf(g.id,row).done?points(row):0),0);

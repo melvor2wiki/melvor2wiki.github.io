@@ -227,6 +227,7 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     assert.equal(await quick.locator('tbody').getAttribute('data-cache-check'),'quick');
     await page.getByRole('button',{name:'Full Walkthrough',exact:true}).click();
     assert.equal(await full.locator('#completion-route-table tbody').getAttribute('data-cache-check'),'full');
+    await require('./completion-goal-index.cjs')(page);
     const guildRows=await page.evaluate(async () => {
       const {steps}=await completionPreparedRoute();
       const before=JSON.stringify(steps);

@@ -10015,6 +10015,31 @@ function completionChooseRoute(routes) {
     .sort((a,b)=>a.score-b.score||a.route.unknown-b.route.unknown||a.route.steps.length-b.route.steps.length)[0].route;
 }
 
+function completionBrewGate(recipe) {
+  if(recipe?.type!=='HerbloreRecipe')return null;
+  const gates=(recipe.data.Requirements||[]).filter(req=>bare(req.Type)==='ItemStatistic'&&
+    req.Data?.Statistic===namespaced('HerbloreItemGained'));
+  if(gates.length!==1)return null;
+  const gate=gates[0];
+  return !gate.Data.IsOr&&gate.Data.Item&&Number.isSafeInteger(gate.Data.Value)&&gate.Data.Value>0?gate:null;
+}
+
+function completionCollectionAdvice(node,named) {
+  const method=completionRouteData().sources.get(node.id)?.rolls[0]?.node;
+  if(!method)return 'Source unconfirmed in this build. Check the in-game log before counting this item.';
+  const recipe=method.data;
+  const instructions=[named(method)];
+  const gate=completionBrewGate(method);
+  if(gate)instructions.push('Brew '+named(publicNode('Item',gate.Data.Item))+' until the items gained counter reaches '+
+    number(gate.Data.Value)+'. Count previous batches toward this total. Brew the selected variant once unlocked.');
+  const supplies=(recipe.Ingredients?.Items||[]).map(row=>number(row.Quantity)+' × '+named(publicNode('Item',row.Item)));
+  if(supplies.length)instructions.push('Per batch: '+supplies.join(' · '));
+  if(method.type==='WoodcuttingRecipe')instructions.push('Keep cutting until the seed drops. Reserve it for the next planting.');
+  if(method.type==='Item')instructions.push('Open until the item drops. Check earlier dungeon rewards first.');
+  if(method.type==='HuntingAnimal')instructions.push('Check catches from earlier hunts before setting more traps.');
+  return instructions.join('<br>');
+}
+
 function completionRouteStep(step,named) {
   const {node,target,extra={},phase,note,context,guildTask}=step;
   const options=extra||{};
@@ -10035,6 +10060,7 @@ function completionRouteStep(step,named) {
   const goal=glowingMagicGoal||glowingRangeGoal||(options.goal?wikiTaskObjective({...node,data:{Goal:options.count?
     {...options.goal,Data:{...options.goal.Data,MaxProgress:options.count}}:options.goal}}):'');
   const detail=[
+    step.action==='Find item'&&node?.type==='Item'?completionCollectionAdvice(node,named):'',
     context?'<strong>'+escape(context.quest.name)+(context.step>0?' · Step '+context.step:'')+
       (context.task>0?' · Objective '+context.task:'')+'</strong>':'',
     guildTask&&guildTask!==node&&guildTask!==target?'Mastery Guild task '+named(guildTask):'',

@@ -390,6 +390,30 @@ with zipfile.ZipFile(root / 'release/completion-default.zip') as compiled:
         (out/filename).write_text('export default '+json.dumps(json.dumps(prepared['route'],separators=(',',':')))+';\n',encoding='utf-8')
         app+=('\nasync function completionPreparedRoute() { const source=await import("./'+filename+'"); '
               'return JSON.parse(source.default,(_,value)=>value?.$node ? byKey.get(value.$node)||null : value); }\n')
+# A skill ID can also be the ID of an unrelated entity. Resolve combat
+# requirements by type before the legacy generic reference fallback.
+task_ref = 'function wikiTaskRef(id, key, task) {'
+assert app.count(task_ref)==1
+app=app.replace(task_ref,task_ref+'''
+  if (id && (key === 'Style' || key === 'Stance')) {
+    const target=publicNode(key==='Style'?'CombatStyle':'AttackStance',id);
+    return target ? link(target,true) : escape(human(id));
+  }''')
+# Keep the separate benchmark out of the landing-page download.
+training_raw=(root/'release/completion-p127.json').read_bytes()
+training=json.loads(training_raw)
+assert len(training['stages'])==268
+elapsed=0
+for row in training['stages']:
+    assert row['days']>=0 and row['label'].strip()
+    elapsed+=row['days']
+    assert abs(elapsed-row['total'])<1e-8
+assert abs(elapsed-1092.2782038050293)<1e-8
+for suffix in [' level 99',' rank 5']:
+    assert len({goal for row in training['stages'] for goal in row['goals'] if goal.endswith(suffix)})==25
+training_file='completion-training-'+hashlib.sha256(training_raw).hexdigest()[:12]+'.js'
+(out/training_file).write_text('export default '+json.dumps(training,separators=(',',':'))+';\n',encoding='utf-8')
+app+='\nasync function completionCalendarData(){return (await import("./'+training_file+'")).default;}\n'
 app, community_count = re.subn(r' \+\n    wikiSection\("community-home", "Community", .*\);\n', ';\n', app)
 assert community_count == 1, 'Unexpected community section markup'
 app, reference_count = re.subn(r' \+\n    wikiSection\("reference-home", "Reference Tables", table\(.*?\n    \]\), true\)\);\n', ';\n', app, flags=re.S)

@@ -1,0 +1,7993 @@
+{
+ "build": "27559172",
+ "stages": [
+  {
+   "label": "Gather starter materials and unlock training",
+   "days": 2.6593614676694464,
+   "total": 2.6593614676694464,
+   "goals": [
+    "Crafting level 10",
+    "Farming level 5",
+    "Mining level 2",
+    "Woodcutting level 8"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Unlock Ranching and sell starter stock",
+   "days": 0.3136730324074075,
+   "total": 2.973034500076854,
+   "goals": [],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Mining, Runecrafting, Smithing and Woodcutting",
+   "days": 88.40803565444965,
+   "total": 91.3810701545265,
+   "goals": [
+    "Astrology level 85",
+    "Mining level 99",
+    "Mining rank 5",
+    "Runecrafting level 99",
+    "Runecrafting rank 5",
+    "Smithing level 99",
+    "Smithing rank 5",
+    "Woodcutting level 99",
+    "Woodcutting rank 5",
+    "Mining \u00b7 137 Guild points",
+    "Runecrafting \u00b7 119 Guild points",
+    "Smithing \u00b7 119 Guild points",
+    "Woodcutting \u00b7 170 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Crafting and Fletching",
+   "days": 48.89680121582552,
+   "total": 140.27787137035202,
+   "goals": [
+    "Crafting level 99",
+    "Crafting rank 5",
+    "Fletching level 99",
+    "Fletching rank 5",
+    "Crafting \u00b7 150 Guild points",
+    "Fletching \u00b7 133 Guild points",
+    "Mining \u00b7 178 Guild points",
+    "Runecrafting \u00b7 119 Guild points",
+    "Smithing \u00b7 119 Guild points",
+    "Woodcutting \u00b7 191 Guild points"
+   ],
+   "cost": [
+    [
+     "GP",
+     776000
+    ]
+   ],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Fishing and Cooking",
+   "days": 38.22623192118934,
+   "total": 178.50410329154136,
+   "goals": [
+    "Cooking level 99",
+    "Fishing level 99",
+    "Fishing rank 5",
+    "Fishing \u00b7 145 Guild points"
+   ],
+   "cost": [
+    [
+     "Dawnsteel Dagger",
+     23368
+    ]
+   ],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Attack, Strength, Defence and Hitpoints",
+   "days": 79.5602819593912,
+   "total": 258.06438525093256,
+   "goals": [
+    "Attack level 99",
+    "Defence level 99",
+    "Hitpoints level 99",
+    "Strength level 99"
+   ],
+   "cost": [
+    [
+     "Glowfin",
+     40863
+    ],
+    [
+     "Glowing Jellyfish",
+     2900
+    ],
+    [
+     "Glowing Squid",
+     16053
+    ],
+    [
+     "Lionfish",
+     44974
+    ],
+    [
+     "Mackerel",
+     7330
+    ],
+    [
+     "Shark",
+     10328
+    ],
+    [
+     "Shrimp",
+     1647
+    ]
+   ],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Firemaking Level 99",
+   "days": 4.793306463872057,
+   "total": 262.8576917148046,
+   "goals": [
+    "Firemaking level 80",
+    "Firemaking rank 3",
+    "Firemaking \u00b7 58 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Thieving Level 99",
+   "days": 27.819114727543877,
+   "total": 290.6768064423485,
+   "goals": [
+    "Thieving level 99"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Agility Level and Rank 5",
+   "days": 12.601561025084948,
+   "total": 303.27836746743344,
+   "goals": [
+    "Agility level 99",
+    "Agility rank 5",
+    "Agility \u00b7 120 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Hunting Level and Rank 5",
+   "days": 43.3632978644668,
+   "total": 346.64166533190024,
+   "goals": [
+    "Hunting level 99",
+    "Hunting rank 5",
+    "Hunting \u00b7 196 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Thieving Rank 5",
+   "days": 0.7312051467369542,
+   "total": 347.3728704786372,
+   "goals": [
+    "Thieving rank 5",
+    "Thieving \u00b7 212 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Beastcrafting Level and Rank 5",
+   "days": 46.875062887523654,
+   "total": 394.24793336616085,
+   "goals": [
+    "Beastcrafting level 99",
+    "Beastcrafting rank 5",
+    "Beastcrafting \u00b7 160 Guild points"
+   ],
+   "cost": [
+    [
+     "Caribou Antler",
+     15690
+    ],
+    [
+     "Elk Antler",
+     48937
+    ],
+    [
+     "Feathers",
+     2350
+    ],
+    [
+     "Green Toadskin",
+     999
+    ],
+    [
+     "Harpy Feather",
+     3024
+    ],
+    [
+     "Phantom Veil",
+     10979
+    ],
+    [
+     "Rabbit Fur",
+     198
+    ],
+    [
+     "Scabjaw Beast Horn",
+     4377
+    ],
+    [
+     "Scamp Toadskin",
+     158
+    ],
+    [
+     "Skull Butterflyina Jar",
+     19
+    ],
+    [
+     "Spectre Ectoplasm",
+     1888
+    ],
+    [
+     "Spider Silk",
+     753
+    ],
+    [
+     "Thornback Lizard Spike",
+     1195
+    ],
+    [
+     "Vulture Feather",
+     1644
+    ],
+    [
+     "Bowstring",
+     662
+    ],
+    [
+     "Adamantite Bar",
+     112
+    ],
+    [
+     "Blood Rune",
+     7757
+    ],
+    [
+     "Dawnsteel Bar",
+     149
+    ],
+    [
+     "Dragonite Bar",
+     349
+    ],
+    [
+     "Fire Rune",
+     12476
+    ],
+    [
+     "Flax",
+     3626
+    ],
+    [
+     "Iron Bar",
+     74
+    ],
+    [
+     "Pure Essence",
+     9998
+    ],
+    [
+     "Rune Essence",
+     10000
+    ],
+    [
+     "Runite Bar",
+     124
+    ],
+    [
+     "Runite Ore",
+     1089
+    ],
+    [
+     "Steel Bar",
+     39
+    ]
+   ],
+   "hold": [
+    [
+     "Elk Antler",
+     30194
+    ],
+    [
+     "Green Toadskin",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Astrology Core to 99",
+   "days": 0.018518518518533256,
+   "total": 394.2664518846794,
+   "goals": [
+    "Astrology level 99"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Kuren Slayer 85",
+   "days": 0.006944444444457076,
+   "total": 394.27339632912384,
+   "goals": [
+    "Slayer level 85"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Prepare dungeon equipment",
+   "days": 0.0222336234464251,
+   "total": 394.29562995257027,
+   "goals": [],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Satsgar 5",
+   "days": 0.006944444444457076,
+   "total": 394.3025743970147,
+   "goals": [
+    "Satsgar \u00b7 5 assignments"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Fells 5",
+   "days": 1.1382606539567632,
+   "total": 395.4408350509715,
+   "goals": [
+    "Fells \u00b7 5 assignments"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Jack 20",
+   "days": 0.051807181078345366,
+   "total": 395.49264223204983,
+   "goals": [
+    "Jack O Lantern \u00b7 20 kills"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Harvest 10",
+   "days": 0.11965127878659132,
+   "total": 395.6122935108364,
+   "goals": [
+    "Harvest Farm \u00b7 10 clears"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Copper Slayer Permit",
+   "days": 0.0011574074074474083,
+   "total": 395.61345091824387,
+   "goals": [],
+   "cost": [
+    [
+     "GP",
+     25000
+    ],
+    [
+     "SC",
+     10000
+    ]
+   ],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Venom 2",
+   "days": 0.3719044388931252,
+   "total": 395.985355357137,
+   "goals": [
+    "Venom Pit \u00b7 2 clears"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Auto Eat 2 Shop",
+   "days": 0.00925925925929505,
+   "total": 395.9946146163963,
+   "goals": [],
+   "cost": [
+    [
+     "Wildebeast Dagger",
+     310
+    ]
+   ],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Hans 5",
+   "days": 6.15791971452137,
+   "total": 402.15253433091766,
+   "goals": [
+    "Hans \u00b7 5 assignments"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Weaver 40",
+   "days": 3.056367599866178,
+   "total": 405.20890193078384,
+   "goals": [
+    "Murkwood Weaver \u00b7 40 kills"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Murkwood 15",
+   "days": 8.274814066149304,
+   "total": 413.48371599693314,
+   "goals": [
+    "Murkwood Lair \u00b7 15 clears"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Silver Slayer Permit",
+   "days": 0.0011574074074474083,
+   "total": 413.4848734043406,
+   "goals": [],
+   "cost": [
+    [
+     "GP",
+     500000
+    ],
+    [
+     "SC",
+     150000
+    ]
+   ],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Canonical Gear 21",
+   "days": 0.07298784204806452,
+   "total": 413.55786124638865,
+   "goals": [],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Dragonrune Greatsword",
+   "days": 0.0071301041481888205,
+   "total": 413.56499135053684,
+   "goals": [],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Black Dragon 100 Blackhide",
+   "days": 4.095410848818005,
+   "total": 417.66040219935485,
+   "goals": [
+    "Black Dragon \u00b7 100 kills"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Five Rare Gear",
+   "days": 5.130676404440749,
+   "total": 422.7910786037956,
+   "goals": [],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Blackstone Golem 60",
+   "days": 0.38027217595623597,
+   "total": 423.17135077975183,
+   "goals": [
+    "Blackstone Golem \u00b7 60 kills"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Blackstone Gauntlet 10",
+   "days": 0.6870921473506542,
+   "total": 423.8584429271025,
+   "goals": [
+    "Blackstone Gauntlet \u00b7 10 clears"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Auto Eat 3 Purchase",
+   "days": 0.010416666666685614,
+   "total": 423.8688595937692,
+   "goals": [],
+   "cost": [
+    [
+     "Wildebeast Dagger",
+     6200
+    ]
+   ],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Black Dragons Lair 25",
+   "days": 3.7898418417842663,
+   "total": 427.65870143555344,
+   "goals": [
+    "Black Dragons Lair \u00b7 25 clears"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Telbran Five",
+   "days": 7.620362388626347,
+   "total": 435.2790638241798,
+   "goals": [
+    "Telbran \u00b7 5 assignments"
+   ],
+   "cost": [
+    [
+     "SC",
+     340000
+    ]
+   ],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Gold Slayer Permit",
+   "days": 0.0023148148148379732,
+   "total": 435.2813786389946,
+   "goals": [],
+   "cost": [
+    [
+     "GP",
+     3000000
+    ],
+    [
+     "SC",
+     1000000
+    ]
+   ],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Vale Major 4",
+   "days": 0.011805555555554292,
+   "total": 435.2931841945502,
+   "goals": [],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Ranch Fund",
+   "days": 26.966582988476944,
+   "total": 462.2597671830271,
+   "goals": [],
+   "cost": [
+    [
+     "Wildebeast Dagger",
+     15206
+    ],
+    [
+     "Wildebeast Stake",
+     3178484
+    ],
+    [
+     "Gold Diamond Amulet",
+     18987
+    ],
+    [
+     "Gold Emerald Amulet",
+     12178
+    ],
+    [
+     "Hard Oak Bow",
+     10184
+    ],
+    [
+     "Redwood Bow",
+     16860
+    ],
+    [
+     "GP",
+     9520385
+    ],
+    [
+     "Ambervine Leaf",
+     4999
+    ],
+    [
+     "Dawnsteel Dagger",
+     14920
+    ],
+    [
+     "Hard Oak Log",
+     999
+    ],
+    [
+     "Magic Log",
+     69092
+    ],
+    [
+     "Mahogany Log",
+     2099
+    ],
+    [
+     "Maple Log",
+     1005
+    ],
+    [
+     "Normal Log",
+     2188
+    ],
+    [
+     "Oak Log",
+     1163
+    ],
+    [
+     "Redwood Log",
+     1139
+    ],
+    [
+     "Stone",
+     750
+    ],
+    [
+     "Teak Log",
+     999
+    ],
+    [
+     "Willow Log",
+     1142
+    ],
+    [
+     "Yew Log",
+     10292
+    ]
+   ],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Ashen Map Willow Stop",
+   "days": 5.9256471363044625,
+   "total": 468.1854143193316,
+   "goals": [],
+   "cost": [],
+   "hold": [
+    [
+     "Dragonrune Greatsword",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Ashen 50 Course Success",
+   "days": 0.6403415035534294,
+   "total": 468.825755822885,
+   "goals": [],
+   "cost": [],
+   "hold": [
+    [
+     "Map To Ashen Lands",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Farm Fund Joint",
+   "days": 17.312470858476047,
+   "total": 486.13822668136106,
+   "goals": [],
+   "cost": [
+    [
+     "Phantom Shield",
+     585
+    ],
+    [
+     "Caribou Hide",
+     18516
+    ],
+    [
+     "Hard Oak Bow",
+     2396
+    ],
+    [
+     "Magic Bow",
+     10141
+    ],
+    [
+     "Silver Diamond Amulet",
+     3422
+    ]
+   ],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Oak PP Node Closure",
+   "days": 0.2431900828568132,
+   "total": 486.3814167642179,
+   "goals": [],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Hob 126236 Prayer 70",
+   "days": 17.435542473312523,
+   "total": 503.8169592375304,
+   "goals": [
+    "Prayer level 70"
+   ],
+   "cost": [
+    [
+     "Big Bone",
+     3454
+    ]
+   ],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Oak Willow Lurker Cape",
+   "days": 12.799273508509657,
+   "total": 516.61623274604,
+   "goals": [
+    "Glowing Lurker \u00b7 7350 kills",
+    "Oak Treant \u00b7 2500 kills",
+    "Willow Treant \u00b7 100 kills"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Late Hobs 365192 Prayer 90",
+   "days": 22.5500635518041,
+   "total": 539.1662962978442,
+   "goals": [
+    "Prayer level 88"
+   ],
+   "cost": [
+    [
+     "Big Bone",
+     286
+    ],
+    [
+     "Big Bone",
+     7349
+    ],
+    [
+     "Big Bone",
+     72235
+    ]
+   ],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Start Ranching",
+   "days": 102.5310102237654,
+   "total": 641.6973065216096,
+   "goals": [
+    "Ranching level 99",
+    "Ranching rank 5",
+    "Ranching \u00b7 205 Guild points"
+   ],
+   "cost": [
+    [
+     "Adamantite Bar",
+     1070
+    ],
+    [
+     "Ambervine Leaf",
+     8280
+    ],
+    [
+     "Dawnsteel Bar",
+     5990
+    ],
+    [
+     "Dragonite Bar",
+     11601
+    ],
+    [
+     "GP",
+     75225000
+    ],
+    [
+     "Grain",
+     37840
+    ],
+    [
+     "Hard Oak Log",
+     38220
+    ],
+    [
+     "Magic Log",
+     33910
+    ],
+    [
+     "Mahogany Log",
+     16040
+    ],
+    [
+     "Maple Log",
+     8905
+    ],
+    [
+     "Molten Glass",
+     750
+    ],
+    [
+     "Normal Log",
+     5604
+    ],
+    [
+     "Oak Log",
+     8762
+    ],
+    [
+     "Redwood Log",
+     52513
+    ],
+    [
+     "Runite Bar",
+     1365
+    ],
+    [
+     "Spikemoss Leaf",
+     660
+    ],
+    [
+     "Stone",
+     750
+    ],
+    [
+     "Teak Log",
+     8026
+    ],
+    [
+     "Willow Log",
+     8517
+    ],
+    [
+     "Yew Log",
+     19830
+    ]
+   ],
+   "hold": [],
+   "lane": "ranch",
+   "passive": 100.20706018518518
+  },
+  {
+   "label": "Start Farming",
+   "days": 2.969656250000071,
+   "total": 644.6669627716096,
+   "goals": [
+    "Farming level 99",
+    "Farming rank 5",
+    "Farming \u00b7 203 Guild points"
+   ],
+   "cost": [
+    [
+     "Ashen Tree Seed",
+     193
+    ],
+    [
+     "Barrentoe Herb Seed",
+     456
+    ],
+    [
+     "Cabbage Seed",
+     3336
+    ],
+    [
+     "Carrot Seed",
+     621
+    ],
+    [
+     "Cauliflower Seed",
+     900
+    ],
+    [
+     "Corn Seed",
+     282
+    ],
+    [
+     "Garlic Seed",
+     45
+    ],
+    [
+     "GP",
+     85803000
+    ],
+    [
+     "Larx Herb Seed",
+     644
+    ],
+    [
+     "Lettuce Seed",
+     60
+    ],
+    [
+     "Magic Tree Seed",
+     20
+    ],
+    [
+     "Mahogany Tree Seed",
+     10
+    ],
+    [
+     "Mantalyme Herb Seed",
+     44
+    ],
+    [
+     "Nomel Herb Seed",
+     142
+    ],
+    [
+     "Oak Tree Seed",
+     5
+    ],
+    [
+     "Onion Seed",
+     84
+    ],
+    [
+     "Orchard GP",
+     17400000
+    ],
+    [
+     "Oxilyme Herb Seed",
+     414
+    ],
+    [
+     "Penril Herb Seed",
+     78
+    ],
+    [
+     "Potato Seed",
+     63
+    ],
+    [
+     "Pumpkin Seed",
+     234
+    ],
+    [
+     "Snape Grass Seed",
+     174
+    ],
+    [
+     "Sourweed Herb Seed",
+     88
+    ],
+    [
+     "Sporlyle Herb Seed",
+     2860
+    ],
+    [
+     "Strawberry Seed",
+     69
+    ],
+    [
+     "Teak Tree Seed",
+     17
+    ],
+    [
+     "Tomato Seed",
+     315
+    ],
+    [
+     "Watermelon Seed",
+     48
+    ],
+    [
+     "Willow Tree Seed",
+     7
+    ],
+    [
+     "Yew Tree Seed",
+     36
+    ],
+    [
+     "Fertiliser",
+     4120
+    ]
+   ],
+   "hold": [],
+   "lane": "farm",
+   "passive": 100.23470254629646
+  },
+  {
+   "label": "Firemaking Rank 5",
+   "days": 0.027777777777828305,
+   "total": 644.6947405493875,
+   "goals": [
+    "Firemaking level 99",
+    "Firemaking rank 5",
+    "Firemaking \u00b7 87 Guild points"
+   ],
+   "cost": [
+    [
+     "Ashen Log",
+     23936
+    ],
+    [
+     "Hard Oak Log",
+     500
+    ],
+    [
+     "Redwood Log",
+     500
+    ],
+    [
+     "Magic Log",
+     297
+    ]
+   ],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Cooking Rank 5",
+   "days": 17.32558862870792,
+   "total": 662.0203291780954,
+   "goals": [
+    "Cooking rank 5",
+    "Cooking \u00b7 176 Guild points"
+   ],
+   "cost": [
+    [
+     "Raw Chicken",
+     1328
+    ],
+    [
+     "Cabbage",
+     2265
+    ],
+    [
+     "Garlic",
+     719
+    ],
+    [
+     "Onion",
+     1386
+    ],
+    [
+     "Strawberry",
+     1087
+    ],
+    [
+     "Raw Beef",
+     1302
+    ]
+   ],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Herblore Level and Rank 5",
+   "days": 46.88797398812483,
+   "total": 708.9083031662202,
+   "goals": [
+    "Herblore level 99",
+    "Herblore rank 5",
+    "Herblore \u00b7 245 Guild points"
+   ],
+   "cost": [
+    [
+     "Bone",
+     6650
+    ],
+    [
+     "Elk Antler",
+     17560
+    ],
+    [
+     "Feathers",
+     803
+    ],
+    [
+     "Rabbit Fur",
+     2310
+    ],
+    [
+     "Thornback Lizard Spike",
+     4520
+    ],
+    [
+     "Bucketof Sand",
+     500
+    ],
+    [
+     "Emerald Bolts",
+     799
+    ],
+    [
+     "Willow Boomerang",
+     4961
+    ],
+    [
+     "Barrentoe Herb",
+     12510
+    ],
+    [
+     "Cabbage",
+     39976
+    ],
+    [
+     "Larx Herb",
+     22861
+    ],
+    [
+     "Lettuce",
+     777
+    ],
+    [
+     "Mantalyme Herb",
+     1071
+    ],
+    [
+     "Nomel Herb",
+     5041
+    ],
+    [
+     "Oxilyme Herb",
+     11617
+    ],
+    [
+     "Penril Herb",
+     3313
+    ],
+    [
+     "Sourweed Herb",
+     3891
+    ],
+    [
+     "Sporlyle Herb",
+     113551
+    ],
+    [
+     "Yew Log",
+     4470
+    ],
+    [
+     "Blood Rune",
+     17640
+    ],
+    [
+     "Clay",
+     3626
+    ],
+    [
+     "Copper Ore",
+     350
+    ],
+    [
+     "Decay Rune",
+     106330
+    ],
+    [
+     "Duskleaf",
+     4900
+    ],
+    [
+     "Flax",
+     2234
+    ],
+    [
+     "Gold Ore",
+     10
+    ],
+    [
+     "Mind Rune",
+     6170
+    ],
+    [
+     "Stick",
+     15550
+    ],
+    [
+     "Beeswax",
+     8280
+    ],
+    [
+     "Fertiliser",
+     1144
+    ],
+    [
+     "Honey",
+     2740
+    ],
+    [
+     "Wool",
+     8320
+    ]
+   ],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Hyden Tellus Study",
+   "days": 0.012037037036975562,
+   "total": 708.9203402032572,
+   "goals": [],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "All RM Weapon Loadouts",
+   "days": 0.07024271871318888,
+   "total": 708.9905829219704,
+   "goals": [
+    "Magic level 1",
+    "Ranged level 1"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "RM Armour Cape and Jewels",
+   "days": 1.9509295935654336,
+   "total": 710.9415125155358,
+   "goals": [],
+   "cost": [],
+   "hold": [
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Gold Diamond Amulet",
+     1
+    ],
+    [
+     "Gold Jadestone Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Ranged Opening 1",
+   "days": 1.0618784478306225,
+   "total": 712.0033909633664,
+   "goals": [
+    "Ranged level 10"
+   ],
+   "cost": [],
+   "hold": [
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Normal Bow",
+     1
+    ],
+    [
+     "Gold Diamond Amulet",
+     1
+    ],
+    [
+     "Gold Jadestone Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Ranged Opening 10",
+   "days": 0.7870276175091249,
+   "total": 712.7904185808756,
+   "goals": [
+    "Ranged level 20"
+   ],
+   "cost": [],
+   "hold": [
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Oak Bow",
+     1
+    ],
+    [
+     "Gold Diamond Amulet",
+     1
+    ],
+    [
+     "Gold Jadestone Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Ranged Opening 20",
+   "days": 0.8489265571946589,
+   "total": 713.6393451380702,
+   "goals": [
+    "Ranged level 30"
+   ],
+   "cost": [],
+   "hold": [
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Willow Bow",
+     1
+    ],
+    [
+     "Gold Diamond Amulet",
+     1
+    ],
+    [
+     "Gold Jadestone Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Prayer Rank 4 Evades",
+   "days": 6.253584953695054,
+   "total": 719.8929300917653,
+   "goals": [
+    "Prayer rank 4",
+    "Prayer \u00b7 82 Guild points"
+   ],
+   "cost": [],
+   "hold": [
+    [
+     "Gold Diamond Ring",
+     1
+    ],
+    [
+     "Steel Crossbow",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic Opening 1",
+   "days": 0.8002755485402986,
+   "total": 720.6932056403056,
+   "goals": [
+    "Magic level 10"
+   ],
+   "cost": [],
+   "hold": [
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Air Wand",
+     1
+    ],
+    [
+     "Gold Diamond Amulet",
+     1
+    ],
+    [
+     "Gold Jadestone Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic Opening 10",
+   "days": 0.85024360034663,
+   "total": 721.5434492406522,
+   "goals": [
+    "Magic level 20"
+   ],
+   "cost": [],
+   "hold": [
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Air Wand",
+     1
+    ],
+    [
+     "Gold Diamond Amulet",
+     1
+    ],
+    [
+     "Gold Jadestone Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic Opening 20",
+   "days": 0.9195753860254854,
+   "total": 722.4630246266777,
+   "goals": [
+    "Magic level 30"
+   ],
+   "cost": [],
+   "hold": [
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Air Battlewand",
+     1
+    ],
+    [
+     "Gold Diamond Amulet",
+     1
+    ],
+    [
+     "Gold Jadestone Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic Opening 30",
+   "days": 1.222373607567647,
+   "total": 723.6853982342453,
+   "goals": [
+    "Magic level 40"
+   ],
+   "cost": [],
+   "hold": [
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Air Battlewand",
+     1
+    ],
+    [
+     "Gold Diamond Amulet",
+     1
+    ],
+    [
+     "Gold Jadestone Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Ranged Kuren 30 to 40",
+   "days": 0.815179168415284,
+   "total": 724.5005774026606,
+   "goals": [
+    "Ranged level 40"
+   ],
+   "cost": [],
+   "hold": [
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Maple Bow",
+     1
+    ],
+    [
+     "Gold Diamond Amulet",
+     1
+    ],
+    [
+     "Gold Jadestone Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Ranged Kuren 40 to 50",
+   "days": 0.97539421954923,
+   "total": 725.4759716222098,
+   "goals": [
+    "Ranged level 50"
+   ],
+   "cost": [],
+   "hold": [
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Yew Bow",
+     1
+    ],
+    [
+     "Gold Diamond Amulet",
+     1
+    ],
+    [
+     "Gold Jadestone Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Ranged Kuren 50 to 60",
+   "days": 1.7960751379691828,
+   "total": 727.272046760179,
+   "goals": [
+    "Ranged level 60"
+   ],
+   "cost": [],
+   "hold": [
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Magic Bow",
+     1
+    ],
+    [
+     "Gold Diamond Amulet",
+     1
+    ],
+    [
+     "Gold Jadestone Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Ranged Kuren 60 to 70",
+   "days": 2.51084543466186,
+   "total": 729.7828921948409,
+   "goals": [
+    "Ranged level 70"
+   ],
+   "cost": [
+    [
+     "Super Fishing Potion P1A",
+     353
+    ],
+    [
+     "Big Bone",
+     2973
+    ]
+   ],
+   "hold": [
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Hard Oak Bow",
+     1
+    ],
+    [
+     "Gold Diamond Amulet",
+     1
+    ],
+    [
+     "Gold Jadestone Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Ranged Kuren 70 to 80",
+   "days": 5.440129436988286,
+   "total": 735.2230216318292,
+   "goals": [
+    "Ranged level 80"
+   ],
+   "cost": [
+    [
+     "Super Fishing Potion P1A",
+     350
+    ],
+    [
+     "Big Bone",
+     8003
+    ]
+   ],
+   "hold": [
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Redwood Bow",
+     1
+    ],
+    [
+     "Gold Diamond Amulet",
+     1
+    ],
+    [
+     "Gold Jadestone Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Ranged Kuren 80 to 90",
+   "days": 13.10895409569639,
+   "total": 748.3319757275256,
+   "goals": [
+    "Ranged level 90"
+   ],
+   "cost": [
+    [
+     "Super Fishing Potion P1A",
+     347
+    ],
+    [
+     "Big Bone",
+     21540
+    ]
+   ],
+   "hold": [
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Redwood Bow",
+     1
+    ],
+    [
+     "Gold Diamond Amulet",
+     1
+    ],
+    [
+     "Gold Jadestone Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Ranged Kuren 90 to 99",
+   "days": 24.999696651213185,
+   "total": 773.3316723787387,
+   "goals": [
+    "Ranged level 99"
+   ],
+   "cost": [
+    [
+     "Super Fishing Potion P1A",
+     347
+    ],
+    [
+     "Big Bone",
+     16675
+    ]
+   ],
+   "hold": [
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Redwood Bow",
+     1
+    ],
+    [
+     "Gold Diamond Amulet",
+     1
+    ],
+    [
+     "Gold Jadestone Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic Kuren 40 to 50",
+   "days": 1.5051908767668465,
+   "total": 774.8368632555056,
+   "goals": [
+    "Magic level 50"
+   ],
+   "cost": [
+    [
+     "Air Rune",
+     3699
+    ],
+    [
+     "Death Rune",
+     1233
+    ]
+   ],
+   "hold": [
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Mystic Air Wand",
+     1
+    ],
+    [
+     "Gold Diamond Amulet",
+     1
+    ],
+    [
+     "Gold Jadestone Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic Kuren 50 to 60",
+   "days": 1.436000455585031,
+   "total": 776.2728637110906,
+   "goals": [
+    "Magic level 60"
+   ],
+   "cost": [
+    [
+     "Air Rune",
+     16164
+    ],
+    [
+     "Death Rune",
+     5388
+    ]
+   ],
+   "hold": [
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Mystic Air Wand",
+     1
+    ],
+    [
+     "Gold Diamond Amulet",
+     1
+    ],
+    [
+     "Gold Jadestone Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic Kuren 60 to 70",
+   "days": 2.6171925138683036,
+   "total": 778.8900562249589,
+   "goals": [
+    "Magic level 70"
+   ],
+   "cost": [
+    [
+     "Super Fishing Potion P1A",
+     372
+    ],
+    [
+     "Air Rune",
+     28994
+    ],
+    [
+     "Death Rune",
+     14497
+    ]
+   ],
+   "hold": [
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Air Fury Wand",
+     1
+    ],
+    [
+     "Gold Diamond Amulet",
+     1
+    ],
+    [
+     "Gold Jadestone Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic Kuren 70 to 80",
+   "days": 5.861956180164725,
+   "total": 784.7520124051237,
+   "goals": [
+    "Magic level 80"
+   ],
+   "cost": [
+    [
+     "Super Fishing Potion P1A",
+     365
+    ],
+    [
+     "Air Rune",
+     78028
+    ],
+    [
+     "Death Rune",
+     39014
+    ]
+   ],
+   "hold": [
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Air Fury Wand",
+     1
+    ],
+    [
+     "Gold Diamond Amulet",
+     1
+    ],
+    [
+     "Gold Jadestone Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic Kuren 80 to 90",
+   "days": 14.138948571160313,
+   "total": 798.890960976284,
+   "goals": [
+    "Magic level 90"
+   ],
+   "cost": [
+    [
+     "Super Fishing Potion P1A",
+     358
+    ],
+    [
+     "Air Rune",
+     105009
+    ],
+    [
+     "Death Rune",
+     16330
+    ]
+   ],
+   "hold": [
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Phantom Wand",
+     1
+    ],
+    [
+     "Gold Diamond Amulet",
+     1
+    ],
+    [
+     "Gold Jadestone Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic Kuren 90 to 99",
+   "days": 30.407664565054574,
+   "total": 829.2986255413385,
+   "goals": [
+    "Magic level 99"
+   ],
+   "cost": [
+    [
+     "Super Fishing Potion P1A",
+     358
+    ],
+    [
+     "Super Runecrafting Potion P2A",
+     71628
+    ],
+    [
+     "Air Rune",
+     240254
+    ]
+   ],
+   "hold": [
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Phantom Wand",
+     1
+    ],
+    [
+     "Gold Diamond Amulet",
+     1
+    ],
+    [
+     "Gold Jadestone Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Kuren Slayer Prayer 99",
+   "days": 0.0,
+   "total": 829.2986255413385,
+   "goals": [
+    "Prayer level 99",
+    "Slayer level 99"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Astrology Rank 5",
+   "days": 0.01747608024697911,
+   "total": 829.3161016215855,
+   "goals": [
+    "Astrology rank 5",
+    "Astrology \u00b7 229 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Prayer Rank 5 Incremental",
+   "days": 11.88401438659173,
+   "total": 841.2001160081772,
+   "goals": [
+    "Prayer rank 5",
+    "Prayer \u00b7 164 Guild points"
+   ],
+   "cost": [
+    [
+     "Glowing Squid",
+     3299
+    ],
+    [
+     "Shark",
+     15310
+    ]
+   ],
+   "hold": [
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Dragon Shield",
+     1
+    ],
+    [
+     "Dragonrune Helmet",
+     1
+    ],
+    [
+     "Dragonrune Platebody",
+     1
+    ],
+    [
+     "Dragonrune Platelegs",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ],
+    [
+     "Steel Crossbow",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Blackscale Shield and Rock Gloves",
+   "days": 3.7817694676158453,
+   "total": 844.9818854757931,
+   "goals": [],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Petrifying Amulet",
+   "days": 2.459663639633959,
+   "total": 847.441549115427,
+   "goals": [],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Reslinger Heist",
+   "days": 1.8657608835461588,
+   "total": 849.3073099989732,
+   "goals": [],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Toby Stop",
+   "days": 9.318862257446881,
+   "total": 858.6261722564201,
+   "goals": [],
+   "cost": [],
+   "hold": [
+    [
+     "Dragon Boots",
+     1
+    ],
+    [
+     "Dragon Helmet",
+     1
+    ],
+    [
+     "Dragon Platebody",
+     1
+    ],
+    [
+     "Dragon Platelegs",
+     1
+    ],
+    [
+     "Dragon Scimitar",
+     1
+    ],
+    [
+     "Dragon Shield",
+     1
+    ],
+    [
+     "Stone Gloves",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Hyden Observation",
+   "days": 0.04008809156368898,
+   "total": 858.6662603479838,
+   "goals": [],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Iridan Observation",
+   "days": 0.12563014403292527,
+   "total": 858.7918904920167,
+   "goals": [],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Vale Observation",
+   "days": 0.04008809156391635,
+   "total": 858.8319785835806,
+   "goals": [],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Defence Three Equip",
+   "days": 0.0003472222222171695,
+   "total": 858.8323258058028,
+   "goals": [],
+   "cost": [],
+   "hold": [
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Harpy Boots",
+     1
+    ],
+    [
+     "Pumpkin Head",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Defence Prior Events",
+   "days": 10.601665046689277,
+   "total": 869.4339908524921,
+   "goals": [],
+   "cost": [],
+   "hold": [
+    [
+     "Dragon Shield",
+     1
+    ],
+    [
+     "Dragon Sword",
+     1
+    ],
+    [
+     "Dragonrune Platebody",
+     1
+    ],
+    [
+     "Steel Crossbow",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Defence Initial 46",
+   "days": 0.0,
+   "total": 869.4339908524921,
+   "goals": [],
+   "cost": [],
+   "hold": [
+    [
+     "Iron Crossbow",
+     1
+    ],
+    [
+     "Redwood Bow",
+     1
+    ],
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Dragon Shield",
+     1
+    ],
+    [
+     "Dragon Sword",
+     1
+    ],
+    [
+     "Stone Sword",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Air Fury Wand",
+     1
+    ],
+    [
+     "Dragonrune Boots",
+     1
+    ],
+    [
+     "Dragonrune Gloves",
+     1
+    ],
+    [
+     "Dragonrune Helmet",
+     1
+    ],
+    [
+     "Dragonrune Platebody",
+     1
+    ],
+    [
+     "Dragonrune Platelegs",
+     1
+    ],
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Slayer Prior Kuren 1520",
+   "days": 0.0,
+   "total": 869.4339908524921,
+   "goals": [
+    "Kuren \u00b7 1520 assignments"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Slayer Tellus Major and Nodes",
+   "days": 0.012987847222120763,
+   "total": 869.4469786997142,
+   "goals": [],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Slayer Kuren Wallet Policy",
+   "days": 5.171273700528218,
+   "total": 874.6182524002425,
+   "goals": [],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Slayer Allevia 15 Gauntlet",
+   "days": 2.0092303240741103,
+   "total": 876.6274827243166,
+   "goals": [
+    "Allevia \u00b7 15 assignments"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Slayer Prior Satsgar 5 from Permit",
+   "days": 0.0,
+   "total": 876.6274827243166,
+   "goals": [
+    "Satsgar \u00b7 5 assignments"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Slayer Prior Hans 5 from Permit",
+   "days": 0.0,
+   "total": 876.6274827243166,
+   "goals": [
+    "Hans \u00b7 5 assignments"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Slayer Prior Telbran 5 from Permit",
+   "days": 0.0,
+   "total": 876.6274827243166,
+   "goals": [
+    "Telbran \u00b7 5 assignments"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Defence Low Early Rank 3",
+   "days": 1.0965320575121495,
+   "total": 877.7240147818287,
+   "goals": [
+    "0 \u00b7 50 kills",
+    "1 \u00b7 600 kills",
+    "10 \u00b7 700 kills",
+    "11 \u00b7 600 kills",
+    "12 \u00b7 30 kills",
+    "13 \u00b7 20 kills",
+    "14 \u00b7 20 kills",
+    "2 \u00b7 30 kills",
+    "3 \u00b7 500 kills",
+    "5 \u00b7 700 kills",
+    "6 \u00b7 40 kills",
+    "7 \u00b7 30 kills",
+    "8 \u00b7 30 kills",
+    "9 \u00b7 20 kills"
+   ],
+   "cost": [],
+   "hold": [
+    [
+     "Iron Crossbow",
+     1
+    ],
+    [
+     "Redwood Bow",
+     1
+    ],
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Dragon Shield",
+     1
+    ],
+    [
+     "Dragon Sword",
+     1
+    ],
+    [
+     "Stone Sword",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Air Fury Wand",
+     1
+    ],
+    [
+     "Dragonrune Boots",
+     1
+    ],
+    [
+     "Dragonrune Gloves",
+     1
+    ],
+    [
+     "Dragonrune Helmet",
+     1
+    ],
+    [
+     "Dragonrune Platebody",
+     1
+    ],
+    [
+     "Dragonrune Platelegs",
+     1
+    ],
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ],
+    [
+     "Rainbow Slime Coat",
+     1
+    ],
+    [
+     "Runecrafters Tiara",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Defence Low Remaining",
+   "days": 8.364353386610333,
+   "total": 886.088368168439,
+   "goals": [
+    "0 \u00b7 800 kills",
+    "12 \u00b7 2000 kills",
+    "13 \u00b7 2000 kills",
+    "14 \u00b7 2000 kills",
+    "2 \u00b7 2000 kills",
+    "3 \u00b7 2000 kills",
+    "4 \u00b7 934 kills",
+    "6 \u00b7 600 kills",
+    "7 \u00b7 2000 kills",
+    "8 \u00b7 2000 kills",
+    "9 \u00b7 2000 kills"
+   ],
+   "cost": [
+    [
+     "Super Fishing Potion P1A",
+     1066
+    ]
+   ],
+   "hold": [
+    [
+     "Iron Crossbow",
+     1
+    ],
+    [
+     "Redwood Bow",
+     1
+    ],
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Dragon Shield",
+     1
+    ],
+    [
+     "Dragon Sword",
+     1
+    ],
+    [
+     "Stone Sword",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Air Fury Wand",
+     1
+    ],
+    [
+     "Dragonrune Boots",
+     1
+    ],
+    [
+     "Dragonrune Gloves",
+     1
+    ],
+    [
+     "Dragonrune Helmet",
+     1
+    ],
+    [
+     "Dragonrune Platebody",
+     1
+    ],
+    [
+     "Dragonrune Platelegs",
+     1
+    ],
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ],
+    [
+     "Rainbow Slime Coat",
+     1
+    ],
+    [
+     "Runecrafters Tiara",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Defence Upper Early Rank 4",
+   "days": 8.987813819801886,
+   "total": 895.0761819882409,
+   "goals": [
+    "15 \u00b7 2000 kills",
+    "16 \u00b7 20 kills",
+    "17 \u00b7 1000 kills",
+    "18 \u00b7 20 kills",
+    "19 \u00b7 400 kills",
+    "20 \u00b7 20 kills",
+    "21 \u00b7 300 kills",
+    "22 \u00b7 400 kills",
+    "23 \u00b7 20 kills"
+   ],
+   "cost": [
+    [
+     "Super Fishing Potion P1A",
+     5517
+    ],
+    [
+     "Super Fishing Potion P2A",
+     16356
+    ]
+   ],
+   "hold": [
+    [
+     "Iron Crossbow",
+     1
+    ],
+    [
+     "Redwood Bow",
+     1
+    ],
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Dragon Shield",
+     1
+    ],
+    [
+     "Dragon Sword",
+     1
+    ],
+    [
+     "Stone Sword",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Air Fury Wand",
+     1
+    ],
+    [
+     "Dragonrune Boots",
+     1
+    ],
+    [
+     "Dragonrune Gloves",
+     1
+    ],
+    [
+     "Dragonrune Helmet",
+     1
+    ],
+    [
+     "Dragonrune Platebody",
+     1
+    ],
+    [
+     "Dragonrune Platelegs",
+     1
+    ],
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ],
+    [
+     "Rainbow Slime Coat",
+     1
+    ],
+    [
+     "Runecrafters Tiara",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Defence Upper Remaining No Strength",
+   "days": 9.620093895907644,
+   "total": 904.6962758841486,
+   "goals": [
+    "19 \u00b7 2000 kills",
+    "20 \u00b7 300 kills",
+    "23 \u00b7 1000 kills"
+   ],
+   "cost": [
+    [
+     "Super Fishing Potion P1A",
+     5807
+    ]
+   ],
+   "hold": [
+    [
+     "Iron Crossbow",
+     1
+    ],
+    [
+     "Redwood Bow",
+     1
+    ],
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Dragon Shield",
+     1
+    ],
+    [
+     "Dragon Sword",
+     1
+    ],
+    [
+     "Stone Sword",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Air Fury Wand",
+     1
+    ],
+    [
+     "Dragonrune Boots",
+     1
+    ],
+    [
+     "Dragonrune Gloves",
+     1
+    ],
+    [
+     "Dragonrune Helmet",
+     1
+    ],
+    [
+     "Dragonrune Platebody",
+     1
+    ],
+    [
+     "Dragonrune Platelegs",
+     1
+    ],
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ],
+    [
+     "Rainbow Slime Coat",
+     1
+    ],
+    [
+     "Runecrafters Tiara",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Defence Evade Repair 1",
+   "days": 0.5372651664359864,
+   "total": 905.2335410505846,
+   "goals": [],
+   "cost": [],
+   "hold": [
+    [
+     "Iron Crossbow",
+     1
+    ],
+    [
+     "Redwood Bow",
+     1
+    ],
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Dragon Shield",
+     1
+    ],
+    [
+     "Dragon Sword",
+     1
+    ],
+    [
+     "Stone Sword",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Air Fury Wand",
+     1
+    ],
+    [
+     "Dragonrune Boots",
+     1
+    ],
+    [
+     "Dragonrune Gloves",
+     1
+    ],
+    [
+     "Dragonrune Helmet",
+     1
+    ],
+    [
+     "Dragonrune Platebody",
+     1
+    ],
+    [
+     "Dragonrune Platelegs",
+     1
+    ],
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Defence Evade Repair 2",
+   "days": 2.124984934992085,
+   "total": 907.3585259855766,
+   "goals": [],
+   "cost": [],
+   "hold": [
+    [
+     "Iron Crossbow",
+     1
+    ],
+    [
+     "Redwood Bow",
+     1
+    ],
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Dragon Shield",
+     1
+    ],
+    [
+     "Dragon Sword",
+     1
+    ],
+    [
+     "Stone Sword",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Air Fury Wand",
+     1
+    ],
+    [
+     "Dragonrune Boots",
+     1
+    ],
+    [
+     "Dragonrune Gloves",
+     1
+    ],
+    [
+     "Dragonrune Helmet",
+     1
+    ],
+    [
+     "Dragonrune Platebody",
+     1
+    ],
+    [
+     "Dragonrune Platelegs",
+     1
+    ],
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Defence Evade Repair 3",
+   "days": 0.5786432165720043,
+   "total": 907.9371692021487,
+   "goals": [],
+   "cost": [],
+   "hold": [
+    [
+     "Iron Crossbow",
+     1
+    ],
+    [
+     "Redwood Bow",
+     1
+    ],
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Dragon Shield",
+     1
+    ],
+    [
+     "Dragon Sword",
+     1
+    ],
+    [
+     "Stone Sword",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Air Fury Wand",
+     1
+    ],
+    [
+     "Dragonrune Boots",
+     1
+    ],
+    [
+     "Dragonrune Gloves",
+     1
+    ],
+    [
+     "Dragonrune Helmet",
+     1
+    ],
+    [
+     "Dragonrune Platebody",
+     1
+    ],
+    [
+     "Dragonrune Platelegs",
+     1
+    ],
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Defence Evade Repair 4",
+   "days": 3.286909341374553,
+   "total": 911.2240785435232,
+   "goals": [],
+   "cost": [
+    [
+     "Super Fishing Potion P1A",
+     486
+    ],
+    [
+     "Super Fishing Potion P2A",
+     462
+    ]
+   ],
+   "hold": [
+    [
+     "Iron Crossbow",
+     1
+    ],
+    [
+     "Redwood Bow",
+     1
+    ],
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Dragon Shield",
+     1
+    ],
+    [
+     "Dragon Sword",
+     1
+    ],
+    [
+     "Stone Sword",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Air Fury Wand",
+     1
+    ],
+    [
+     "Dragonrune Boots",
+     1
+    ],
+    [
+     "Dragonrune Gloves",
+     1
+    ],
+    [
+     "Dragonrune Helmet",
+     1
+    ],
+    [
+     "Dragonrune Platebody",
+     1
+    ],
+    [
+     "Dragonrune Platelegs",
+     1
+    ],
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Defence Evade Repair 5",
+   "days": 0.7791952560750133,
+   "total": 912.0032737995982,
+   "goals": [],
+   "cost": [
+    [
+     "Super Fishing Potion P1A",
+     660
+    ]
+   ],
+   "hold": [
+    [
+     "Iron Crossbow",
+     1
+    ],
+    [
+     "Redwood Bow",
+     1
+    ],
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Dragon Shield",
+     1
+    ],
+    [
+     "Dragon Sword",
+     1
+    ],
+    [
+     "Stone Sword",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Air Fury Wand",
+     1
+    ],
+    [
+     "Dragonrune Boots",
+     1
+    ],
+    [
+     "Dragonrune Gloves",
+     1
+    ],
+    [
+     "Dragonrune Helmet",
+     1
+    ],
+    [
+     "Dragonrune Platebody",
+     1
+    ],
+    [
+     "Dragonrune Platelegs",
+     1
+    ],
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Defence Evade Repair 6",
+   "days": 0.15113692100305798,
+   "total": 912.1544107206013,
+   "goals": [],
+   "cost": [],
+   "hold": [
+    [
+     "Iron Crossbow",
+     1
+    ],
+    [
+     "Redwood Bow",
+     1
+    ],
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Dragon Shield",
+     1
+    ],
+    [
+     "Dragon Sword",
+     1
+    ],
+    [
+     "Stone Sword",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Air Fury Wand",
+     1
+    ],
+    [
+     "Dragonrune Boots",
+     1
+    ],
+    [
+     "Dragonrune Gloves",
+     1
+    ],
+    [
+     "Dragonrune Helmet",
+     1
+    ],
+    [
+     "Dragonrune Platebody",
+     1
+    ],
+    [
+     "Dragonrune Platelegs",
+     1
+    ],
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Defence Evade Repair 7",
+   "days": 0.36429323782829215,
+   "total": 912.5187039584296,
+   "goals": [],
+   "cost": [],
+   "hold": [
+    [
+     "Iron Crossbow",
+     1
+    ],
+    [
+     "Redwood Bow",
+     1
+    ],
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Dragon Shield",
+     1
+    ],
+    [
+     "Dragon Sword",
+     1
+    ],
+    [
+     "Stone Sword",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Air Fury Wand",
+     1
+    ],
+    [
+     "Dragonrune Boots",
+     1
+    ],
+    [
+     "Dragonrune Gloves",
+     1
+    ],
+    [
+     "Dragonrune Helmet",
+     1
+    ],
+    [
+     "Dragonrune Platebody",
+     1
+    ],
+    [
+     "Dragonrune Platelegs",
+     1
+    ],
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Defence Evade Repair 8",
+   "days": 1.1492178560289403,
+   "total": 913.6679218144585,
+   "goals": [],
+   "cost": [
+    [
+     "Super Fishing Potion P1A",
+     429
+    ],
+    [
+     "Super Fishing Potion P2A",
+     416
+    ]
+   ],
+   "hold": [
+    [
+     "Iron Crossbow",
+     1
+    ],
+    [
+     "Redwood Bow",
+     1
+    ],
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Dragon Shield",
+     1
+    ],
+    [
+     "Dragon Sword",
+     1
+    ],
+    [
+     "Stone Sword",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Air Fury Wand",
+     1
+    ],
+    [
+     "Dragonrune Boots",
+     1
+    ],
+    [
+     "Dragonrune Gloves",
+     1
+    ],
+    [
+     "Dragonrune Helmet",
+     1
+    ],
+    [
+     "Dragonrune Platebody",
+     1
+    ],
+    [
+     "Dragonrune Platelegs",
+     1
+    ],
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Defence Evade Repair 9",
+   "days": 2.39015205683927,
+   "total": 916.0580738712978,
+   "goals": [],
+   "cost": [
+    [
+     "Super Fishing Potion P1A",
+     1249
+    ],
+    [
+     "Super Fishing Potion P2A",
+     1076
+    ]
+   ],
+   "hold": [
+    [
+     "Iron Crossbow",
+     1
+    ],
+    [
+     "Redwood Bow",
+     1
+    ],
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Dragon Shield",
+     1
+    ],
+    [
+     "Dragon Sword",
+     1
+    ],
+    [
+     "Stone Sword",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Air Fury Wand",
+     1
+    ],
+    [
+     "Dragonrune Boots",
+     1
+    ],
+    [
+     "Dragonrune Gloves",
+     1
+    ],
+    [
+     "Dragonrune Helmet",
+     1
+    ],
+    [
+     "Dragonrune Platebody",
+     1
+    ],
+    [
+     "Dragonrune Platelegs",
+     1
+    ],
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Defence Evade Repair 10",
+   "days": 0.15160692316885616,
+   "total": 916.2096807944666,
+   "goals": [],
+   "cost": [],
+   "hold": [
+    [
+     "Iron Crossbow",
+     1
+    ],
+    [
+     "Redwood Bow",
+     1
+    ],
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Dragon Shield",
+     1
+    ],
+    [
+     "Dragon Sword",
+     1
+    ],
+    [
+     "Stone Sword",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Air Fury Wand",
+     1
+    ],
+    [
+     "Dragonrune Boots",
+     1
+    ],
+    [
+     "Dragonrune Gloves",
+     1
+    ],
+    [
+     "Dragonrune Helmet",
+     1
+    ],
+    [
+     "Dragonrune Platebody",
+     1
+    ],
+    [
+     "Dragonrune Platelegs",
+     1
+    ],
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Defence Evade Repair 11",
+   "days": 0.3693153184734683,
+   "total": 916.5789961129401,
+   "goals": [],
+   "cost": [],
+   "hold": [
+    [
+     "Iron Crossbow",
+     1
+    ],
+    [
+     "Redwood Bow",
+     1
+    ],
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Dragon Shield",
+     1
+    ],
+    [
+     "Dragon Sword",
+     1
+    ],
+    [
+     "Stone Sword",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Air Fury Wand",
+     1
+    ],
+    [
+     "Dragonrune Boots",
+     1
+    ],
+    [
+     "Dragonrune Gloves",
+     1
+    ],
+    [
+     "Dragonrune Helmet",
+     1
+    ],
+    [
+     "Dragonrune Platebody",
+     1
+    ],
+    [
+     "Dragonrune Platelegs",
+     1
+    ],
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Defence Evade Repair 12",
+   "days": 0.4376434128771507,
+   "total": 917.0166395258173,
+   "goals": [],
+   "cost": [
+    [
+     "Super Fishing Potion P1A",
+     523
+    ]
+   ],
+   "hold": [
+    [
+     "Iron Crossbow",
+     1
+    ],
+    [
+     "Redwood Bow",
+     1
+    ],
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Dragon Shield",
+     1
+    ],
+    [
+     "Dragon Sword",
+     1
+    ],
+    [
+     "Stone Sword",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Air Fury Wand",
+     1
+    ],
+    [
+     "Dragonrune Boots",
+     1
+    ],
+    [
+     "Dragonrune Gloves",
+     1
+    ],
+    [
+     "Dragonrune Helmet",
+     1
+    ],
+    [
+     "Dragonrune Platebody",
+     1
+    ],
+    [
+     "Dragonrune Platelegs",
+     1
+    ],
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Defence Evade Repair 13",
+   "days": 1.2061779883084682,
+   "total": 918.2228175141257,
+   "goals": [],
+   "cost": [
+    [
+     "Super Fishing Potion P1A",
+     486
+    ],
+    [
+     "Super Fishing Potion P2A",
+     462
+    ]
+   ],
+   "hold": [
+    [
+     "Iron Crossbow",
+     1
+    ],
+    [
+     "Redwood Bow",
+     1
+    ],
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Dragon Shield",
+     1
+    ],
+    [
+     "Dragon Sword",
+     1
+    ],
+    [
+     "Stone Sword",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Air Fury Wand",
+     1
+    ],
+    [
+     "Dragonrune Boots",
+     1
+    ],
+    [
+     "Dragonrune Gloves",
+     1
+    ],
+    [
+     "Dragonrune Helmet",
+     1
+    ],
+    [
+     "Dragonrune Platebody",
+     1
+    ],
+    [
+     "Dragonrune Platelegs",
+     1
+    ],
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Defence Evade Repair 14",
+   "days": 2.134508862797702,
+   "total": 920.3573263769234,
+   "goals": [],
+   "cost": [],
+   "hold": [
+    [
+     "Iron Crossbow",
+     1
+    ],
+    [
+     "Redwood Bow",
+     1
+    ],
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Dragon Shield",
+     1
+    ],
+    [
+     "Dragon Sword",
+     1
+    ],
+    [
+     "Stone Sword",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Air Fury Wand",
+     1
+    ],
+    [
+     "Dragonrune Boots",
+     1
+    ],
+    [
+     "Dragonrune Gloves",
+     1
+    ],
+    [
+     "Dragonrune Helmet",
+     1
+    ],
+    [
+     "Dragonrune Platebody",
+     1
+    ],
+    [
+     "Dragonrune Platelegs",
+     1
+    ],
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Defence Base 252",
+   "days": 0.0,
+   "total": 920.3573263769234,
+   "goals": [
+    "Defence rank 4",
+    "Defence \u00b7 244 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Rank All Offensive Gear",
+   "days": 0.09667909618508475,
+   "total": 920.4540054731085,
+   "goals": [],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Strength Prior",
+   "days": 0.0,
+   "total": 920.4540054731085,
+   "goals": [],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Strength Fixed 1",
+   "days": 0.18249004408892233,
+   "total": 920.6364955171974,
+   "goals": [],
+   "cost": [],
+   "hold": [
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Dragon 2H Sword",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Dragonrune Boots",
+     1
+    ],
+    [
+     "Dragonrune Gloves",
+     1
+    ],
+    [
+     "Dragonrune Helmet",
+     1
+    ],
+    [
+     "Dragonrune Platebody",
+     1
+    ],
+    [
+     "Dragonrune Platelegs",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Strength Fixed 2",
+   "days": 0.22338008952112887,
+   "total": 920.8598756067186,
+   "goals": [],
+   "cost": [],
+   "hold": [
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Dragon 2H Sword",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Dragonrune Boots",
+     1
+    ],
+    [
+     "Dragonrune Gloves",
+     1
+    ],
+    [
+     "Dragonrune Helmet",
+     1
+    ],
+    [
+     "Dragonrune Platebody",
+     1
+    ],
+    [
+     "Dragonrune Platelegs",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Strength Fixed 3",
+   "days": 0.11818752473379845,
+   "total": 920.9780631314524,
+   "goals": [],
+   "cost": [],
+   "hold": [
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Dragon 2H Sword",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Dragonrune Boots",
+     1
+    ],
+    [
+     "Dragonrune Gloves",
+     1
+    ],
+    [
+     "Dragonrune Helmet",
+     1
+    ],
+    [
+     "Dragonrune Platebody",
+     1
+    ],
+    [
+     "Dragonrune Platelegs",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Strength Fixed 4",
+   "days": 0.49099489225818616,
+   "total": 921.4690580237105,
+   "goals": [],
+   "cost": [],
+   "hold": [
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Dragon 2H Sword",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Dragonrune Boots",
+     1
+    ],
+    [
+     "Dragonrune Gloves",
+     1
+    ],
+    [
+     "Dragonrune Helmet",
+     1
+    ],
+    [
+     "Dragonrune Platebody",
+     1
+    ],
+    [
+     "Dragonrune Platelegs",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Strength Fixed 5",
+   "days": 0.22550622470191684,
+   "total": 921.6945642484125,
+   "goals": [],
+   "cost": [],
+   "hold": [
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Dragon 2H Sword",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Dragonrune Boots",
+     1
+    ],
+    [
+     "Dragonrune Gloves",
+     1
+    ],
+    [
+     "Dragonrune Helmet",
+     1
+    ],
+    [
+     "Dragonrune Platebody",
+     1
+    ],
+    [
+     "Dragonrune Platelegs",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Strength Fixed 6",
+   "days": 0.634805922783471,
+   "total": 922.3293701711959,
+   "goals": [],
+   "cost": [
+    [
+     "Super Fishing Potion P1A",
+     152
+    ]
+   ],
+   "hold": [
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Dragonrune Boots",
+     1
+    ],
+    [
+     "Dragonrune Gloves",
+     1
+    ],
+    [
+     "Dragonrune Greatsword",
+     1
+    ],
+    [
+     "Dragonrune Helmet",
+     1
+    ],
+    [
+     "Dragonrune Platebody",
+     1
+    ],
+    [
+     "Dragonrune Platelegs",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Strength Fixed 7",
+   "days": 1.4993368900840096,
+   "total": 923.8287070612799,
+   "goals": [],
+   "cost": [
+    [
+     "Shark",
+     5168
+    ]
+   ],
+   "hold": [
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Dragonrune Boots",
+     1
+    ],
+    [
+     "Dragonrune Gloves",
+     1
+    ],
+    [
+     "Dragonrune Greatsword",
+     1
+    ],
+    [
+     "Dragonrune Helmet",
+     1
+    ],
+    [
+     "Dragonrune Platebody",
+     1
+    ],
+    [
+     "Dragonrune Platelegs",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Strength Fixed 8",
+   "days": 0.23166818787808552,
+   "total": 924.060375249158,
+   "goals": [],
+   "cost": [],
+   "hold": [
+    [
+     "Dragon 2H Crossbow",
+     1
+    ],
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Rock Barrage Gloves",
+     1
+    ],
+    [
+     "Harpy Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Strength Fixed 9",
+   "days": 1.6127979859411425,
+   "total": 925.6731732350992,
+   "goals": [],
+   "cost": [],
+   "hold": [
+    [
+     "Dragon 2H Crossbow",
+     1
+    ],
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Rock Barrage Gloves",
+     1
+    ],
+    [
+     "Harpy Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Strength Fixed 10",
+   "days": 1.2532010163102996,
+   "total": 926.9263742514095,
+   "goals": [],
+   "cost": [
+    [
+     "Super Fishing Potion P1A",
+     83
+    ]
+   ],
+   "hold": [
+    [
+     "Dragon 2H Crossbow",
+     1
+    ],
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Rock Barrage Gloves",
+     1
+    ],
+    [
+     "Harpy Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Strength Fixed 11",
+   "days": 1.6568883872180322,
+   "total": 928.5832626386275,
+   "goals": [],
+   "cost": [
+    [
+     "Glowing Squid",
+     1548
+    ]
+   ],
+   "hold": [
+    [
+     "Dragon 2H Crossbow",
+     1
+    ],
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Rock Barrage Gloves",
+     1
+    ],
+    [
+     "Harpy Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Strength Fixed 12",
+   "days": 1.8983856434330164,
+   "total": 930.4816482820605,
+   "goals": [],
+   "cost": [
+    [
+     "Shark",
+     9411
+    ]
+   ],
+   "hold": [
+    [
+     "Dragon 2H Crossbow",
+     1
+    ],
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Rock Barrage Gloves",
+     1
+    ],
+    [
+     "Harpy Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Strength Fixed 13",
+   "days": 5.260332071380503,
+   "total": 935.741980353441,
+   "goals": [],
+   "cost": [
+    [
+     "Shark",
+     13422
+    ]
+   ],
+   "hold": [
+    [
+     "Dragon 2H Crossbow",
+     1
+    ],
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Rock Barrage Gloves",
+     1
+    ],
+    [
+     "Harpy Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Strength Remainder 1",
+   "days": 0.00011574074073905649,
+   "total": 935.7420960941818,
+   "goals": [],
+   "cost": [],
+   "hold": [
+    [
+     "Petrifying Amulet",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Strength Remainder 2",
+   "days": 1.1908675839486023,
+   "total": 936.9329636781304,
+   "goals": [],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Strength Remainder 3",
+   "days": 1.0953888772269238,
+   "total": 938.0283525553573,
+   "goals": [],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Strength Remainder 4",
+   "days": 2.6763964502703175,
+   "total": 940.7047490056276,
+   "goals": [],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Strength Remainder 5",
+   "days": 0.00011574074073905649,
+   "total": 940.7048647463683,
+   "goals": [],
+   "cost": [],
+   "hold": [
+    [
+     "Infectious 2H Crossbow",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Strength Remainder 6",
+   "days": 0.00011574074073905649,
+   "total": 940.7049804871091,
+   "goals": [],
+   "cost": [],
+   "hold": [
+    [
+     "Reslinger 2H Crossbow",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Strength Rank 5 Complete",
+   "days": 0.0,
+   "total": 940.7049804871091,
+   "goals": [
+    "Strength rank 5",
+    "Strength \u00b7 159 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Defence Species Counters",
+   "days": 0.0,
+   "total": 940.7049804871091,
+   "goals": [
+    "Bug Swarm \u00b7 2000 kills",
+    "Glowing Lurker \u00b7 1000 kills",
+    "Golbin \u00b7 800 kills",
+    "Harpy \u00b7 2000 kills",
+    "Hobgolbin \u00b7 397128 kills",
+    "Jack O Lantern \u00b7 2000 kills",
+    "Mangrove Caterpillar \u00b7 2000 kills",
+    "Stone Elemental \u00b7 20 kills",
+    "Zephyr \u00b7 300 kills"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "RM Initial Ranks",
+   "days": 0.0,
+   "total": 940.7049804871091,
+   "goals": [
+    "Magic rank 2",
+    "Ranged rank 3",
+    "Magic \u00b7 61 Guild points",
+    "Ranged \u00b7 83 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Attack 0",
+   "days": 0.0,
+   "total": 940.7049804871091,
+   "goals": [
+    "Attack rank 3",
+    "Attack \u00b7 76 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Attack 1",
+   "days": 0.8963970290276393,
+   "total": 941.6013775161367,
+   "goals": [
+    "Attack \u00b7 79 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Attack 2",
+   "days": 0.18131911759269315,
+   "total": 941.7826966337294,
+   "goals": [
+    "Attack \u00b7 82 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Attack 3",
+   "days": 0.2432954374999099,
+   "total": 942.0259920712293,
+   "goals": [
+    "Attack \u00b7 85 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Attack 4",
+   "days": 0.49325896313087014,
+   "total": 942.5192510343602,
+   "goals": [
+    "Attack \u00b7 86 Guild points"
+   ],
+   "cost": [
+    [
+     "Super Fishing Potion P2A",
+     6174
+    ]
+   ],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Attack 5",
+   "days": 1.3948036363092342,
+   "total": 943.9140546706694,
+   "goals": [
+    "Attack \u00b7 89 Guild points"
+   ],
+   "cost": [
+    [
+     "Super Fishing Potion P2A",
+     1135
+    ]
+   ],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Attack 6",
+   "days": 0.9831136474361983,
+   "total": 944.8971683181056,
+   "goals": [
+    "Attack \u00b7 95 Guild points"
+   ],
+   "cost": [
+    [
+     "Super Fishing Potion P1A",
+     190
+    ]
+   ],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Attack 7",
+   "days": 1.2942424348038912,
+   "total": 946.1914107529095,
+   "goals": [
+    "Attack \u00b7 110 Guild points"
+   ],
+   "cost": [
+    [
+     "Super Fishing Potion P1A",
+     275
+    ]
+   ],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Attack 8",
+   "days": 0.37925300827362207,
+   "total": 946.5706637611831,
+   "goals": [
+    "Attack rank 4",
+    "Attack \u00b7 118 Guild points"
+   ],
+   "cost": [
+    [
+     "Super Fishing Potion P2A",
+     741
+    ]
+   ],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Attack 9",
+   "days": 0.4724865958312421,
+   "total": 947.0431503570144,
+   "goals": [
+    "Attack \u00b7 119 Guild points"
+   ],
+   "cost": [
+    [
+     "Super Fishing Potion P2A",
+     4150
+    ]
+   ],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Attack 10",
+   "days": 0.11038192032401639,
+   "total": 947.1535322773384,
+   "goals": [
+    "Attack \u00b7 122 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Attack 11",
+   "days": 0.20947810324082639,
+   "total": 947.3630103805792,
+   "goals": [
+    "Attack \u00b7 125 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Attack 12",
+   "days": 0.8815554202141129,
+   "total": 948.2445658007933,
+   "goals": [
+    "Attack \u00b7 131 Guild points"
+   ],
+   "cost": [
+    [
+     "Super Fishing Potion P1A",
+     166
+    ]
+   ],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Attack 13",
+   "days": 2.169347630509151,
+   "total": 950.4139134313025,
+   "goals": [
+    "Attack \u00b7 137 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Attack 14",
+   "days": 1.0941631453703167,
+   "total": 951.5080765766728,
+   "goals": [
+    "Attack \u00b7 140 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Attack 15",
+   "days": 2.1954556572916317,
+   "total": 953.7035322339644,
+   "goals": [
+    "Attack \u00b7 146 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Attack 16",
+   "days": 0.15480553944291842,
+   "total": 953.8583377734074,
+   "goals": [
+    "Attack \u00b7 153 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Attack 17",
+   "days": 1.2241004014732653,
+   "total": 955.0824381748806,
+   "goals": [
+    "Attack \u00b7 176 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Attack 18",
+   "days": 5.245224175810108,
+   "total": 960.3276623506907,
+   "goals": [
+    "Attack \u00b7 185 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Attack 19",
+   "days": 1.54334847534426,
+   "total": 961.871010826035,
+   "goals": [
+    "Attack \u00b7 188 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Attack 20",
+   "days": 0.650204353222307,
+   "total": 962.5212151792573,
+   "goals": [
+    "Attack \u00b7 191 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Attack 21",
+   "days": 0.20895259525457277,
+   "total": 962.7301677745119,
+   "goals": [
+    "Attack \u00b7 194 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Ranged Ordinary Fixed",
+   "days": 29.24882775086303,
+   "total": 991.9789955253749,
+   "goals": [
+    "Angry Wasp \u00b7 2000 kills",
+    "Black Slime \u00b7 500 kills",
+    "Blue Slime \u00b7 600 kills",
+    "Creeper Vines \u00b7 2000 kills",
+    "Drake \u00b7 1000 kills",
+    "Gas Ball \u00b7 2000 kills",
+    "Glowing Lurker \u00b7 700 kills",
+    "Golbin \u00b7 100 kills",
+    "Golbin Scout \u00b7 700 kills",
+    "Kelsarin Warmage \u00b7 900 kills",
+    "Mind Golbin \u00b7 45 kills",
+    "Red Slime \u00b7 600 kills",
+    "Sand Nomad Trapper \u00b7 1000 kills",
+    "Sand Scorpion \u00b7 1000 kills",
+    "Spirit Stag \u00b7 1000 kills",
+    "Tornadic Elemental \u00b7 300 kills",
+    "Will O Wisp \u00b7 2000 kills",
+    "Wind Drifter \u00b7 1125 kills",
+    "Zephyr \u00b7 1700 kills",
+    "Defence \u00b7 253 Guild points"
+   ],
+   "cost": [
+    [
+     "Super Fishing Potion P1A",
+     5323
+    ],
+    [
+     "Super Fishing Potion P2A",
+     11020
+    ]
+   ],
+   "hold": [
+    [
+     "Dragon 2H Crossbow",
+     1
+    ],
+    [
+     "Gold Diamond Amulet",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Rock Barrage Gloves",
+     1
+    ],
+    [
+     "Harpy Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Kelsarin Staff Stop before Magic",
+   "days": 6.1638718840802085,
+   "total": 998.1428674094551,
+   "goals": [],
+   "cost": [],
+   "hold": [
+    [
+     "Dragon 2H Crossbow",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Rock Barrage Gloves",
+     1
+    ],
+    [
+     "Harpy Boots",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic Fixed 1",
+   "days": 0.23963093122335977,
+   "total": 998.3824983406785,
+   "goals": [
+    "Magic \u00b7 64 Guild points",
+    "Mangrove Strider \u00b7 600 kills"
+   ],
+   "cost": [],
+   "hold": [
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Black Dragonscale Shield",
+     1
+    ],
+    [
+     "Earth Fury Wand",
+     1
+    ],
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic Fixed 2",
+   "days": 1.0657353902023488,
+   "total": 999.4482337308808,
+   "goals": [
+    "Magic rank 3",
+    "Magic \u00b7 70 Guild points",
+    "Creeper Vines \u00b7 2000 kills"
+   ],
+   "cost": [
+    [
+     "Air Rune",
+     29224
+    ]
+   ],
+   "hold": [
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Air Fury Wand",
+     1
+    ],
+    [
+     "Black Dragonscale Shield",
+     1
+    ],
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic Fixed 3",
+   "days": 0.6958274851189117,
+   "total": 1000.1440612159997,
+   "goals": [
+    "Harpy \u00b7 600 kills"
+   ],
+   "cost": [
+    [
+     "Super Fishing Potion P1A",
+     307
+    ],
+    [
+     "Blood Rune",
+     7348
+    ]
+   ],
+   "hold": [
+    [
+     "Kelsarin Staff",
+     1
+    ],
+    [
+     "Gold Diamond Amulet",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic Fixed 4",
+   "days": 0.19674386080146178,
+   "total": 1000.3408050768012,
+   "goals": [
+    "Red Slime \u00b7 600 kills"
+   ],
+   "cost": [
+    [
+     "Water Rune",
+     6148
+    ]
+   ],
+   "hold": [
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Black Dragonscale Shield",
+     1
+    ],
+    [
+     "Water Fury Wand",
+     1
+    ],
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic Fixed 5",
+   "days": 0.17346317890360297,
+   "total": 1000.5142682557048,
+   "goals": [
+    "Blue Slime \u00b7 500 kills"
+   ],
+   "cost": [],
+   "hold": [
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Black Dragonscale Shield",
+     1
+    ],
+    [
+     "Earth Fury Wand",
+     1
+    ],
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic Fixed 6",
+   "days": 0.2586946623187032,
+   "total": 1000.7729629180235,
+   "goals": [
+    "Black Slime \u00b7 500 kills"
+   ],
+   "cost": [
+    [
+     "Fire Rune",
+     9771
+    ]
+   ],
+   "hold": [
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Black Dragonscale Shield",
+     1
+    ],
+    [
+     "Fire Fury Wand",
+     1
+    ],
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic Fixed 7",
+   "days": 0.9939646006488374,
+   "total": 1001.7669275186723,
+   "goals": [
+    "Toxic Moth \u00b7 1000 kills"
+   ],
+   "cost": [
+    [
+     "Super Fishing Potion P1A",
+     482
+    ],
+    [
+     "Blood Rune",
+     8461
+    ]
+   ],
+   "hold": [
+    [
+     "Kelsarin Staff",
+     1
+    ],
+    [
+     "Gold Diamond Amulet",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic Fixed 8",
+   "days": 1.631976469743222,
+   "total": 1003.3989039884156,
+   "goals": [
+    "Murkwood Spider \u00b7 2000 kills"
+   ],
+   "cost": [
+    [
+     "Super Fishing Potion P1A",
+     98
+    ],
+    [
+     "Fire Rune",
+     28482
+    ]
+   ],
+   "hold": [
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Fire Fury Wand",
+     1
+    ],
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic Fixed 9",
+   "days": 13.297466593724494,
+   "total": 1016.69637058214,
+   "goals": [
+    "Phantasm Knight \u00b7 400 kills"
+   ],
+   "cost": [],
+   "hold": [
+    [
+     "Gold Diamond Amulet",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Earth Fury Wand",
+     1
+    ],
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Attack 22",
+   "days": 0.26139632261504175,
+   "total": 1016.9577669047551,
+   "goals": [
+    "Attack \u00b7 199 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Attack 23",
+   "days": 0.3611768672276412,
+   "total": 1017.3189437719827,
+   "goals": [
+    "Attack \u00b7 204 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Attack 24",
+   "days": 3.0271049007038755,
+   "total": 1020.3460486726866,
+   "goals": [
+    "Attack \u00b7 209 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Attack 25",
+   "days": 5.414899172441324,
+   "total": 1025.760947845128,
+   "goals": [
+    "Attack rank 5",
+    "Attack \u00b7 221 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic Fixed 10",
+   "days": 1.7465139264645586,
+   "total": 1027.5074617715925,
+   "goals": [
+    "Wyvern \u00b7 2000 kills"
+   ],
+   "cost": [
+    [
+     "Super Fishing Potion P1A",
+     449
+    ],
+    [
+     "Blood Rune",
+     19599
+    ]
+   ],
+   "hold": [
+    [
+     "Kelsarin Staff",
+     1
+    ],
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic Fixed 11",
+   "days": 1.774736841225149,
+   "total": 1029.2821986128176,
+   "goals": [
+    "Blue Dragon \u00b7 300 kills"
+   ],
+   "cost": [
+    [
+     "Super Fishing Potion P1A",
+     2827
+    ],
+    [
+     "Blood Rune",
+     10672
+    ]
+   ],
+   "hold": [
+    [
+     "Kelsarin Staff",
+     1
+    ],
+    [
+     "Gold Diamond Amulet",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic Fixed 12",
+   "days": 1.2009503650074294,
+   "total": 1030.483148977825,
+   "goals": [
+    "Red Dragon \u00b7 30 kills"
+   ],
+   "cost": [
+    [
+     "Blood Rune",
+     14540
+    ]
+   ],
+   "hold": [
+    [
+     "Kelsarin Staff",
+     1
+    ],
+    [
+     "Gold Diamond Amulet",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic Fixed 13",
+   "days": 2.0790431368106965,
+   "total": 1032.5621921146358,
+   "goals": [
+    "Spiky Slug \u00b7 1000 kills"
+   ],
+   "cost": [
+    [
+     "Super Fishing Potion P1A",
+     612
+    ],
+    [
+     "Super Fishing Potion P2A",
+     565
+    ],
+    [
+     "Blood Rune",
+     14710
+    ]
+   ],
+   "hold": [
+    [
+     "Kelsarin Staff",
+     1
+    ],
+    [
+     "Gold Diamond Amulet",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic Fixed 14",
+   "days": 6.120436148286217,
+   "total": 1038.682628262922,
+   "goals": [
+    "Elder Wyvern \u00b7 3000 kills"
+   ],
+   "cost": [
+    [
+     "Super Fishing Potion P1A",
+     784
+    ],
+    [
+     "Super Fishing Potion P2A",
+     704
+    ],
+    [
+     "Blood Rune",
+     55545
+    ],
+    [
+     "Earth Rune",
+     499900
+    ]
+   ],
+   "hold": [
+    [
+     "Kelsarin Staff",
+     1
+    ],
+    [
+     "Gold Diamond Amulet",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic Fixed 15",
+   "days": 0.8547152523722161,
+   "total": 1039.5373435152942,
+   "goals": [
+    "Sapphire Dragon \u00b7 1 kills"
+   ],
+   "cost": [
+    [
+     "Blood Rune",
+     11934
+    ]
+   ],
+   "hold": [
+    [
+     "Kelsarin Staff",
+     1
+    ],
+    [
+     "Gold Diamond Amulet",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic Fixed 16",
+   "days": 1.121470452163976,
+   "total": 1040.6588139674582,
+   "goals": [
+    "Zephyr \u00b7 30 kills"
+   ],
+   "cost": [
+    [
+     "Blood Rune",
+     18381
+    ]
+   ],
+   "hold": [
+    [
+     "Kelsarin Staff",
+     1
+    ],
+    [
+     "Gold Diamond Amulet",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic Fixed 17",
+   "days": 3.6577703633950023,
+   "total": 1044.3165843308532,
+   "goals": [
+    "Glowing Jellyfish \u00b7 2000 kills"
+   ],
+   "cost": [
+    [
+     "Super Fishing Potion P1A",
+     648
+    ],
+    [
+     "Super Fishing Potion P2A",
+     595
+    ],
+    [
+     "Blood Rune",
+     31570
+    ],
+    [
+     "Earth Rune",
+     217507
+    ]
+   ],
+   "hold": [
+    [
+     "Kelsarin Staff",
+     1
+    ],
+    [
+     "Gold Diamond Amulet",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic Fixed 18",
+   "days": 0.5073838736402649,
+   "total": 1044.8239682044934,
+   "goals": [
+    "Kelsarin Mauler \u00b7 40 kills"
+   ],
+   "cost": [
+    [
+     "Blood Rune",
+     22522
+    ]
+   ],
+   "hold": [
+    [
+     "Kelsarin Staff",
+     1
+    ],
+    [
+     "Gold Diamond Amulet",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic Fixed 19",
+   "days": 3.922293985883016,
+   "total": 1048.7462621903765,
+   "goals": [
+    "Kelsarin Warmage \u00b7 200 kills"
+   ],
+   "cost": [
+    [
+     "Super Fishing Potion P2A",
+     11220
+    ],
+    [
+     "Blood Rune",
+     20545
+    ]
+   ],
+   "hold": [
+    [
+     "Kelsarin Staff",
+     1
+    ],
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Dragonrune Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic Fixed 20",
+   "days": 1.5860507313382186,
+   "total": 1050.3323129217147,
+   "goals": [
+    "Spitterfish \u00b7 910 kills"
+   ],
+   "cost": [
+    [
+     "Super Fishing Potion P1A",
+     784
+    ]
+   ],
+   "hold": [
+    [
+     "Kelsarin Staff",
+     1
+    ],
+    [
+     "Silver Diamond Amulet",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic Fixed 21",
+   "days": 1.9900891559964293,
+   "total": 1052.322402077711,
+   "goals": [
+    "Drowned Flayer \u00b7 200 kills"
+   ],
+   "cost": [
+    [
+     "Super Fishing Potion P2A",
+     5289
+    ],
+    [
+     "Blood Rune",
+     10960
+    ]
+   ],
+   "hold": [
+    [
+     "Kelsarin Staff",
+     1
+    ],
+    [
+     "Gold Diamond Amulet",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic Venom 30",
+   "days": 1.7383924624796236,
+   "total": 1054.0607945401907,
+   "goals": [],
+   "cost": [],
+   "hold": [
+    [
+     "Kelsarin Staff",
+     1
+    ],
+    [
+     "Gold Diamond Amulet",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Ensnaring Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic Base Evidence",
+   "days": 0.0,
+   "total": 1054.0607945401907,
+   "goals": [
+    "Magic rank 4",
+    "Magic \u00b7 172 Guild points"
+   ],
+   "cost": [],
+   "hold": [
+    [
+     "Enchanted Sand Orb",
+     1
+    ],
+    [
+     "Mesmerizing Wand",
+     1
+    ],
+    [
+     "Sand Waves Wand",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic 0",
+   "days": 0.00011574074073905649,
+   "total": 1054.0609102809315,
+   "goals": [
+    "Magic \u00b7 180 Guild points"
+   ],
+   "cost": [],
+   "hold": [
+    [
+     "Kelsarin Staff",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic 1",
+   "days": 9.816985404491334,
+   "total": 1063.8778956854228,
+   "goals": [
+    "Magic \u00b7 217 Guild points"
+   ],
+   "cost": [],
+   "hold": [
+    [
+     "Kelsarin Staff",
+     1
+    ],
+    [
+     "Black Dragonscale Shield",
+     1
+    ],
+    [
+     "Water Fury Staff",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic 2",
+   "days": 0.06650269842589296,
+   "total": 1063.9443983838487,
+   "goals": [
+    "Magic \u00b7 236 Guild points"
+   ],
+   "cost": [],
+   "hold": [
+    [
+     "Air Fury Wand",
+     1
+    ],
+    [
+     "Black Dragonscale Shield",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic 3",
+   "days": 0.6217926553188136,
+   "total": 1064.5661910391675,
+   "goals": [
+    "Magic \u00b7 241 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic 4",
+   "days": 0.09879884717270215,
+   "total": 1064.6649898863402,
+   "goals": [
+    "Magic \u00b7 244 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic 5",
+   "days": 0.09154005033997237,
+   "total": 1064.7565299366802,
+   "goals": [
+    "Magic \u00b7 247 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic 6",
+   "days": 1.412511904863777,
+   "total": 1066.169041841544,
+   "goals": [
+    "Magic \u00b7 251 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic 7",
+   "days": 0.005792275027488358,
+   "total": 1066.1748341165714,
+   "goals": [
+    "Magic \u00b7 254 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic 8",
+   "days": 0.12643685113857828,
+   "total": 1066.30127096771,
+   "goals": [
+    "Magic \u00b7 258 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic 9",
+   "days": 0.8680555555556566,
+   "total": 1067.1693265232657,
+   "goals": [
+    "Magic \u00b7 263 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic 10",
+   "days": 0.382017363249588,
+   "total": 1067.5513438865153,
+   "goals": [
+    "Magic \u00b7 268 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic 11",
+   "days": 0.00011574074073905649,
+   "total": 1067.551459627256,
+   "goals": [
+    "Magic \u00b7 273 Guild points"
+   ],
+   "cost": [],
+   "hold": [
+    [
+     "Petrifying Amulet",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Magic 12",
+   "days": 1.9526947867429953,
+   "total": 1069.504154413999,
+   "goals": [
+    "Magic rank 5",
+    "Magic \u00b7 278 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Ranged Blackstone 40",
+   "days": 5.2756052463653305,
+   "total": 1074.7797596603643,
+   "goals": [],
+   "cost": [],
+   "hold": [
+    [
+     "Dragon 2H Crossbow",
+     1
+    ],
+    [
+     "Gold Diamond Amulet",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Black Dragonhide Chaps",
+     1
+    ],
+    [
+     "Black Dragonhide Cowl",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Rock Barrage Gloves",
+     1
+    ],
+    [
+     "Harpy Boots",
+     1
+    ],
+    [
+     "Silver Diamond Ring",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Ranged Harvest 60 before Base",
+   "days": 0.08761803606739704,
+   "total": 1074.8673776964317,
+   "goals": [],
+   "cost": [],
+   "hold": [
+    [
+     "Redwood Bow",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Ranged Prior 8752250",
+   "days": 4.8543327577417585,
+   "total": 1079.7217104541735,
+   "goals": [],
+   "cost": [
+    [
+     "Super Fishing Potion P1A",
+     1662
+    ]
+   ],
+   "hold": [
+    [
+     "Dragon 2H Crossbow",
+     1
+    ],
+    [
+     "Black Dragonhide Body",
+     1
+    ],
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Rock Barrage Gloves",
+     1
+    ],
+    [
+     "Harpy Boots",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Ranged Base 190",
+   "days": 0.0,
+   "total": 1079.7217104541735,
+   "goals": [],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Ranged Base Evidence",
+   "days": 0.0,
+   "total": 1079.7217104541735,
+   "goals": [
+    "Ranged rank 4",
+    "Ranged \u00b7 190 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Ranged 0",
+   "days": 0.00011574074073905649,
+   "total": 1079.7218261949142,
+   "goals": [
+    "Ranged \u00b7 195 Guild points"
+   ],
+   "cost": [],
+   "hold": [
+    [
+     "Rock Barrage Gloves",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Ranged 1",
+   "days": 0.00011574074073905649,
+   "total": 1079.721941935655,
+   "goals": [
+    "Ranged \u00b7 200 Guild points"
+   ],
+   "cost": [],
+   "hold": [
+    [
+     "Harpy Boots",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Ranged 2",
+   "days": 0.00011574074073905649,
+   "total": 1079.7220576763957,
+   "goals": [
+    "Ranged \u00b7 205 Guild points"
+   ],
+   "cost": [],
+   "hold": [
+    [
+     "Infectious 2H Crossbow",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Ranged 3",
+   "days": 0.00011574074073905649,
+   "total": 1079.7221734171364,
+   "goals": [
+    "Ranged \u00b7 210 Guild points"
+   ],
+   "cost": [],
+   "hold": [
+    [
+     "Reslinger 2H Crossbow",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Ranged 4",
+   "days": 0.8348280928203167,
+   "total": 1080.5570015099568,
+   "goals": [
+    "Ranged \u00b7 214 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Ranged 5",
+   "days": 0.011896865297558179,
+   "total": 1080.5688983752543,
+   "goals": [
+    "Ranged \u00b7 223 Guild points"
+   ],
+   "cost": [
+    [
+     "Venom Chest",
+     147
+    ]
+   ],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Ranged 6",
+   "days": 0.1967175406584829,
+   "total": 1080.7656159159128,
+   "goals": [
+    "Ranged \u00b7 226 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Ranged 7",
+   "days": 0.2644511537737344,
+   "total": 1081.0300670696865,
+   "goals": [
+    "Ranged \u00b7 229 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Ranged 8",
+   "days": 0.00011574074073905649,
+   "total": 1081.0301828104273,
+   "goals": [
+    "Ranged \u00b7 234 Guild points"
+   ],
+   "cost": [],
+   "hold": [
+    [
+     "Bandit Bow",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Ranged 9",
+   "days": 1.1388763761810878,
+   "total": 1082.1690591866084,
+   "goals": [
+    "Ranged \u00b7 239 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Ranged 10",
+   "days": 5.522368085010839,
+   "total": 1087.6914272716192,
+   "goals": [
+    "Ranged \u00b7 244 Guild points"
+   ],
+   "cost": [
+    [
+     "Super Fishing Potion P2A",
+     12625
+    ]
+   ],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Ranged 11",
+   "days": 0.08269994299394057,
+   "total": 1087.7741272146131,
+   "goals": [
+    "Ranged \u00b7 249 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Ranged 12",
+   "days": 1.921204102632828,
+   "total": 1089.695331317246,
+   "goals": [
+    "Ranged \u00b7 254 Guild points"
+   ],
+   "cost": [
+    [
+     "Super Fishing Potion P1A",
+     1009
+    ]
+   ],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Ranged 13",
+   "days": 0.9015882742708072,
+   "total": 1090.5969195915168,
+   "goals": [
+    "Ranged \u00b7 262 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Ranged 14",
+   "days": 0.00011574074073905649,
+   "total": 1090.5970353322575,
+   "goals": [
+    "Ranged \u00b7 264 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Ranged 15",
+   "days": 0.0794997817724834,
+   "total": 1090.67653511403,
+   "goals": [
+    "Ranged \u00b7 269 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Ranged 16",
+   "days": 0.0,
+   "total": 1090.67653511403,
+   "goals": [
+    "Ranged rank 5",
+    "Ranged \u00b7 285 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Defence 0",
+   "days": 0.0,
+   "total": 1090.67653511403,
+   "goals": [
+    "Defence \u00b7 255 Guild points"
+   ],
+   "cost": [],
+   "hold": [
+    [
+     "Spider Silk Vambraces",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Defence 1",
+   "days": 0.0,
+   "total": 1090.67653511403,
+   "goals": [
+    "Defence \u00b7 257 Guild points"
+   ],
+   "cost": [],
+   "hold": [
+    [
+     "Spider Silk Boots",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Defence 2",
+   "days": 0.0,
+   "total": 1090.67653511403,
+   "goals": [
+    "Defence \u00b7 259 Guild points"
+   ],
+   "cost": [],
+   "hold": [
+    [
+     "Venom Queen Body",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Defence 3",
+   "days": 0.0,
+   "total": 1090.67653511403,
+   "goals": [
+    "Defence \u00b7 261 Guild points"
+   ],
+   "cost": [],
+   "hold": [
+    [
+     "Toxic Weaver Hat",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Defence 4",
+   "days": 0.0,
+   "total": 1090.67653511403,
+   "goals": [
+    "Defence \u00b7 262 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Defence 5",
+   "days": 0.0,
+   "total": 1090.67653511403,
+   "goals": [
+    "Defence \u00b7 264 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Defence 6",
+   "days": 0.0,
+   "total": 1090.67653511403,
+   "goals": [
+    "Defence \u00b7 267 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Defence 7",
+   "days": 0.013900299894430646,
+   "total": 1090.6904354139244,
+   "goals": [
+    "Defence \u00b7 272 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Defence 8",
+   "days": 0.009259259768441552,
+   "total": 1090.6996946736929,
+   "goals": [
+    "Defence \u00b7 277 Guild points"
+   ],
+   "cost": [
+    [
+     "Blackstone Chest",
+     800
+    ]
+   ],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Defence 9",
+   "days": 0.08149675177628524,
+   "total": 1090.7811914254692,
+   "goals": [
+    "Defence rank 5",
+    "Defence \u00b7 280 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Defence 10",
+   "days": 0.009768518518512792,
+   "total": 1090.7909599439877,
+   "goals": [
+    "Defence \u00b7 280 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Hitpoints 0",
+   "days": 0.00011574074073905649,
+   "total": 1090.7910756847284,
+   "goals": [
+    "Hitpoints rank 1",
+    "Hitpoints \u00b7 12 Guild points"
+   ],
+   "cost": [],
+   "hold": [
+    [
+     "Dragon Boots",
+     1
+    ],
+    [
+     "Dragon Helmet",
+     1
+    ],
+    [
+     "Dragon Platebody",
+     1
+    ],
+    [
+     "Dragon Platelegs",
+     1
+    ],
+    [
+     "Dragon Scimitar",
+     1
+    ],
+    [
+     "Dragon Shield",
+     1
+    ],
+    [
+     "Stone Gloves",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Hitpoints 1",
+   "days": 0.0,
+   "total": 1090.7910756847284,
+   "goals": [
+    "Hitpoints rank 4",
+    "Hitpoints \u00b7 133 Guild points"
+   ],
+   "cost": [],
+   "hold": [
+    [
+     "Glowing Lurker Cape",
+     1
+    ],
+    [
+     "Sand Nomad Cape",
+     1
+    ]
+   ],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Hitpoints 2",
+   "days": 0.027587985323862085,
+   "total": 1090.8186636700523,
+   "goals": [
+    "Hitpoints \u00b7 134 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Hitpoints 3",
+   "days": 0.013889879322732668,
+   "total": 1090.832553549375,
+   "goals": [
+    "Hitpoints \u00b7 137 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Hitpoints 4",
+   "days": 1.1826899615737148,
+   "total": 1092.0152435109487,
+   "goals": [
+    "Hitpoints rank 5",
+    "Hitpoints \u00b7 142 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Satsgar \u00b7 Mangrove Strider",
+   "days": 0.0,
+   "total": 1092.0152435109487,
+   "goals": [
+    "702 assigned kills \u00b7 Melee / Crush",
+    "Satsgar \u00b7 7 assignments"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Satsgar \u00b7 Bug Swarm",
+   "days": 0.0,
+   "total": 1092.0152435109487,
+   "goals": [
+    "3125 assigned kills \u00b7 Melee / Crush",
+    "Satsgar \u00b7 16 assignments"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Galan \u00b7 Harpy",
+   "days": 0.0,
+   "total": 1092.0152435109487,
+   "goals": [
+    "1894 assigned kills \u00b7 Melee / Crush",
+    "Galan \u00b7 5 assignments"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Hans \u00b7 Blue Dragon",
+   "days": 0.0,
+   "total": 1092.0152435109487,
+   "goals": [
+    "1412 assigned kills \u00b7 Melee / Crush",
+    "Hans \u00b7 8 assignments"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Satsgar \u00b7 Mangrove Caterpillar",
+   "days": 0.0,
+   "total": 1092.0152435109487,
+   "goals": [
+    "3044 assigned kills \u00b7 Ranged / Powerful",
+    "Satsgar \u00b7 25 assignments"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Galan \u00b7 Harpy",
+   "days": 0.0,
+   "total": 1092.0152435109487,
+   "goals": [
+    "2223 assigned kills \u00b7 Ranged / Powerful",
+    "Galan \u00b7 11 assignments"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Hans \u00b7 Spiky Slug",
+   "days": 0.0,
+   "total": 1092.0152435109487,
+   "goals": [
+    "2223 assigned kills \u00b7 Ranged / Powerful",
+    "Hans \u00b7 14 assignments"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Feriken \u00b7 Glowing Jellyfish",
+   "days": 0.0,
+   "total": 1092.0152435109487,
+   "goals": [
+    "4901 assigned kills \u00b7 Ranged / Powerful",
+    "Feriken \u00b7 13 assignments"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Satsgar \u00b7 Bug Swarm",
+   "days": 0.0,
+   "total": 1092.0152435109487,
+   "goals": [
+    "2000 assigned kills \u00b7 Melee / Block",
+    "Satsgar \u00b7 31 assignments"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Satsgar \u00b7 Mangrove Caterpillar",
+   "days": 0.0,
+   "total": 1092.0152435109487,
+   "goals": [
+    "934 assigned kills \u00b7 Melee / Block",
+    "Satsgar \u00b7 33 assignments"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Galan \u00b7 Harpy",
+   "days": 0.0,
+   "total": 1092.0152435109487,
+   "goals": [
+    "2000 assigned kills \u00b7 Melee / Block",
+    "Galan \u00b7 16 assignments"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Satsgar \u00b7 Mangrove Caterpillar",
+   "days": 0.0,
+   "total": 1092.0152435109487,
+   "goals": [
+    "2000 assigned kills \u00b7 Ranged / Long Range",
+    "Satsgar \u00b7 39 assignments"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Galan \u00b7 Harpy",
+   "days": 0.0,
+   "total": 1092.0152435109487,
+   "goals": [
+    "2000 assigned kills \u00b7 Ranged / Long Range",
+    "Galan \u00b7 21 assignments"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Satsgar \u00b7 Bug Swarm",
+   "days": 0.0,
+   "total": 1092.0152435109487,
+   "goals": [
+    "1334 assigned kills \u00b7 Magic / Defensive",
+    "Satsgar \u00b7 43 assignments"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Satsgar \u00b7 Mangrove Caterpillar",
+   "days": 0.0,
+   "total": 1092.0152435109487,
+   "goals": [
+    "2000 assigned kills \u00b7 Magic / Defensive",
+    "Satsgar \u00b7 49 assignments"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Galan \u00b7 Harpy",
+   "days": 0.0,
+   "total": 1092.0152435109487,
+   "goals": [
+    "400 assigned kills \u00b7 Magic / Defensive",
+    "Galan \u00b7 22 assignments"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Feriken \u00b7 Glowing Lurker",
+   "days": 0.0,
+   "total": 1092.0152435109487,
+   "goals": [
+    "1000 assigned kills \u00b7 Magic / Defensive",
+    "Feriken \u00b7 15 assignments"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Telbran \u00b7 Wind Drifter",
+   "days": 0.0,
+   "total": 1092.0152435109487,
+   "goals": [
+    "694 assigned kills \u00b7 Ranged / Actual Original Paid Ranged Stance",
+    "Telbran \u00b7 6 assignments"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Fells \u00b7 Angry Wasp",
+   "days": 0.0,
+   "total": 1092.0152435109487,
+   "goals": [
+    "1710 assigned kills \u00b7 Ranged / Actual Original Paid Ranged Stance",
+    "Fells \u00b7 5 assignments"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Telbran \u00b7 Tornadic Elemental",
+   "days": 0.0,
+   "total": 1092.0152435109487,
+   "goals": [
+    "300 assigned kills \u00b7 Ranged / Actual Original Paid Ranged Stance",
+    "Telbran \u00b7 6 assignments"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Telbran \u00b7 Zephyr",
+   "days": 0.0,
+   "total": 1092.0152435109487,
+   "goals": [
+    "1700 assigned kills \u00b7 Ranged / Actual Original Paid Ranged Stance",
+    "Telbran \u00b7 10 assignments"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Satsgar \u00b7 Creeper Vines",
+   "days": 0.0,
+   "total": 1092.0152435109487,
+   "goals": [
+    "2000 assigned kills \u00b7 Magic / Offensive",
+    "Satsgar \u00b7 55 assignments"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Galan \u00b7 Harpy",
+   "days": 0.0,
+   "total": 1092.0152435109487,
+   "goals": [
+    "600 assigned kills \u00b7 Magic / Offensive",
+    "Galan \u00b7 23 assignments"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Hans \u00b7 Wyvern",
+   "days": 0.0,
+   "total": 1092.0152435109487,
+   "goals": [
+    "2000 assigned kills \u00b7 Magic / Offensive",
+    "Hans \u00b7 19 assignments"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Hans \u00b7 Spiky Slug",
+   "days": 0.0,
+   "total": 1092.0152435109487,
+   "goals": [
+    "1000 assigned kills \u00b7 Magic / Offensive",
+    "Hans \u00b7 21 assignments"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Telbran \u00b7 Elder Wyvern",
+   "days": 0.0,
+   "total": 1092.0152435109487,
+   "goals": [
+    "3000 assigned kills \u00b7 Magic / Offensive",
+    "Telbran \u00b7 17 assignments"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Feriken \u00b7 Glowing Jellyfish",
+   "days": 0.0,
+   "total": 1092.0152435109487,
+   "goals": [
+    "1885 assigned kills \u00b7 Magic / Offensive",
+    "Feriken \u00b7 20 assignments"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Zaos \u00b7 Drowned Flayer",
+   "days": 0.0,
+   "total": 1092.0152435109487,
+   "goals": [
+    "200 assigned kills \u00b7 Magic / Actual Old Magic Offensive Extension Stance",
+    "Zaos \u00b7 0 assignments"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  },
+  {
+   "label": "Claim the final Slayer rank",
+   "days": 0.2629602940805853,
+   "total": 1092.2782038050293,
+   "goals": [
+    "Slayer rank 5",
+    "Slayer \u00b7 140 Guild points"
+   ],
+   "cost": [],
+   "hold": [],
+   "lane": "",
+   "passive": 0.0
+  }
+ ]
+}
