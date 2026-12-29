@@ -306,7 +306,7 @@ function completionSchedule(container) {
 function completionGuidePage(params) {
   const {groups}=completionGuideCatalog();
   const guide=main;
-  guide.innerHTML='<h1>100% Completion Guide <span class="completion-wip">(Work in progress)</span></h1>'+
+  guide.innerHTML='<h1>100% Completion Guide <span class="completion-wip completion-wip-permutations" title="Raw goal-order permutations: 2063! (2013 obtainable goals plus 50 level and mastery blocks). Not all permutations are legal or distinct routes.">Work in progress, there are more than <strong>10<sup>5943</sup></strong> possible combinations to elaborate.</span></h1>'+
     '<p>Choose Quick Walkthrough for progression or Full Walkthrough for the ordered steps. Import a save to skip completed goals.</p>'+
     '<p>Route estimates use game data build '+escape(String(payload.build))+(String(payload.build)==='27079290'?'; the newer native build 27559172 has not yet been validated as one complete chronological route':'')+'. Estimates are provisional, not a certified total elapsed time.</p>'+
     '<p>Dungeon clears, shop purchases and Astrology nodes appear when needed for progression. Only quests registered in this build count toward completion. Inactive Firemaking bonfires and Tainted Treant Leaf are also excluded.</p>'+

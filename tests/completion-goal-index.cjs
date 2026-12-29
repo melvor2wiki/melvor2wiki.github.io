@@ -3,7 +3,10 @@ const assert=require('node:assert/strict');
 module.exports=async function checkCompletionLog(page){
   const badge=page.locator('h1 .completion-wip');
   assert.equal(await badge.isVisible(),true);
-  assert.equal(await badge.innerText(),'(Work in progress)');
+  assert.equal(await badge.innerText(),'Work in progress, there are more than 105943 possible combinations to elaborate.');
+  assert.equal(await badge.locator('strong sup').innerText(),'5943');
+  assert.match(await badge.getAttribute('title'),/2063!.*Not all permutations are legal or distinct routes/);
+  assert.ok(Array.from({length:2063},(_,i)=>BigInt(i+1)).reduce((a,b)=>a*b,1n)>10n**5943n);
   const review=page.locator('#completion-review');
   assert.equal(await review.isVisible(),false);
   for(const id of ['#completion-calendar','.completion-passive-details','#completion-potion-batches','#completion-training-runs'])assert.equal(await page.locator(id).count(),0);

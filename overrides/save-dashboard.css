@@ -144,6 +144,8 @@
 .luck-row-low { color:#ee6059; font-weight:600; }
 .luck-row-high { color:#3ec83e; font-weight:600; }
 .completion-wip { font-family:inherit; font-size:.55em; font-weight:400; color:var(--muted); white-space:nowrap; }
+.completion-wip-permutations { white-space:normal; }
+.completion-wip-permutations strong { white-space:nowrap; }
 @media (max-width:680px) { .save-luck-highlights { grid-template-columns:1fr; } }
 #money-explorer .combat-fields { margin-block:.65rem; }
 #money-explorer input[type="number"] { width:8rem; }
