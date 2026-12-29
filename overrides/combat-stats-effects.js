@@ -429,29 +429,101 @@ function combatStatsEntryText(row, source, topic) {
   return result;
 }
 
+// Classify a source according to the acting side, not the effect's target.
+// An abstract attack, passive or effect may be used by both sides; infer its
+// owners from the existing reference chains, rather than its display name.
+function combatStatsDirectSourceSides(node, row) {
+  const actor = row.actor || row.modifier?.Character?.Component || row.modifier?.LocalContext?.Component?.Component;
+  if (node.type === 'Enemy') return ['Enemy'];
+  if (/^(CombatArea|Dungeon)$/.test(node.type)) {
+    return actor === 'Player' || actor === 'Enemy' ? [actor] : ['Player', 'Enemy'];
+  }
+  if (/^(Item|EquipmentSetBonus|Prayer|Pet|MagicSpell|Imbuement|ShopPurchase|MasteryGuildBonus|MasteryGuildRank|AgilityObstacle|AgilityCourse|AstrologyNode|AstrologyStarNode|AstrologyConstellation|HuntingJournalBonus|ElementalBonus|RareBonusesEvent|Quest|FiremakingEvent|FiremakingBonfire)$/.test(node.type)) return ['Player'];
+  return null;
+}
+
+function combatStatsSourceSides(node, row, topic) {
+  const direct = combatStatsDirectSourceSides(node, row);
+  if (direct) return direct;
+  const sides = new Set();
+  const add = (origin, entry) => {
+    const side = combatStatsDirectSourceSides(origin, entry);
+    if (side) side.forEach(value => sides.add(value));
+  };
+  // Match a reference to this definition in an actual source's chain.
+  for (const {node: origin, entries} of topic.sources.values()) {
+    if (origin === node) continue;
+    for (const entry of entries.values()) {
+      if (entry.chain.some(link => link.target.key === node.key)) add(origin, entry);
+    }
+  }
+  // Effect definitions themselves express a mechanic, not an actual owner.
+  // Use native effect applications where available to attribute them.
+  if (/Effect$/.test(node.type)) {
+    const effectTopic = combatStatsEffectsIndex().get(bare(node.id));
+    for (const {node: origin, entries} of effectTopic?.sources.values() || []) {
+      for (const entry of entries.values()) {
+        if (entry.role === 'Applies') add(origin, entry);
+      }
+    }
+  }
+  if (sides.size) return [...sides];
+  const actor = row.actor || row.modifier?.Character?.Component;
+  if (actor === 'Player' || actor === 'Enemy') return [actor];
+  // Preserve unattributed and common combat definitions without presenting
+  // them as exclusive player or enemy evidence.
+  return ['Player', 'Enemy'];
+}
+
+function combatStatsSplitSources(topic, filter = () => true) {
+  const result = {Player: [], Enemy: []};
+  const sources = [...topic.sources.values()].sort((a,b) => collator.compare(a.node.name,b.node.name));
+  for (const {node, entries} of sources) {
+    const grouped = {Player: [], Enemy: []};
+    for (const row of entries.values()) {
+      if (!filter(row)) continue;
+      const sides = combatStatsSourceSides(node, row, topic);
+      for (const side of sides) grouped[side].push({row, shared: sides.length > 1});
+    }
+    for (const side of ['Player', 'Enemy']) {
+      if (grouped[side].length) result[side].push({node, entries: grouped[side]});
+    }
+  }
+  return result;
+}
+
+function combatStatsSourceTable(topic, sources, compact = false) {
+  if (!sources.length) return '<p>No sources are recorded for this side in the current game data.</p>';
+  const rows = sources.map(({node, entries}) => compact ? [
+    combatStatsSourceLink(node), escape(combatStatsSourceKind(node)),
+    escape([...new Set(entries.map(({row}) => row.role))].join(' / ')) +
+      (entries.some(({shared}) => shared) ? '<br><small>Shared or unattributed mechanic</small>' : ''),
+  ] : [
+    combatStatsSourceLink(node), escape(combatStatsSourceKind(node)), requirements(node),
+    entries.map(({row, shared}) => '<div data-combat-reference-role="' + escape(row.role) + '"><strong>' +
+      escape(row.role) + '</strong> · ' + combatStatsEntryText(row, node, topic) +
+      (shared ? '<br><small>Shared or unattributed mechanic</small>' : '') + '</div>').join(''),
+  ]);
+  return table(compact ? ['Source','Type','Interaction'] : ['Source','Type','Requirements','Effect or value'], rows, true);
+}
+
 // Also expose verified origins from the original game-data record.
 function combatStatsEffectSourceSection(node) {
   if(!/Effect$/.test(node.type))return null;
   const topic=combatStatsEffectsIndex().get(bare(node.id));
   if(topic?.group!=='Effects'||!topic.variants?.includes(node))return null;
   const multiple=topic.variants.length>1;
-  const sources=[...topic.sources.values()].sort((a,b)=>collator.compare(a.node.name,b.node.name));
-  const rows=sources.flatMap(({node:source,entries})=>{
-    const interactions=[...entries.values()].filter(row=>{
-      if(!multiple)return true;
-      // Bleed has two native records with the same ID. Only a typed effect
-      // application identifies which record a source really applies.
-      const type=bare(row.action?.Type||'');
-      return type===node.type||type+'Effect'===node.type;
-    });
-    return interactions.length?[[combatStatsSourceLink(source),escape(combatStatsSourceKind(source)),
-      escape([...new Set(interactions.map(row=>row.role))].join(' / '))]]:[];
+  const split = combatStatsSplitSources(topic, row => {
+    if (!multiple) return true;
+    // Bleed has two distinct native records with the same ID.
+    const type = bare(row.action?.Type || '');
+    return type === node.type || type + 'Effect' === node.type;
   });
-  const detail='<p>'+combatStatsEffectsLink(topic.id,multiple?
-    'See combined effect data, shared modifiers and source filters':'See values, requirements and source filters')+'</p>';
-  return {id:'combat-effect-sources',title:'Sources',body:rows.length?
-    table(['Source','Type','Interaction'],rows,true)+detail:
-    '<p>No sources are recorded for this effect in the current game data.</p>'+(multiple?detail:'')};
+  const detail = '<p>' + combatStatsEffectsLink(topic.id, multiple ?
+    'See combined effect data, shared modifiers and sources' : 'See values, requirements and sources') + '</p>';
+  const body = ['Player', 'Enemy'].map(side => '<h3>' + side + ' Sources</h3>' +
+    combatStatsSourceTable(topic, split[side], true)).join('');
+  return {id:'combat-effect-sources',title:'Sources',body:body+detail};
 }
 
 function combatStatsEffectsPage(params) {
@@ -482,41 +554,9 @@ function combatStatsEffectsPage(params) {
     });
     return;
   }
-  const sources = [...topic.sources.values()].sort((a,b) => collator.compare(a.node.name,b.node.name));
-  const kinds = [...new Set(sources.map(({node}) => combatStatsSourceKind(node)))].sort(collator.compare);
-  const roles = [...new Set(sources.flatMap(source => [...source.entries.values()].map(row => row.role)))].sort(collator.compare);
-  const rows = sources.map(({node, entries}) => [
-    combatStatsSourceLink(node), escape(combatStatsSourceKind(node)), requirements(node),
-    [...entries.values()].map(row => '<div data-combat-reference-role="' + row.role + '"><strong>' +
-      row.role + '</strong> · ' + combatStatsEntryText(row, node, topic) + '</div>').join(''),
-  ]);
-  const options = values => values.map(value => '<option>' + escape(value) + '</option>').join('');
+  const split = combatStatsSplitSources(topic);
   main.innerHTML = '<h1>' + ((topic.definition ? icon(topic.definition) : '') || combatStatsStatIcon(topic.id)) + escape(topic.label) + '</h1><p>' +
     combatStatsEffectsLink(null, 'Stats and Effects') + '</p>' + combatStatsDescription(topic) +
-    (rows.length ? '<form class="combat-reference-controls" data-combat-reference-filters><label>Find a source <input type="search" name="query"></label> ' +
-      '<label>Source type <select name="kind"><option value="">All types</option>' +
-      (sources.some(source => source.node.type === 'Item') ? '<option value="all-items">All items</option>' : '') +
-      options(kinds) + '</select></label> ' +
-      '<label>Interaction <select name="role"><option value="">All interactions</option>' + options(roles) + '</select></label></form>' +
-      '<p data-combat-reference-count aria-live="polite">' + number(rows.length) + ' sources</p>' +
-      wikiSection('effect-sources', 'Sources', table(['Source', 'Type', 'Requirements', 'Effect or value'], rows, true)) :
-      '<p>No sources are recorded for this entry in the current build.</p>');
-  if (!rows.length) return;
-  const filters = main.querySelector('[data-combat-reference-filters]');
-  filters.addEventListener('submit', event => event.preventDefault());
-  filters.addEventListener('input', () => {
-    const {query, kind, role} = filters.elements;
-    let count = 0;
-    for (const row of main.querySelectorAll('#effect-sources tbody tr')) {
-      const interactions = [...row.querySelectorAll('[data-combat-reference-role]')];
-      const sourceType = row.cells[1].textContent.trim();
-      const matchesType = !kind.value || (kind.value === 'all-items'
-        ? ['Equipment', 'Food', 'Potion', 'Toolbelt'].includes(sourceType) : kind.value === sourceType);
-      for (const line of interactions) line.hidden = Boolean(role.value && role.value !== line.dataset.combatReferenceRole);
-      row.hidden = !matchesType ||
-        !row.cells[0].textContent.toLowerCase().includes(query.value.trim().toLowerCase()) || interactions.every(line => line.hidden);
-      if (!row.hidden) count++;
-    }
-    main.querySelector('[data-combat-reference-count]').textContent = number(count) + (count === 1 ? ' source' : ' sources');
-  });
+    '<div id="effect-sources">' + ['Player', 'Enemy'].map(side =>
+      wikiSection('effect-sources-' + side.toLowerCase(), side + ' Sources', combatStatsSourceTable(topic, split[side]))).join('') + '</div>';
 }

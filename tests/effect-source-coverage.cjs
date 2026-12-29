@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),{chromium}=require('playwright'),{spawn}=require('node:child_process');
 const port=process.env.PORT||18841,base='http://127.0.0.1:'+port+'/';
-const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--directory','public'],{stdio:'ignore'});
+const server=spawn(process.platform==='win32'?'python':'python3',['-m','http.server',port,'--bind','127.0.0.1','--directory','public'],{stdio:'ignore'});
 (async()=>{let b;
 try{
   for(let i=0;;i++){try{if((await fetch(base)).ok)break;}catch{} if(i===50)throw Error('Preview server unavailable');await new Promise(r=>setTimeout(r,100));}
