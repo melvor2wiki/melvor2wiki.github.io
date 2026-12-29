@@ -1,12 +1,15 @@
 const assert=require('node:assert/strict');
 
 module.exports=async function checkCompletionLog(page){
-  const badge=page.locator('h1 .completion-wip');
+  const badge=page.locator('.completion-wip-callout');
   assert.equal(await badge.isVisible(),true);
-  assert.equal(await badge.innerText(),'Work in progress, there are more than 105943 possible combinations to elaborate.');
+  assert.equal(await page.locator('h1').innerText(),'100% Completion Guide');
+  assert.equal(await badge.innerText(),'WORK IN PROGRESS\nThere are more than 105943 possible combinations to elaborate here.\n(There are 1080 atoms in the universe)');
   assert.equal(await badge.locator('strong sup').innerText(),'5943');
-  assert.match(await badge.getAttribute('title'),/2063!.*Not all permutations are legal or distinct routes/);
+  assert.equal(await badge.locator('.completion-wip-context sup').innerText(),'80');
+  assert.match(await badge.getAttribute('title'),/2063!.*Not all permutations are legal or distinct routes.*observable universe/);
   assert.ok(Array.from({length:2063},(_,i)=>BigInt(i+1)).reduce((a,b)=>a*b,1n)>10n**5943n);
+  assert.equal(await badge.evaluate(e=>getComputedStyle(e).borderLeftColor),'rgb(238, 96, 89)');
   const review=page.locator('#completion-review');
   assert.equal(await review.isVisible(),false);
   for(const id of ['#completion-calendar','.completion-passive-details','#completion-potion-batches','#completion-training-runs'])assert.equal(await page.locator(id).count(),0);
