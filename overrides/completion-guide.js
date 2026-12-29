@@ -307,21 +307,16 @@ function completionGuidePage(params) {
   const {groups}=completionGuideCatalog();
   const guide=main;
   guide.innerHTML='<h1>100% Completion Guide</h1>'+
-    '<p>Use Full Walkthrough to check all six categories. Import a save to skip completed goals. For a fresh character, use the training calendar for skill milestones and the log to check every remaining reward.</p>'+
+    '<p>Choose Quick Walkthrough for progression or Full Walkthrough for the ordered steps. Import a save to skip completed goals. Use the separate Completion Checklist to review remaining rewards.</p>'+
+    '<p>Route estimates use game data build '+escape(String(payload.build))+(String(payload.build)==='27079290'?'; the newer native build 27559172 has not yet been validated as one complete chronological route':'')+'. Estimates are provisional, not a certified total elapsed time.</p>'+
     '<p>Dungeon clears, shop purchases and Astrology nodes appear when needed for progression. Only quests registered in this build count toward completion. Inactive Firemaking bonfires and Tainted Treant Leaf are also excluded.</p>'+
     wikiSaveControls() + '<button type="button" id="completion-fresh" hidden>Preview fresh character</button>'+
     '<div class="combat-fields"><button type="button" id="completion-quick-mode" aria-controls="completion-simple" aria-pressed="false">Quick Walkthrough</button>'+
-    '<button type="button" id="completion-full-mode" aria-controls="completion-walkthrough" aria-pressed="false">Full Walkthrough</button></div>'+
+    '<button type="button" id="completion-full-mode" aria-controls="completion-walkthrough" aria-pressed="false">Full Walkthrough</button>'+
+    '<button type="button" id="completion-checklist-mode" aria-controls="completion-review" aria-pressed="false">Completion Checklist</button></div>'+
     '<section id="completion-simple" class="wiki-section" hidden><h2>Quick Walkthrough</h2><div></div></section>'+
     '<section id="completion-walkthrough" class="wiki-section" hidden><h2>Full Walkthrough</h2>'+
     '<div id="completion-sources-check"></div>'+
-    '<div id="completion-roadmap"></div>'+
-    '<details id="completion-review" hidden><summary>Check all six Completion Log categories</summary>'+
-    '<p id="completion-review-note"></p><div class="combat-fields">'+
-    '<label>Category<select id="completion-review-category"></select></label>'+
-    '<label>Find a goal<input type="search" id="completion-review-search" placeholder="Name, skill or task ID"></label>'+
-    '<label><input id="completion-review-unlinked" type="checkbox"> Only goals without a direct step</label></div>'+
-    '<div id="completion-review-results"></div></details>'+
     '<div id="completion-route-summary" role="status"></div><div class="combat-fields">'+
     '<label>Phase<select id="completion-phase"></select></label>'+
     '<label>Find a step<input type="search" id="completion-step-query" placeholder="Quest, item, monster or step number"></label>'+
@@ -330,14 +325,20 @@ function completionGuidePage(params) {
     '</div><p id="completion-route-range" role="status"></p><div id="completion-route-table"></div>'+
     '<div class="combat-fields"><button type="button" id="completion-route-prev-bottom">Previous steps</button>'+
     '<button type="button" id="completion-route-next-bottom">Next steps</button></div>'+
-    '<details><summary>How the route is calculated</summary><p>A fresh run uses the published route strategy. When the data changes, the walkthrough recalculates its steps rather than using an outdated compiled route. With a save, the planner recalculates the remaining work from your levels, bank and unlocks. Supported fights use 64 seeded trials. Random drops use expected attempts. Active work, combat benchmarks and passive queues are shown separately. Steps with unknown rates are listed without an estimate.</p></details></section>'+
+    '</section>'+
+    '<section id="completion-review" class="wiki-section" hidden><h2>Completion Checklist</h2>'+
+    '<p id="completion-review-note"></p><div class="combat-fields">'+
+    '<label>Category<select id="completion-review-category"></select></label>'+
+    '<label>Find a goal<input type="search" id="completion-review-search" placeholder="Name, skill or task ID"></label>'+
+    '<label><input id="completion-review-unlinked" type="checkbox"> Only goals without a direct step</label></div>'+
+    '<div id="completion-review-results"></div></section>'+
     '<section id="completion-next" class="wiki-section" hidden><h2>Next steps from your save</h2><div></div></section>'+
     '<section id="completion-catalog" class="wiki-section" hidden><h2>Completion Progress</h2>'+
     '<div id="completion-progress"></div></section>';
   const root=guide.querySelector('#completion-simple'), outline=guide.querySelector('#completion-next');
   const fresh=guide.querySelector('#completion-fresh');
   let save=null, profile=null, saveKey=null, request=0, kit={}, iconLoad, previewFresh=false;
-  const quickMode=guide.querySelector('#completion-quick-mode'), fullMode=guide.querySelector('#completion-full-mode');
+  const quickMode=guide.querySelector('#completion-quick-mode'), fullMode=guide.querySelector('#completion-full-mode'), checklistMode=guide.querySelector('#completion-checklist-mode');
   const walkthrough=guide.querySelector('#completion-walkthrough'), phaseField=guide.querySelector('#completion-phase');
   const routeQuery=guide.querySelector('#completion-step-query'), routeSummary=guide.querySelector('#completion-route-summary');
   const routeTable=guide.querySelector('#completion-route-table'), routeRange=guide.querySelector('#completion-route-range');
@@ -479,7 +480,6 @@ function completionGuidePage(params) {
   function jumpToStep(step){
     return '<button type="button" data-route-step="'+step+'">Step '+number(step)+'</button>';
   }
-  const timeline=guide.querySelector('#completion-roadmap');
   const sourceChecks=guide.querySelector('#completion-sources-check');
   const review=guide.querySelector('#completion-review');
   const category=review.querySelector('select');
@@ -526,10 +526,10 @@ function completionGuidePage(params) {
       }
     }
     review.querySelector('p').textContent='Step links show the first visible reference. Check incidental drops and dungeon kills in your log before repeating them. Use the filter for goals without a direct step to finish your collection.';
-    review.querySelector('summary').textContent=save?
+    review.querySelector('h2').textContent=save?
       (goals.length?'Check '+number(goals.length)+' remaining goals in this save':'All six categories complete in this save'):
       'Check all six categories · '+number(goals.length)+' goals';
-    if(review.open)renderGoals();
+    if(!review.hidden)renderGoals();
   }
 
   function renderGoals(){
@@ -557,9 +557,8 @@ function completionGuidePage(params) {
       (rows.length?formatV2OriginalTable(['Category','Goal','First reference or next action'],rows):'')+
       (matches.length>reviewLimit?'<button type="button" data-more-goals>Show 40 more</button>':''));
   }
-  review.addEventListener('toggle',()=>{if(review.open&&planned)renderGoals();});
   review.addEventListener('input',()=>{reviewLimit=40;renderGoals();});
-  walkthrough.addEventListener('click',event=>{
+  function jumpOrMore(event){
     if(event.target.closest('[data-more-goals]')){
       reviewLimit+=40;
       renderGoals();
@@ -567,19 +566,20 @@ function completionGuidePage(params) {
     }
     const button=event.target.closest('[data-route-step]');
     if(!button)return;
+    if(!review.hidden)showMode('full');
     phaseField.value='';
     untimed.checked=false;
     routeQuery.value=button.dataset.routeStep;
     renderWalkthrough(true);
     routeTable.scrollIntoView({block:'start'});
-  });
+  }
+  walkthrough.addEventListener('click',jumpOrMore);
+  review.addEventListener('click',jumpOrMore);
   const applyRoute=result=>{
     const steps=completionWalkthroughSteps(result);
     planned={...result,steps};
     indexGoals(result.steps);
-    timeline.replaceChildren();
-    if(!save&&typeof completionCalendarData==='function')completionSchedule(timeline);
-    review.hidden=false;
+
     routeTable.removeAttribute('aria-busy');
     const timing=completionRouteTiming(planned), {groups:subtotals}=timing;
     const passive=completionPassiveBreakdown(planned,timing);
@@ -591,15 +591,7 @@ function completionGuidePage(params) {
         [...subtotals].map(([label,timing])=>[label,completionTime(timing.active),completionTime(timing.benchmark),
           passive.get(label)?.workloads[0]?completionTime(passive.get(label).workloads[0].seconds)+' · '+escape(passive.get(label).workloads[0].name):'—',
           number(missingByScope.get(label)?.length||0)]))+'</div>'+
-      '<p>Passive work is shown per activity, not as a countdown. Different animals can run together once suitable pens and supplies are ready. Unverified overlap is not used to estimate elapsed time. Combat benchmarks and unestimated steps are separate.</p>'+completionPassiveDetails(passive)+(save&&!save.demo?'<p>Quests needed for a specific unlock can appear with that step. Remaining quests come later so you can reuse progress and materials. An unestimated step is not free.</p>':''));
-    routeSummary.insertAdjacentHTML('beforeend',potionBatches(steps));
-    if(steps.some(step=>step.action==='Complete objective'&&step.guildTask&&step.seconds==null)){
-      routeSummary.insertAdjacentHTML('beforeend','<details id="completion-training-runs"><summary>Plan repeated Guild objectives</summary><div></div></details>');
-      const runs=routeSummary.querySelector('#completion-training-runs');
-      runs.addEventListener('toggle',()=>{
-        if(runs.open&&!runs.lastElementChild.childElementCount)put(runs.lastElementChild,trainingRuns(steps));
-      });
-    }
+      '<p>Passive work is shown per activity, not as a countdown. Different animals can run together once suitable pens and supplies are ready. Unverified overlap is not used to estimate elapsed time. Combat benchmarks and unestimated steps are separate.</p>'+(save&&!save.demo?'<p>Quests needed for a specific unlock can appear with that step. Remaining quests come later so you can reuse progress and materials. An unestimated step is not free.</p>':''));
     const checks=steps.filter(step=>step.action==='Find item'&&step.node?.type==='Item'&&
       !completionRouteData().sources.get(step.node.id)?.rolls.length);
     if(checks.length){
@@ -684,6 +676,7 @@ function completionGuidePage(params) {
       if(!active())return;
       routeTable.removeAttribute('aria-busy');
       routeSummary.textContent='Could not build the route for this save.';
+      if(!review.hidden)review.querySelector('p').textContent=routeSummary.textContent;
       console.error('Completion route failed',error);
     } finally {
       if(buildingToken===token)buildingToken=null;
@@ -694,16 +687,23 @@ function completionGuidePage(params) {
     put(root.lastElementChild,completionGuideStory(save,named));
     quickReady=true;
   }
-  function showMode(full) {
-    root.hidden=full;
+  function showMode(mode) {
+    const full=mode==='full', checklist=mode==='checklist';
+    root.hidden=full||checklist;
     walkthrough.hidden=!full;
-    quickMode.setAttribute('aria-pressed',String(!full));
+    review.hidden=!checklist;
+    quickMode.setAttribute('aria-pressed',String(!full&&!checklist));
     fullMode.setAttribute('aria-pressed',String(full));
-    if(full)buildWalkthrough();
-    else buildQuick();
+    checklistMode.setAttribute('aria-pressed',String(checklist));
+    if(full||checklist){
+      if(checklist&&planned)renderGoals();
+      if(checklist&&!planned)review.querySelector('p').textContent='Building completion checklist...';
+      buildWalkthrough();
+    }else buildQuick();
   }
-  quickMode.addEventListener('click',()=>showMode(false));
-  fullMode.addEventListener('click',()=>showMode(true));
+  quickMode.addEventListener('click',()=>showMode('quick'));
+  fullMode.addEventListener('click',()=>showMode('full'));
+  checklistMode.addEventListener('click',()=>showMode('checklist'));
   for(const field of [phaseField,routeQuery,untimed])field.addEventListener('input',()=>renderWalkthrough(true));
   const turn=change=>{ routePage+=change; renderWalkthrough(); routeRange.scrollIntoView({block:'nearest'}); };
   for(const control of [routePrev,routePrevBottom])control.addEventListener('click',()=>turn(-1));
@@ -713,10 +713,8 @@ function completionGuidePage(params) {
     ++routeToken;
     untimed.checked=false;
     planned=null;
-    timeline.replaceChildren();
     sourceChecks.replaceChildren();
-    review.hidden=true;
-    review.open=false;
+    if(!review.hidden)review.querySelector('p').textContent='Building completion checklist...';
     goals=[];
     results.replaceChildren();
     search.value='';
@@ -755,7 +753,7 @@ function completionGuidePage(params) {
         table(['Category','Completed','Progress'],categories.map(row=>
           [escape(row.label),number(row.done)+' / '+number(row.total),numericCell(row.percent,'%',1)]),true);
     }else log.replaceChildren();
-    if(!walkthrough.hidden)buildWalkthrough();
+    if(!walkthrough.hidden||!review.hidden)buildWalkthrough();
   }
   async function fromRecord(read,record){
     const token=++request;
@@ -779,5 +777,5 @@ function completionGuidePage(params) {
     if(record)fromRecord(record.save,record);
   });
   wikiBindSaveControls(guide,fromRecord);
-  if(params.get('mode')==='full')showMode(true);
+  if(params.get('mode')==='full')showMode('full');
 }
