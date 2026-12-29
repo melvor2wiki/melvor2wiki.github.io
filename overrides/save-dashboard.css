@@ -144,7 +144,7 @@
 .luck-row-low { color:#ee6059; font-weight:600; }
 .luck-row-high { color:#3ec83e; font-weight:600; }
 .completion-wip { font-family:inherit; font-size:.55em; font-weight:400; color:var(--muted); white-space:nowrap; }
-.completion-wip-callout { border:0; background:#442d35; color:var(--ink); padding:.65rem .8rem; margin:0 0 .85rem; border-radius:0; outline:0; box-shadow:none; overflow-wrap:anywhere; }
+.completion-wip-callout { border:0; background:#442d35; color:var(--ink); padding:.48rem .85rem; min-height:2.25rem; width:fit-content; max-width:100%; margin:0 0 .85rem; border-radius:0; outline:0; box-shadow:none; overflow-wrap:anywhere; }
 .completion-wip-callout strong { white-space:nowrap; }
 .completion-wip-heading { display:block; color:#ff908a; margin-bottom:.12rem; }
 .completion-wip-context { color:var(--muted); font-size:.9em; margin-top:.08rem; }
