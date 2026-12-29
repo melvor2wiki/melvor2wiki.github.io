@@ -68,7 +68,7 @@ function catalogQuestPage(){
   const groups=Map.groupBy(quests,node=>bare(node.data.Category||'SideQuests'));
   const actions=node=>(node.data.Steps||[]).flatMap(step=>step.TasksInOrder||[]);
   const entries=[...groups].sort(([a],[b])=>(/^Act/.test(a)?0:1)-(/^Act/.test(b)?0:1)||collator.compare(a,b));
-  main.innerHTML='<h1>Quests</h1><p>Completion levels are the skill and technique levels listed by the game. They are separate from the requirements to start a quest. “Not listed” does not mean the objectives have no level gates.</p>'+entries.map(([id,rows])=>{
+  main.innerHTML='<h1>Quests</h1><p>Completion levels are the skill and technique levels listed by the game. They are separate from the requirements to start a quest. “Not listed” does not mean the objectives have no level gates. Quests marked NOT IN GAME YET are reference data only and cannot currently be started.</p>'+entries.map(([id,rows])=>{
     const act=/^Act(\d+)$/.exec(id);
     const title=act?'Act '+act[1]:human(id);
     const quests=act?rows.slice().sort((a,b)=>(Number(bare(a.id).match(/\d+/)?.[0])||0)-(Number(bare(b.id).match(/\d+/)?.[0])||0)):

@@ -283,10 +283,28 @@ function polishGoldText(text) {
 }
 
 // Use the same quiet inline treatment as the Completion Guide status.
-function wikiBonfireHeading(title, unavailable = title === 'Bonfires') {
+// An entity definition is not proof of a registered in-game quest.
+function wikiRegistered(node,owner,field) {
+  const rows=game.EntityConfig[namespaced(owner)]?.[field];
+  return Array.isArray(rows) ? rows.some(row=>namespaced(typeof row==='string'?row:row.Id)===node.id) : null;
+}
+function wikiQuestRegistered(node) {return wikiRegistered(node,'Quests','Quests');}
+function wikiInactiveCategory(node) {
+  const owner=({QuestCategory:'Quests',FarmingCategory:'Farming',ShopCategory:'Shop'})[node.type];
+  return !!owner && wikiRegistered(node,owner,'Categories')===false;
+}
+function wikiSideQuestSectionUnavailable(title) {
+  if(title!=='Side Quests')return false;
+  const rows=(byType.get('Quest')||[]).filter(node=>bare(node.data.Category||'')==='SideQuests');
+  return rows.length>0&&rows.every(node=>wikiQuestRegistered(node)===false);
+}
+function wikiBonfireHeading(title, unavailable = title === 'Bonfires' || wikiSideQuestSectionUnavailable(title)) {
   return escape(title) + (unavailable ? ' <span class="completion-wip">(NOT IN GAME YET)</span>' : '');
 }
 function wikiRecordHeading(node) {
   return wikiBonfireHeading(node.name, node.type === 'FiremakingBonfire' ||
-    node.key === 'ShopPurchase/MelvorBase:UnlockBonfire');
+    node.key === 'ShopPurchase/MelvorBase:UnlockBonfire' ||
+    (node.type==='Quest'&&wikiQuestRegistered(node)===false) ||
+    (node.type==='ShopPurchase'&&wikiRegistered(node,'Shop','Purchases')===false) ||
+    wikiInactiveCategory(node));
 }

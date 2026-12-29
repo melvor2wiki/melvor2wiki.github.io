@@ -72,6 +72,20 @@ for (const name of bonfirePages) {
 assert(read('shoppurchase-unlock-bonfire/index.html').includes('Unlock Bonfire' + bonfireBadge + '</h1>'),
   'The hidden shop purchase must be labeled as unavailable');
 
+// Only native active quest registrations may be presented without an unavailable label.
+const questCatalog=read('category-quests/index.html');
+assert(questCatalog.includes('Side Quests'+bonfireBadge+'</h2>'));
+for(const [file,title] of [
+  ['quest-the-sealed-grove','The Sealed Grove'],
+  ['farming-category-distillery','Distillery'],
+  ['shop-category-general-upgrades','General Upgrades'],
+  ['quest-category-act-3','Act 3'],
+]){
+  assert(read(file+'/index.html').includes(title+bonfireBadge+'</h1>'),file+' must label inactive native records');
+}
+assert(!read('quest-pointy-preparation/index.html').includes('Pointy Preparation'+bonfireBadge));
+assert(!read('shoppurchase-copper-axe-head/index.html').includes(bonfireBadge+'</h1>'));
+
 // Sacrificial Anvil is a Smithing mode, not a Shop Purchase.
 const anvil = read('sacrificial-anvil/index.html');
 assert.match(anvil, /<h1>Sacrificial Anvil<\/h1>/);
