@@ -19,7 +19,9 @@ module.exports = async function checkQuestCompletionLevels(page, url) {
     assert.equal(await starlit.getByRole('link',{name,exact:true}).count(),1);
   }
   assert.match(await starlit.innerText(),/Astrology\s+Level 55/);
-  const side=scope.locator('section').filter({has:page.getByRole('heading',{name:'Side Quests',exact:true})});
+  const side=scope.locator('section').filter({has:page.getByRole('heading',{name:'Side Quests (NOT IN GAME YET)',exact:true})});
+  assert.equal(await side.locator('tbody tr').count(),10);
+  assert.equal(await scope.locator('#quests-act1 tbody tr,#quests-act2 tbody tr').count(),17);
   assert.match(await side.locator('.table-shared').innerText(),/Completion levels:\s+Not listed/);
   assert.match(await scope.innerText(),/separate from the requirements to start a quest/i);
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Quest tables must not expand the page horizontally');
