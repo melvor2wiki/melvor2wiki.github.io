@@ -307,13 +307,12 @@ function completionGuidePage(params) {
   const {groups}=completionGuideCatalog();
   const guide=main;
   guide.innerHTML='<h1>100% Completion Guide <span class="completion-wip">(Work in progress)</span></h1>'+
-    '<p>Choose Quick Walkthrough for progression or Full Walkthrough for the ordered steps. Import a save to skip completed goals. Use the separate Completion Checklist to review remaining rewards.</p>'+
+    '<p>Choose Quick Walkthrough for progression or Full Walkthrough for the ordered steps. Import a save to skip completed goals.</p>'+
     '<p>Route estimates use game data build '+escape(String(payload.build))+(String(payload.build)==='27079290'?'; the newer native build 27559172 has not yet been validated as one complete chronological route':'')+'. Estimates are provisional, not a certified total elapsed time.</p>'+
     '<p>Dungeon clears, shop purchases and Astrology nodes appear when needed for progression. Only quests registered in this build count toward completion. Inactive Firemaking bonfires and Tainted Treant Leaf are also excluded.</p>'+
     wikiSaveControls() + '<button type="button" id="completion-fresh" hidden>Preview fresh character</button>'+
     '<div class="combat-fields"><button type="button" id="completion-quick-mode" aria-controls="completion-simple" aria-pressed="false">Quick Walkthrough</button>'+
-    '<button type="button" id="completion-full-mode" aria-controls="completion-walkthrough" aria-pressed="false">Full Walkthrough</button>'+
-    '<button type="button" id="completion-checklist-mode" aria-controls="completion-review" aria-pressed="false">Completion Checklist</button></div>'+
+    '<button type="button" id="completion-full-mode" aria-controls="completion-walkthrough" aria-pressed="false">Full Walkthrough</button></div>'+
     '<section id="completion-simple" class="wiki-section" hidden><h2>Quick Walkthrough</h2><div></div></section>'+
     '<section id="completion-walkthrough" class="wiki-section" hidden><h2>Full Walkthrough</h2>'+
     '<div id="completion-sources-check"></div>'+
@@ -326,7 +325,7 @@ function completionGuidePage(params) {
     '<div class="combat-fields"><button type="button" id="completion-route-prev-bottom">Previous steps</button>'+
     '<button type="button" id="completion-route-next-bottom">Next steps</button></div>'+
     '</section>'+
-    '<section id="completion-review" class="wiki-section" hidden><h2>Completion Checklist</h2>'+
+    '<section id="completion-review" class="wiki-section" hidden inert aria-hidden="true"><h2>Completion Checklist</h2>'+
     '<p id="completion-review-note"></p><div class="combat-fields">'+
     '<label>Category<select id="completion-review-category"></select></label>'+
     '<label>Find a goal<input type="search" id="completion-review-search" placeholder="Name, skill or task ID"></label>'+
@@ -338,7 +337,7 @@ function completionGuidePage(params) {
   const root=guide.querySelector('#completion-simple'), outline=guide.querySelector('#completion-next');
   const fresh=guide.querySelector('#completion-fresh');
   let save=null, profile=null, saveKey=null, request=0, kit={}, iconLoad, previewFresh=false;
-  const quickMode=guide.querySelector('#completion-quick-mode'), fullMode=guide.querySelector('#completion-full-mode'), checklistMode=guide.querySelector('#completion-checklist-mode');
+  const quickMode=guide.querySelector('#completion-quick-mode'), fullMode=guide.querySelector('#completion-full-mode');
   const walkthrough=guide.querySelector('#completion-walkthrough'), phaseField=guide.querySelector('#completion-phase');
   const routeQuery=guide.querySelector('#completion-step-query'), routeSummary=guide.querySelector('#completion-route-summary');
   const routeTable=guide.querySelector('#completion-route-table'), routeRange=guide.querySelector('#completion-route-range');
@@ -688,22 +687,17 @@ function completionGuidePage(params) {
     quickReady=true;
   }
   function showMode(mode) {
-    const full=mode==='full', checklist=mode==='checklist';
-    root.hidden=full||checklist;
+    const full=mode==='full'||mode==='checklist';
+    root.hidden=full;
     walkthrough.hidden=!full;
-    review.hidden=!checklist;
-    quickMode.setAttribute('aria-pressed',String(!full&&!checklist));
+    review.hidden=true;
+    quickMode.setAttribute('aria-pressed',String(!full));
     fullMode.setAttribute('aria-pressed',String(full));
-    checklistMode.setAttribute('aria-pressed',String(checklist));
-    if(full||checklist){
-      if(checklist&&planned)renderGoals();
-      if(checklist&&!planned)review.querySelector('p').textContent='Building completion checklist...';
-      buildWalkthrough();
-    }else buildQuick();
+    if(full)buildWalkthrough();
+    else buildQuick();
   }
   quickMode.addEventListener('click',()=>showMode('quick'));
   fullMode.addEventListener('click',()=>showMode('full'));
-  checklistMode.addEventListener('click',()=>showMode('checklist'));
   for(const field of [phaseField,routeQuery,untimed])field.addEventListener('input',()=>renderWalkthrough(true));
   const turn=change=>{ routePage+=change; renderWalkthrough(); routeRange.scrollIntoView({block:'nearest'}); };
   for(const control of [routePrev,routePrevBottom])control.addEventListener('click',()=>turn(-1));
@@ -777,5 +771,5 @@ function completionGuidePage(params) {
     if(record)fromRecord(record.save,record);
   });
   wikiBindSaveControls(guide,fromRecord);
-  if(params.get('mode')==='full')showMode('full');
+  if(['full','checklist'].includes(params.get('mode')))showMode('full');
 }

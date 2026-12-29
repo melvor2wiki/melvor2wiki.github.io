@@ -7,9 +7,8 @@ module.exports=async function checkCompletionLog(page){
   const review=page.locator('#completion-review');
   assert.equal(await review.isVisible(),false);
   for(const id of ['#completion-calendar','.completion-passive-details','#completion-potion-batches','#completion-training-runs'])assert.equal(await page.locator(id).count(),0);
-  const search=review.locator('input[type=search]');
-  const category=review.locator('select');
-  const results=review.locator('#completion-review-results');
+  assert.equal(await page.getByRole('button',{name:'Completion Checklist',exact:true}).count(),0);
+  assert.equal(await review.getAttribute('inert'),'');
   const route=page.locator('#completion-route-table');
   const check=page.locator('#completion-untimed');
   const untimed=await page.evaluate(async()=>{
@@ -49,52 +48,18 @@ module.exports=async function checkCompletionLog(page){
   await check.check();
   const count=await page.innerText('#completion-route-range');
   assert.equal(Number(count.split(' of ')[1].replace(/\D/g,'')),untimed.missing);
-  await page.getByRole('button',{name:'Completion Checklist',exact:true}).click();
-  assert.equal(await review.isVisible(),true);
-  assert.equal(await route.isVisible(),false);
-  for(const id of ['skills','quests','items','monsters','pets','guild']){
-    await category.selectOption(id);
-    assert(await results.locator('button[data-route-step]').count()>0,id);
-    assert.doesNotMatch(await results.innerText(),/undefined|NaN/);
-  }
-  await category.selectOption('quests');
-  await search.fill('The Sealed Grove');
-  assert.equal(await results.locator('tbody tr').count(),0);
-  await search.fill('');
-  await page.getByRole('button',{name:'Full Walkthrough',exact:true}).click();
+  await check.uncheck();
   await page.fill('#completion-step-query','The Sealed Grove');
   assert.equal(await route.locator('tbody tr').count(),0);
-  await page.fill('#completion-step-query','');
-  await page.getByRole('button',{name:'Completion Checklist',exact:true}).click();
-  await category.selectOption('guild');
-  await review.locator('input[type=checkbox]').check();
-  assert.match(await results.innerText(),/counter|requirements/i);
-  await review.locator('input[type=checkbox]').uncheck();
-  await category.selectOption('items');
-  await results.locator('[data-more-goals]').click();
-  assert.equal(await results.locator('tbody tr').count(),80);
-  await search.fill('TaintedTreantLeaf');
-  assert.equal(await results.locator('tbody tr').count(),0);
-  await search.fill('CookingPotionP2A');
-  await results.locator('button[data-route-step]').first().click();
-  assert.equal(await check.isChecked(),false);
-  assert.equal(await route.locator('tbody tr').count(),1);
-  assert.match(await route.innerText(),/Cooking Potion P2-A/);
-  await page.getByRole('button',{name:'Completion Checklist',exact:true}).click();
-  await search.fill('MelvorNoSuchItem123');
-  assert.equal(await results.locator('tbody tr').count(),0);
-  await search.fill('');
-  await category.selectOption('');
-  await page.getByRole('button',{name:'Full Walkthrough',exact:true}).click();
+  await page.fill('#completion-step-query','Cooking Potion P2-A');
+  assert(await route.locator('tbody tr').count()>0);
   await page.fill('#completion-step-query','');
   assert.equal(await review.isVisible(),false);
   const oldViewport=page.viewportSize();
   for(const width of [320,390,768]){
     await page.setViewportSize({width,height:820});
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Full walkthrough overflow at '+width);
-    await page.getByRole('button',{name:'Completion Checklist',exact:true}).click();
-    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Checklist overflow at '+width);
-    await page.getByRole('button',{name:'Full Walkthrough',exact:true}).click();
+    assert.equal(await review.isVisible(),false);
   }
   if(oldViewport)await page.setViewportSize(oldViewport);
 };
