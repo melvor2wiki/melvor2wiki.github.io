@@ -9,7 +9,7 @@ module.exports=async function checkCompletionLog(page){
   assert.equal(await badge.locator('.completion-wip-context sup').innerText(),'80');
   assert.match(await badge.getAttribute('title'),/2063!.*Not all permutations are legal or distinct routes.*observable universe/);
   assert.ok(Array.from({length:2063},(_,i)=>BigInt(i+1)).reduce((a,b)=>a*b,1n)>10n**5943n);
-  assert.equal(await badge.evaluate(e=>getComputedStyle(e).borderLeftColor),'rgb(238, 96, 89)');
+  assert.deepEqual(await badge.evaluate(e=>{const s=getComputedStyle(e);return [s.borderTopWidth,s.borderRightWidth,s.borderBottomWidth,s.borderLeftWidth,s.borderRadius,s.outlineWidth,s.boxShadow,s.backgroundColor]}),['0px','0px','0px','0px','0px','0px','none','rgb(68, 45, 53)']);
   const review=page.locator('#completion-review');
   assert.equal(await review.isVisible(),false);
   for(const id of ['#completion-calendar','.completion-passive-details','#completion-potion-batches','#completion-training-runs'])assert.equal(await page.locator(id).count(),0);
