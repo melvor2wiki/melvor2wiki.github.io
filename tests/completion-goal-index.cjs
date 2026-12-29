@@ -9,8 +9,8 @@ module.exports=async function checkCompletionLog(page){
   assert.equal(await badge.locator('.completion-wip-context sup').innerText(),'80');
   assert.match(await badge.getAttribute('title'),/2063!.*Not all permutations are legal or distinct routes.*observable universe/);
   assert.ok(Array.from({length:2063},(_,i)=>BigInt(i+1)).reduce((a,b)=>a*b,1n)>10n**5943n);
-  assert.deepEqual(await badge.evaluate(e=>{const s=getComputedStyle(e);return [s.borderTopWidth,s.borderRightWidth,s.borderBottomWidth,s.borderLeftWidth,s.borderRadius,s.outlineWidth,s.boxShadow,s.backgroundColor]}),['0px','0px','0px','0px','0px','0px','none','rgb(68, 45, 53)']);
-  assert.ok(await badge.evaluate(e=>{const own=getComputedStyle(e),button=getComputedStyle(document.querySelector('[data-import-save-string]'));return own.padding===button.padding&&own.font===button.font&&own.minHeight===button.minHeight&&e.getBoundingClientRect().width<=e.parentElement.getBoundingClientRect().width;}));
+  assert.deepEqual(await badge.evaluate(e=>{const s=getComputedStyle(e);return [s.borderTopWidth,s.borderRightWidth,s.borderBottomWidth,s.borderLeftWidth,s.borderRadius,s.outlineWidth,s.boxShadow,s.backgroundColor,s.borderTopColor,s.borderRightColor,s.borderBottomColor,s.borderLeftColor]}),['1px','1px','1px','1px','0px','0px','none','rgb(68, 45, 53)','rgb(163, 74, 78)','rgb(163, 74, 78)','rgb(163, 74, 78)','rgb(163, 74, 78)']);
+  assert.ok(await badge.evaluate(e=>{const own=getComputedStyle(e),button=getComputedStyle(document.querySelector('[data-import-save-string]'));return own.padding===button.padding&&own.font===button.font&&own.minHeight===button.minHeight&&Math.abs(e.getBoundingClientRect().width-e.parentElement.clientWidth+parseFloat(getComputedStyle(e.parentElement).paddingLeft)+parseFloat(getComputedStyle(e.parentElement).paddingRight))<=2;}));
   const review=page.locator('#completion-review');
   assert.equal(await review.isVisible(),false);
   for(const id of ['#completion-calendar','.completion-passive-details','#completion-potion-batches','#completion-training-runs'])assert.equal(await page.locator(id).count(),0);
