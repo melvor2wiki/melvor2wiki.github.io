@@ -1,6 +1,9 @@
 const assert=require('node:assert/strict');
 
 module.exports=async function checkCompletionLog(page){
+  const badge=page.locator('h1 .completion-wip');
+  assert.equal(await badge.isVisible(),true);
+  assert.equal(await badge.innerText(),'(Work in progress)');
   const review=page.locator('#completion-review');
   assert.equal(await review.isVisible(),false);
   for(const id of ['#completion-calendar','.completion-passive-details','#completion-potion-batches','#completion-training-runs'])assert.equal(await page.locator(id).count(),0);
