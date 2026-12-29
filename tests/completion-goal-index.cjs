@@ -12,10 +12,25 @@ module.exports=async function checkCompletionLog(page){
     const raw=await completionPreparedRoute();
     const counts=completionGuideCatalog().groups.slice(0,6).map(group=>group.rows.length);
     const visible=completionWalkthroughSteps(raw);
-    return {counts,missing:visible.filter(row=>row.seconds==null).length,build:payload.build};
+    const configured=new Set(game.EntityConfig[namespaced('Quests')].Quests.map(row=>
+      namespaced(typeof row==='string'?row:row.Id)));
+    const questRows=completionGuideCatalog().groups.find(g=>g.id==='quests').rows;
+    const matches=questRows.every(({node})=>configured.has(node.id)&&completionActiveQuest(node));
+    const unregistered=(byType.get('Quest')||[]).filter(node=>!configured.has(node.id));
+    const serialized=JSON.stringify(raw,(_,v)=>v?.key&&byKey.get(v.key)===v?{$node:v.key}:v);
+    const inactiveRefs=unregistered.filter(node=>serialized.includes('"'+node.key+'"')||serialized.includes('"'+node.id+'"'));
+    const claims=raw.steps.filter(step=>step.action==='Claim quest reward'&&step.node?.type==='Quest').map(step=>step.node.id);
+    return {counts,missing:visible.filter(row=>row.seconds==null).length,build:payload.build,
+      registered:configured.size, matches, inactiveRefs:inactiveRefs.map(node=>node.id), claims,
+      inactiveDetailResolves:Boolean(publicNode('Quest','TheSealedGrove'))&&!completionActiveQuest(publicNode('Quest','TheSealedGrove'))};
   });
   if(String(untimed.build)==='27079290'){
-    assert.deepEqual(untimed.counts,[25,27,1793,179,25,3253]);
+    assert.deepEqual(untimed.counts,[25,17,1793,179,25,3253]);
+    assert.equal(untimed.registered,17);
+    assert.equal(untimed.matches,true);
+    assert.deepEqual(untimed.inactiveRefs,[]);
+    assert.equal(untimed.inactiveDetailResolves,true);
+    assert.deepEqual(untimed.claims.map(id=>Number(id.split('MQ').at(-1))).sort((a,b)=>a-b),Array.from({length:17},(_,i)=>i+1));
     const styleGoals=await page.evaluate(()=>completionGuideCatalog().groups.find(g=>g.id==='guild').rows
       .filter(row=>row.node.data.Goal?.Data?.PlayerCombatStyle)
       .map(row=>wikiTaskObjective(row.node)));
@@ -60,6 +75,13 @@ module.exports=async function checkCompletionLog(page){
     assert(await results.locator('button[data-route-step]').count()>0,id);
     assert.doesNotMatch(await results.innerText(),/undefined|NaN/);
   }
+  await category.selectOption('quests');
+  await search.fill('The Sealed Grove');
+  assert.equal(await results.locator('tbody tr').count(),0);
+  await search.fill('');
+  await page.fill('#completion-step-query','The Sealed Grove');
+  assert.equal(await route.locator('tbody tr').count(),0);
+  await page.fill('#completion-step-query','');
   await category.selectOption('guild');
   await review.locator('input[type=checkbox]').check();
   assert.match(await results.innerText(),/counter|requirements/i);

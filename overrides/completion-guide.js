@@ -38,10 +38,24 @@ function completionInactiveItem(node) {
   return String(payload.build)==='27079290'&&node?.type==='Item'&&node.id===namespaced('TaintedTreantLeaf');
 }
 
+// Only the quest IDs registered with the native Quests component can be
+// started in this build. Raw Quest definitions also include future content.
+function completionActiveQuest(node) {
+  if(node?.type!=='Quest'||node.data.IgnoreCompletion)return false;
+  const rows=game.EntityConfig[namespaced('Quests')]?.Quests;
+  if(!Array.isArray(rows))return false;
+  if(completionActiveQuest.rows!==rows){
+    completionActiveQuest.rows=rows;
+    completionActiveQuest.ids=new Set(rows.map(row=>typeof row==='string'?row:row?.Id)
+      .filter(id=>typeof id==='string').map(id=>namespaced(id)));
+  }
+  return completionActiveQuest.ids.has(node.id);
+}
+
 function completionGuideCatalog() {
   if (completionGuideCatalog.cached) return completionGuideCatalog.cached;
   const config=game.EntityConfig, configured=(entity,field)=>config[namespaced(entity)]?.[field]||[];
-  const registered=(type,ids)=>[...new Set(ids.map(row=>publicNode(type,row.Id)).filter(Boolean))];
+  const registered=(type,ids)=>[...new Set(ids.map(row=>publicNode(type,typeof row==='string'?row:row.Id)).filter(Boolean))];
   const ordered=(type,ids)=>[...new Set([...registered(type,ids),...byType.get(type)||[]])]
     .filter(node=>!node.data.IgnoreCompletion&&!completionInactiveItem(node));
   const skills=byType.get('Skill')||[];
@@ -49,7 +63,7 @@ function completionGuideCatalog() {
   const entries=(nodes)=>nodes.map(node=>({node}));
   const groups=[
     {id:'skills',label:'Skills',rows:entries(skills)},
-    {id:'quests',label:'Quests',rows:entries(ordered('Quest',configured('Quests','Quests')))},
+    {id:'quests',label:'Quests',rows:entries(registered('Quest',configured('Quests','Quests')).filter(completionActiveQuest))},
     {id:'items',label:'Items',rows:entries(ordered('Item',configured('CompletionLog','ItemCompletionOrder')))},
     {id:'monsters',label:'Monsters',rows:entries(ordered('Enemy',configured('CompletionLog','EnemyCompletionOrder')))},
     {id:'pets',label:'Pets',rows:skillEntries('Pet','Pets').filter(({node})=>!node.data.IgnoreCompletion)},
@@ -294,7 +308,7 @@ function completionGuidePage(params) {
   const guide=main;
   guide.innerHTML='<h1>100% Completion Guide</h1>'+
     '<p>Use Full Walkthrough to check all six categories. Import a save to skip completed goals. For a fresh character, use the training calendar for skill milestones and the log to check every remaining reward.</p>'+
-    '<p>Dungeon clears, shop purchases and Astrology nodes appear when needed for progression. The checklist excludes inactive Firemaking bonfires and Tainted Treant Leaf.</p>'+
+    '<p>Dungeon clears, shop purchases and Astrology nodes appear when needed for progression. Only quests registered in this build count toward completion. Inactive Firemaking bonfires and Tainted Treant Leaf are also excluded.</p>'+
     wikiSaveControls() + '<button type="button" id="completion-fresh" hidden>Preview fresh character</button>'+
     '<div class="combat-fields"><button type="button" id="completion-quick-mode" aria-controls="completion-simple" aria-pressed="false">Quick Walkthrough</button>'+
     '<button type="button" id="completion-full-mode" aria-controls="completion-walkthrough" aria-pressed="false">Full Walkthrough</button></div>'+

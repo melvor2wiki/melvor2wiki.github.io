@@ -380,9 +380,28 @@ with zipfile.ZipFile(root / 'release/completion-default.zip') as compiled:
         key = row if isinstance(row, str) else row['Id']
         return 'ShopPurchase/' + (key if ':' in key else namespace + ':' + key)
     active_shop_keys = {shop_key(row) for row in payload['game']['EntityConfig'][namespace + ':Shop']['Purchases']}
+    active_quest_keys = {
+        'Quest/' + (key if ':' in key else namespace + ':' + key)
+        for row in payload['game']['EntityConfig'][namespace + ':Quests']['Quests']
+        for key in [row if isinstance(row, str) else row['Id']]
+    }
     def available_step(row):
-        key = (row.get('node') or {}).get('$node', '')
-        return not key.startswith('ShopPurchase/') or key in active_shop_keys
+        # Prior work, resources, quest contexts and rewards belong to the same
+        # chronology. Reject an obsolete compiled route rather than filtering
+        # just its display and accidentally keeping rewards or XP.
+        if isinstance(row, list):
+            return all(map(available_step, row))
+        if not isinstance(row, dict):
+            return True
+        key = row.get('$node', '')
+        if key.startswith('Quest/') and key not in active_quest_keys:
+            return False
+        if key.startswith('ShopPurchase/') and key not in active_shop_keys:
+            return False
+        quest_id = row.get('Quest')
+        if isinstance(quest_id, str) and 'Quest/' + (quest_id if ':' in quest_id else namespace + ':' + quest_id) not in active_quest_keys:
+            return False
+        return all(map(available_step, row.values()))
     if prepared['build']==payload['build'] and all(map(available_step, prepared['route']['steps'])):
         assert all(row['number']==i for i,row in enumerate(prepared['route']['steps'],1))
         version=hashlib.sha256(prepared_raw).hexdigest()[:12]

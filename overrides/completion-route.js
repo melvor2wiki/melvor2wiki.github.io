@@ -463,8 +463,8 @@ function completionRouteData() {
   }
   for (const row of byGroup.get('items')) {
     const {node}=row;
-    const refs=(incoming.get(node.key)||[]).filter(r=>r.role==='source'||
-      r.from.type==='MiningRecipe'&&['BarItem','StoneItem','EssenceItem'].includes(r.path[0]));
+    const refs=(incoming.get(node.key)||[]).filter(r=>(r.from.type!=='Quest'||completionActiveQuest(r.from))&&
+      (r.role==='source'||r.from.type==='MiningRecipe'&&['BarItem','StoneItem','EssenceItem'].includes(r.path[0])));
     const rolls=dropEstimateSources(refs);
     sources.set(node.id,{refs,rolls});
     for(const method of rolls){
@@ -576,7 +576,7 @@ function* completionRoutePlan(save,profile,done,priority) {
     // never override an explicitly recorded incomplete quest.
     const verifiedQuests=new Set();
     function previousQuests(node){
-      if(!node||verifiedQuests.has(node.id))return;
+      if(!completionActiveQuest(node)||verifiedQuests.has(node.id))return;
       verifiedQuests.add(node.id);
       const gates=node.data.Requirements||[];
       for(const [i,req] of gates.entries()){
@@ -585,7 +585,7 @@ function* completionRoutePlan(save,profile,done,priority) {
            !['QuestComplete','QuestCompleted'].includes(bare(req.Type))||
            data.Component?.Entity!==namespaced('Quests')||bare(data.Component?.Component)!=='Quests')continue;
         const prior=publicNode('Quest',data.Quest), saved=prior&&save.quests.get(prior.id);
-        if(!prior||saved&&saved.status!==3)continue;
+        if(!completionActiveQuest(prior)||saved&&saved.status!==3)continue;
         finished.add(prior.key);
         previousQuests(prior);
       }
@@ -739,10 +739,13 @@ function* completionRoutePlan(save,profile,done,priority) {
       return count>=d.Value||Boolean(profile?.test(req,n));
     }
 
-    if (t==='QuestComplete'||t==='QuestCompleted') return finished.has('Quest/'+d.Quest)||save?.quests.get(d.Quest)?.status===3;
+    if (t==='QuestComplete'||t==='QuestCompleted') return completionActiveQuest(publicNode('Quest',d.Quest))&&
+      (finished.has('Quest/'+d.Quest)||save?.quests.get(d.Quest)?.status===3);
+    if(t==='QuestTaskGoalActive'&&!completionActiveQuest(publicNode('Quest',d.Quest)))return false;
     if(t==='QuestTaskGoalActive'&&features.includes('native-quest-display-goal')&&activeQuest?.id===d.Quest&&
       Number(d.Step)===activeStep&&Number(d.Task)===activeTask&&
       activeGoalId===JSON.stringify([d.Quest,activeStep,activeTask,String(d.GoalId)]))return true;
+    if (t==='QuestStepActive'&&!completionActiveQuest(publicNode('Quest',d.Quest)))return false;
     if (t==='QuestStepActive') return activeQuest?.id===d.Quest?Number(d.Step)===activeStep&&(d.Task==null||Number(d.Task)===activeTask):
       Boolean(profile?.test(req,n));
     if (t==='ShopPurchase') return qty(purchased,d.ShopPurchase)>=(d.Amount??1);
@@ -783,6 +786,7 @@ function* completionRoutePlan(save,profile,done,priority) {
     const d=req.Data||{}, t=bare(req.Type);
     if (t==='Level') return d.Level<=99?Math.max(0,trainingXP(d.Level)-qty(xp,bare(d.Component?.Entity)))/5:Infinity;
     if (t==='QuestComplete'||questOnDemand&&t==='QuestCompleted') {
+      if(!completionActiveQuest(publicNode('Quest',d.Quest)))return Infinity;
       if(finished.has('Quest/'+d.Quest)||questOnDemand&&save.quests.get(d.Quest)?.status===3)return 0;
       // Do not assume finishing a story branch costs 20 minutes in a quote.
       // condition()/gates() can still satisfy concrete native prerequisites.
@@ -805,7 +809,7 @@ function* completionRoutePlan(save,profile,done,priority) {
     if (t==='Level'&&d.Level<=99&&publicNode('Skill',id)) return train(id,d.Level);
     if (t==='QuestComplete'||t==='QuestCompleted') {
       const q=publicNode('Quest',d.Quest);
-      if (q&&!q.data.IgnoreCompletion&&!activeQuest) {
+      if (completionActiveQuest(q)&&!activeQuest) {
         if(!questOnDemand||phase==='Remaining quests'||!n||n===q)return quest(q);
         const first=steps.length;
         quest(q);
@@ -2177,7 +2181,7 @@ function* completionRoutePlan(save,profile,done,priority) {
       if(quoteParents.has(node.key))return null;
       if (node===item||!reachable(node)) return null;
       if (node.type==='Quest') {
-        if (activeQuest||questOnDemand&&phase!=='Remaining quests'||save?.quests.get(node.id)?.status===3||finished.has(node.key)) return null;
+        if (!completionActiveQuest(node)||activeQuest||questOnDemand&&phase!=='Remaining quests'||save?.quests.get(node.id)?.status===3||finished.has(node.key)) return null;
         return {...r,actions:1,expected:null,weight:1000,seconds:null};
       }
       const focus=method?.property==='RandomProducts'?focusFishing(node,item.id,bonusesFor(node,'Fishing')):0;
@@ -4219,7 +4223,7 @@ function* completionRoutePlan(save,profile,done,priority) {
     return {goal,next,item,enemy};
   }
   function quest(node) {
-    if (!node||running.has(node.key)||memo('quests',{node})) return;
+    if (!completionActiveQuest(node)||running.has(node.key)||memo('quests',{node})) return;
     running.add(node.key);
     gates(node);
     const context=[activeQuest,activeStep,activeTask];

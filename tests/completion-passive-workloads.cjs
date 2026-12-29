@@ -32,7 +32,7 @@ assert.equal(guild.workloads[0].name,'Allotments');
 const chicken=guild.workloads.find(x=>x.kind==='RanchingAnimal'&&/chicken/i.test(x.name));
 assert.equal(rounded(chicken.seconds),'252.18');
 assert(!guild.workloads.some(x=>x.name==='Animals'||rounded(x.seconds)==='954.18'));
-assert.equal(route.steps.length,9987);
+assert.equal(route.steps.length,9880);
 assert.equal(route.steps.filter(s=>s.seconds===null).length,route.unknown);
 const item=(n)=>'MelvorBase:'+n;
 const node=(type,id,data={})=>({type,id:item(id),name:id,data});
