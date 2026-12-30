@@ -22,8 +22,9 @@ const { chromium } = require('playwright');
     await tab.route('**/*', req => req.request().url().startsWith(url) ? req.continue() : req.abort());
     await tab.goto(url, {waitUntil:'domcontentloaded'});
     await tab.waitForFunction(() => typeof completionRoutePlan === 'function' && typeof publicNode === 'function');
-    const serialized = await tab.evaluate(() => {
-      const priority = typeof completionPublishedPriority === 'string' ? completionPublishedPriority : 'armour-focus';
+    const priorityOverride=process.env.COMPLETION_PRIORITY || null;
+    const serialized = await tab.evaluate(priorityOverride => {
+      const priority = priorityOverride || (typeof completionPublishedPriority === 'string' ? completionPublishedPriority : 'armour-focus');
       const plan = completionRoutePlan(null,null,()=>false,priority);
       let result;
       do { result=plan.next(); } while(!result.done);
@@ -32,7 +33,7 @@ const { chromium } = require('playwright');
         throw Error('Route contains a retired purchase');
       return JSON.stringify({build:payload.build,route:result.value}, (_,value) =>
         value?.key && byKey.get(value.key)===value ? {$node:value.key} : value);
-    });
+    }, priorityOverride);
     await fs.writeFile(output, serialized);
     const {build,route} = JSON.parse(serialized);
     console.log(build, route.priority, route.steps.length, 'steps;', route.unknown, 'unmodeled times');

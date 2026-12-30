@@ -144,7 +144,7 @@ function combatPlannerSetup() {
     '<div class="combat-supply"><h4>Food</h4><div class="combat-mini-slots">'+select('food','Food',none+food)+
     select('tier','Auto Eat',[0,1,2,3].map(x=>combatOption(String(x),x?'Tier '+x:'Off')).join(''))+'</div></div>'+
     '<div class="combat-supply"><h4>Utility</h4><div class="combat-mini-slots">'+
-    combatUtilitySlotIds().map((id,i)=>select(id,'Combat Utility '+(i+1),utility)).join('')+'</div><small class="combat-utility-note">Requires Combat Toolbelt upgrades.</small></div>'+
+    combatUtilitySlotIds().map((id,i)=>select(id,'Combat Utility '+(i+1),utility)).join('')+'</div><small class="combat-utility-note">Requires Combat Toolbelt upgrades. Evasion charms apply against the matching enemy style; charge consumption and net profit are not estimated when they are equipped.</small></div>'+
     '<div class="combat-supply"><h4>Prayers</h4><div class="combat-mini-slots">'+select('prayer','Prayer',nodes('Prayer'))+
     select('prayer2','Second prayer',nodes('Prayer'))+'</div></div>'+
     '<div class="combat-supply"><h4>Magic</h4><div class="combat-mini-slots">'+select('spell','Spell',nodes('MagicSpell'))+
@@ -245,7 +245,7 @@ function combatPlannerRate(result,player,xpSkill) {
   const unitCost=combatSupplyCostPerAttack(player);
   const utilities=player.activeUtilities||[];
   const enemyAttacks=consumption('enemySwings');
-  const utilityUses=utilities.length?(enemyAttacks==null?null:enemyAttacks*scale):0;
+  const utilityUses=player.utilityConsumptionUnknown?null:utilities.length?(enemyAttacks==null?null:enemyAttacks*scale):0;
   const utilityUnitCost=utilities.reduce((sum,item)=>sum+moneyQuote(item.id),0);
   const net=result.benchmark&&!modeledParts||attacks===null||food===null||utilityUses===null?null:
     value-attacks*unitCost-food*moneyQuote(player.input.food?.id)-utilityUses*utilityUnitCost;
@@ -414,7 +414,7 @@ function combatPlannerPage(container,params,save) {
     '<button type="button" id="combat-opt-run">Simulate</button></div>'+
     '<p role="status" id="combat-opt-status"></p><div id="combat-opt-results"></div></details>'+
     '<details class="combat-advanced"><summary>Simulation coverage</summary><p>Encounter rankings sample individual fights. Select an enemy to simulate continuous combat for the chosen duration. The model uses unlimited selected supplies and includes accuracy, protection, armour, combat triangle, critical hits, darkness, Auto Eat and respawn time.</p>'+
-    '<p>Special attacks, ward and unsupported effects use a normal-attack benchmark. Dungeon and Slayer results combine individual fight rates; they do not give a death rate for a complete run. Costs use base sale prices and exclude prayer points and charge savings. Selected utility charms are assumed to remain stocked throughout the session. The owned gear optimizer does not search utility combinations.</p></details>';
+    '<p>Special attacks, ward and unsupported effects use a normal-attack benchmark. Dungeon and Slayer results combine individual fight rates; they do not give a death rate for a complete run. Costs use base sale prices and exclude prayer points and charge savings. Selected utility charms are assumed to remain stocked throughout the session. For enemy-style charms the charge trigger is not yet modeled; net profit is withheld. The owned gear optimizer does not search utility combinations.</p></details>';
   const form=container.querySelector('#combat-planner'), root=form.querySelector('.combat-setup');
   const feedback=container.querySelector('#combat-run-status'), results=container.querySelector('#combat-results'), detail=container.querySelector('#combat-target-detail');
   const importStatus=container.querySelector('#combat-import-status');

@@ -91,13 +91,14 @@ async function run(){
           aliases.push([route('scheda',{id:node.key}),detailUrl(canonical)]);
           continue;
         }
-        const label=node.type+'-'+node.name;
+        const stableName=payload.priorNames?.[node.key] || node.name;
+        const label=node.type+'-'+stableName;
         if(node.type==='SacrificialAnvilRewardMode' && bare(node.id)==='SacrificialAnvil'){
           specs.push([detailUrl(node),'sacrificial-anvil']);
         }else if(publicLinkable(node)&&/^(Item|Skill|Enemy|CombatArea|Dungeon|Quest|Pet|ShopPurchase|ItemUpgrade|MagicSpell|Imbuement|Prayer|SpellBook)$/.test(node.type)){
           specs.push([detailUrl(node),label]);
           if(node.type==='Skill') specs.push([route('guide',{id:bare(node.id)}),'training-'+bare(node.id)]);
-        }else extras.push([detailUrl(node),node.type.replace(/([a-z0-9])([A-Z])/g,'$1-$2')+'-'+node.name,true]);
+        }else extras.push([detailUrl(node),node.type.replace(/([a-z0-9])([A-Z])/g,'$1-$2')+'-'+stableName,true]);
       }
       for(const id of combatStatsEffectsIndex().keys())
         specs.push([route('stats-effects',{id}),'@stat:'+id]);

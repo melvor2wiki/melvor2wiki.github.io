@@ -3,18 +3,21 @@ function combatUtilityCap(item) {
   const cap=item?.data.Capabilities?.['MelvorBase:Toolbelt'];
   return cap?.FitsInSlot==='MelvorBase:CombatUtility'?cap:null;
 }
-function combatUtilitySupported(item) {
+function combatUtilityMode(item) {
   const cap=combatUtilityCap(item);
   if(!cap||!/^MeleeEvasionCharm$|^RangedEvasionCharm$|^MagicEvasionCharm$/.test(bare(item.id)))return false;
   const trigger=cap.ConsumesOn?.[0],d=trigger?.Data;
-  return cap.ConsumesOn?.length===1&&bare(trigger.Type)==='CharacterAttacked'&&d?.Component?.Entity==='MelvorBase:Combat'&&
+  const kind=bare(trigger?.Type), condition=d?.Conditions?.[0]?.Data;
+  const mode=kind==='CharacterAttacked'&&condition?.Component?.Component==='Player'?'player':kind==='CharacterDefended'&&condition?.Component?.Entity==='MelvorBase:Combat'&&condition?.Component?.Component==='Enemy'?'enemy':null;
+  return mode&&cap.ConsumesOn?.length===1&&d?.Component?.Entity==='MelvorBase:Combat'&&
     d.Component.Component==='Player'&&(d.Chance==null||d.Chance===1)&&
     ['Attack','WasHit','TotalAttackCount','TotalHitCount','TotalMissCount'].every(k=>d[k]==null)&&
     d.Conditions?.length===1&&bare(d.Conditions[0].Type)==='CharacterUsingCombatStyle'&&
-    ['MelvorBase:Melee','MelvorBase:Ranged','MelvorBase:Magic'].includes(d.Conditions[0].Data?.Style);
+    ['MelvorBase:Melee','MelvorBase:Ranged','MelvorBase:Magic'].includes(d.Conditions[0].Data?.Style)?mode:null;
 }
+function combatUtilitySupported(item) {return Boolean(combatUtilityMode(item));}
 function combatUtilityActive(item,style) {
-  return combatUtilitySupported(item)&&combatUtilityCap(item).ConsumesOn[0].Data.Conditions[0].Data.Style===style;
+  return combatUtilitySupported(item)&&(combatUtilityMode(item)==='enemy'||combatUtilityCap(item).ConsumesOn[0].Data.Conditions[0].Data.Style===style);
 }
 
 function combatEquipmentSets(equipment) {
@@ -85,8 +88,16 @@ function combatPlannerBuild(input) {
   if(new Set(utilities.map(item=>item.id)).size!==utilities.length)invalid.push('Choose different utility items.');
   const activeUtilities=utilities.filter(item=>combatUtilityActive(item,stance.CombatStyle));
   for(const item of utilities)if(!combatUtilitySupported(item))partial(item.name+' has unmodeled utility consumption');
+  const enemyUtilities=utilities.filter(item=>combatUtilityMode(item)==='enemy');
+  const enemyEvasion=new Map();
+  for(const item of enemyUtilities){
+    const cap=combatUtilityCap(item),style=cap.ConsumesOn[0].Data.Conditions[0].Data.Style;
+    const mods=cap.Bonuses?.Component||[];
+    if(mods.length!==1||cap.Bonuses?.Global?.length||cap.Bonuses?.CombatEffect?.length||mods[0].Stat?.Name!=='PercentEvasionRating'||mods[0].LocalContext?.CombatStyle!==style||mods[0].Condition||mods[0].Scaling||mods[0].FromContext){partial(item.name+' has unmodeled evasion');continue;}
+    enemyEvasion.set(style,(enemyEvasion.get(style)||0)+mods[0].Value);
+  }
   const sources=[
-    ...utilities.filter(combatUtilitySupported).map(item=>({label:item.name,bonuses:combatUtilityCap(item).Bonuses})),
+    ...utilities.filter(item=>combatUtilityMode(item)==='player').map(item=>({label:item.name,bonuses:combatUtilityCap(item).Bonuses})),
     ...input.equipment.map((item,i)=>({label:item.name,bonuses:equipment[i].Bonuses})),
     {label:input.stance.name,bonuses:stance.Bonuses}, ...prayers.map(prayer=>({label:prayer.name,bonuses:prayer.data.Bonuses})),
     {label:input.food?.name,bonuses:food?.Bonuses?.Modifiers},...activeSets,...(input.passives||[])
@@ -222,7 +233,7 @@ function combatPlannerBuild(input) {
     armour:Math.max(0,Math.floor(rating('Armour'))),power:Math.max(1,modifiedRating(base.power.get(weapon.DamageType)||0,'PowerRating',weapon.DamageType)),
     protection:type=>modifiedRating(base.protection.get(type)||0,'ProtectionRating',type),
     evasion:incoming=>Math.max(1,Math.floor(Math.floor((levelsFor(publicNode('CombatStyle',incoming.CombatStyle).data.EvasionLevels)+9)*
-      (64+rating(incoming.EvasionStat)))*(1+v('PercentEvasionRating'))+v('FlatEvasionRating'))),
+      (64+rating(incoming.EvasionStat)))*(1+v('PercentEvasionRating')+(enemyEvasion.get(incoming.CombatStyle)||0))+v('FlatEvasionRating'))),
     doubleWardChance:v('DoubleWardDamageChance'),defenceMod:v('PercentDamageTaken'),offenceMod:v('PercentDamageDealt'),
     critChance:input.simulateCrits?idleClamp(v('FlatCriticalHitChance'),1):0,
     critMultiplier:Math.max(1,1.5+v('FlatCriticalHitMultiplier')),
@@ -231,7 +242,7 @@ function combatPlannerBuild(input) {
     threshold:input.tier?idleClamp(idleAutoEatRates()[input.tier]+v('GlobalFlatAutoEatThreshold'),1):0,
     eatLimit:idleClamp(1+v('GlobalFlatAutoEatLimit'),1),
     heal:input.tier&&food?Math.max(1,Math.floor(Math.max(1,Math.floor(food.BaseHealing*(1+v('PercentHealing'))+v('FlatHealing')))*(1+(input.tier-1)*.05+v('GlobalFlatAutoEatEfficiency')))):0,
-    activeUtilities,ammo:ammoRule&&ammoId?ammo:null,
+    activeUtilities,utilityConsumptionUnknown:enemyUtilities.length>0,ammo:ammoRule&&ammoId?ammo:null,
     runes:style.UsesSpells?input.spell?.data.RuneCosts||[]:[]
   };
 }

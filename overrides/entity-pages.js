@@ -352,6 +352,16 @@ function entityV2ItemEffects(n) {
       if (text !== '—') pieces.push('<p>' + text + '</p>');
       if (c.Bonuses.CombatEffect?.length) pieces.push('<ul>' + c.Bonuses.CombatEffect.map(r => entityV2AppliedEffect({...r.Modifier, Chance:r.Chance}, entityV2Trigger(r.Modifier?.Trigger))).join('') + '</ul>');
     }
+    for(const trigger of c.ConsumesOn||[]) {
+      const t=trigger.Data||{}, kind=bare(trigger.Type);
+      if(kind==='CharacterFightStarted'&&t.Component?.Component==='Player'&&!t.Conditions?.length&&typeof t.Chance==='number')
+        pieces.push('<p>Consumption: '+number(t.Chance*100)+'% chance per fight started.</p>');
+      if(kind==='CharacterDefended'&&t.Component?.Component==='Player'&&t.Conditions?.length===1){
+        const condition=t.Conditions[0];
+        if(bare(condition.Type)==='CharacterUsingCombatStyle'&&condition.Data?.Component?.Component==='Enemy')
+          pieces.push('<p>Consumption: when defending against an enemy using '+escape(human(condition.Data.Style))+' combat style.</p>');
+      }
+    }
     if(c.CurrencyGain)pieces.push('<p>Bury to gain ' + publicQty(c.CurrencyGain) + ' × ' + entityV2Named('Currency',c.CurrencyGain.Currency) + '.</p>');
     for(const [field,value] of Object.entries(c)){
       if(field!=='Bonuses' && /Bonuses$|ModifierTemplate$/.test(field) && value){

@@ -30,7 +30,7 @@ function wikiPatchPage() {
   });
   main.innerHTML='<h1>Patch Notes</h1>'+
     '<h2>0.11.9-alpha · 16 December 2026</h2>'+
-    '<p><strong>Game update summary.</strong> Wiki tables and calculators currently use '+escape(payload.gameVersion)+' (Steam build '+escape(payload.build)+'). Changes below are from the developer’s announcement, not recalculated wiki data.</p>'+
+    '<p><strong>Game update summary.</strong> Wiki tables and calculators currently use '+escape(payload.gameVersion)+' (Steam build '+escape(payload.build)+'). The current registry reflects this update. Changes below summarize the developer’s announcement; tool estimates remain subject to model limitations.</p>'+
     '<h3>Pets, drops and bank</h3><ul>'+
     '<li>Newly unlocked pets record skill XP and level, activity time and character age. Old unlocks are not backfilled.</li>'+
     '<li>The game can display drop odds as fractions; percentage display uses less rounding.</li>'+

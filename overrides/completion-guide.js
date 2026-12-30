@@ -38,7 +38,7 @@ function completionWalkthroughSteps(route) {
 function completionInactiveItem(node) {
   if(node?.type!=='Item')return false;
   const build=String(payload.build);
-  if(build==='27079290'&&node.id===namespaced('TaintedTreantLeaf'))return true;
+  if((build==='27079290'||build==='27559172')&&node.id===namespaced('TaintedTreantLeaf'))return true;
   // Torag Trap is a raw legacy item/recipe, not the registered trap tiers.
   // Limit this exclusion to the two audited builds, and fail closed on missing registration data.
   if((build==='27079290'||build==='27559172')&&node.id===namespaced('ToragTrap')){

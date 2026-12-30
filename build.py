@@ -43,6 +43,8 @@ def apply_game_patch(path, checksum):
         payload['build'] = delta['build']
         payload['gameVersion'] = delta['version']
         payload['game']['EntityConfig'].update(delta['config'])
+        if 'componentModifierDescriptions' in delta:
+            payload['game']['ComponentModifierDescriptions'] = delta['componentModifierDescriptions']
         for kind, changes in delta['types'].items():
             rows = {row['Id']: row for row in payload['game']['Objects'].get(kind, [])}
             for removed in changes['removed']:
@@ -59,6 +61,11 @@ def apply_game_patch(path, checksum):
             assert hashlib.sha256(asset).hexdigest()[:20] == Path(target).stem.removeprefix('patch-')
             (out / target).write_bytes(asset)
         payload['images'].update(delta['imagePaths'])
+        if 'registryCanonicalSHA256' in delta:
+            canonical = json.dumps(payload['game'], sort_keys=True, separators=(',', ':'), ensure_ascii=True).encode()
+            assert hashlib.sha256(canonical).hexdigest() == delta['registryCanonicalSHA256'], 'Native registry mismatch'
+            payload['priorNames'] = delta['priorNames']
+            payload['registrySHA256'] = delta['registryRawSHA256']
 
 apply_game_patch(root/'release/game-26886380.zip', 'de114adf37a8345be04b80d2e8c3219adb9257c3cf1d181ef58edd1e58c72201')
 apply_game_patch(root/'release/game-27079290.zip', '88b636297a0ad6743c719d50f031d732af8ef2e8fd0d1fd176adb67f9e530d4f')
@@ -80,6 +87,11 @@ if payload['build'] == '27079290':
             assert hashlib.sha256(asset).hexdigest()[:20] == Path(target).stem.removeprefix('patch-')
             (out / target).write_bytes(asset)
         payload['images'].update(icons)
+# Verified native registry delta, including updated and restored art.
+native_release = root/'release/game-27559172.zip'
+apply_game_patch(native_release, '628df1e7ca5ea07184b3527104c597ff63c28061af7b89786572ac25e1c1d227')
+with zipfile.ZipFile(native_release) as native:
+    mini_icons.update(json.loads(native.read('mini-icons.json')))
 # Artisan primary rewards compare Chance to one roll in [0, 1].
 # A value above 1 is guaranteed; quantity and doubling are separate.
 # Normalize for all wiki consumers without altering the source game archives.
@@ -93,7 +105,10 @@ data_path.write_text(prefix + '= ' + json.dumps(json.dumps(payload, separators=(
 icon_bytes = (root / 'release/combat-icons-26886380.zip').read_bytes()
 assert hashlib.sha256(icon_bytes).hexdigest() == 'c7213ceb6ca40f804b75a06534f3f8ac865e12812a2f9832b0d0357ef8d3cade'
 with zipfile.ZipFile(io.BytesIO(icon_bytes)) as icons:
-    (out / 'combat-icons.js').write_bytes(icons.read('combat-icons.js'))
+    combat_module = icons.read('combat-icons.js').decode('utf-8')
+    combat_icons = json.loads(combat_module.removeprefix('export default ').strip().removesuffix(';'))
+    combat_icons.update(mini_icons)
+    (out / 'combat-icons.js').write_text('export default '+json.dumps(combat_icons,separators=(',',':'))+';\n',encoding='utf-8')
 guide_icon_bytes = (root / 'release/guide-icons-26886380.zip').read_bytes()
 assert hashlib.sha256(guide_icon_bytes).hexdigest() == 'df5bea186d42d3ab13fc14d4ee4b6b6a5e2bf2d983231d854478da08f358a052'
 with zipfile.ZipFile(io.BytesIO(guide_icon_bytes)) as icons:
@@ -367,7 +382,10 @@ shop_bonus_marker = 'const shop = (byType.get("ShopPurchase") || []).filter('
 assert app.count(shop_bonus_marker) == 1
 app = app.replace(shop_bonus_marker, 'const shop = activeShopPurchases().filter(')
 # Serve the reproducible fresh-character route only to readers who open the walkthrough.
-with zipfile.ZipFile(root / 'release/completion-default.zip') as compiled:
+compiled_path = root / ('release/completion-default-'+str(payload['build'])+'.zip')
+if not compiled_path.exists():
+    compiled_path = root/'release/completion-default.zip'
+with zipfile.ZipFile(compiled_path) as compiled:
     prepared_raw=compiled.read('completion-default.json')
     prepared=json.loads(prepared_raw)
     if prepared['build']==payload['build']:
