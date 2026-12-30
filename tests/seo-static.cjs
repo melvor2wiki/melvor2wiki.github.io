@@ -12,6 +12,14 @@ assert.match(appSource, /const entries=optTarget\.value===''\?optEntries:\[optEn
 assert.match(appSource, /id="combat-opt-safe"> Idle Safe Only/);
 const home = read('index.html');
 assert.match(home, /<main\b[^>]*>\s*[\s\S]*?Welcome to the Melvor 2 Wiki!/i, 'Readable home content must be present in raw HTML');
+const navRelease = JSON.parse(fs.readFileSync(path.join(__dirname, '../release-manifest.json'), 'utf8'));
+const navDataSource = read('data.js');
+const navPayload = JSON.parse(JSON.parse(navDataSource.slice(navDataSource.indexOf('=') + 1).trim().replace(/;$/, '')));
+const navLabelPattern = (label, version) => new RegExp(label + ':\\s*<a[^>]*>' + version.replaceAll('.', '\\.') + '<\\/a>', 'i');
+assert.match(home, navLabelPattern('Wiki data', navPayload.gameVersion), 'Show verified data version');
+if (navRelease.latestGameVersion !== navPayload.gameVersion) {
+  assert.match(home, navLabelPattern('Latest game', navRelease.latestGameVersion), 'Show official latest game separately from wiki data');
+}
 assert.match(home, /href="\/money-making-guide\/"/, 'The guide needs a crawlable link');
 const guide = read('money-making-guide/index.html');
 assert.match(guide, /<main\b[^>]*>[\s\S]*?<h1[^>]*>[^<]*Money Making Guide/i);

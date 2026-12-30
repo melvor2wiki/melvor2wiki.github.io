@@ -470,7 +470,15 @@ app = app.replace(other_nav + other_activity, """    '<a class="row-link" href="
     '<a class="row-link" href="#/save-luck">' + icon(publicNode('Item','DrownedOrb')) + ' How Lucky Are You?</a>',
     completionGuideHref(),
 """ + other_activity.replace('Player Activity ↗</a>', player_activity_label) + other_nav, 1)
-app = app.replace("escape(payload.build) + '</div>'", "escape(payload.build) + ' · <a href=\"#/patch\">' + escape(payload.gameVersion) + '</a></div>'", 1)
+# Keep the data build distinct from the latest official game patch.
+latest_game_version = manifest.get('latestGameVersion', payload['gameVersion'])
+assert re.fullmatch(r'\d+\.\d+\.\d+-alpha', latest_game_version), 'Invalid latest game version'
+nav_game_version = "escape(payload.build) + ' · Wiki data: <a href=\"#/patch\">' + escape(payload.gameVersion) + '</a>"
+if latest_game_version != payload['gameVersion']:
+    nav_game_version += ' · Latest game: <a href="#/patch">' + latest_game_version + '</a>'
+nav_game_version += "</div>'"
+assert "escape(payload.build) + '</div>'" in app, 'Missing game version header'
+app = app.replace("escape(payload.build) + '</div>'", nav_game_version, 1)
 for character in '\u2013\u2014\u2019\u00d7\u00b7':
     assert character.encode('utf-8').decode('cp1252') not in app, 'Corrupted text in app.js'
 app=app.replace('toLocaleString("en-US", {', 'toLocaleString(wikiNumberLocale(), { useGrouping: "always",')
