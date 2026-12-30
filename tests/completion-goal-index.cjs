@@ -35,7 +35,7 @@ module.exports=async function checkCompletionLog(page){
       inactiveDetailResolves:Boolean(publicNode('Quest','TheSealedGrove'))&&!completionActiveQuest(publicNode('Quest','TheSealedGrove'))};
   });
   if(String(untimed.build)==='27079290'){
-    assert.deepEqual(untimed.counts,[25,17,1793,179,25,3253]);
+    assert.deepEqual(untimed.counts,[25,17,1792,179,25,3253]);
     assert.equal(untimed.registered,17);
     assert.equal(untimed.matches,true);
     assert.deepEqual(untimed.inactiveRefs,[]);

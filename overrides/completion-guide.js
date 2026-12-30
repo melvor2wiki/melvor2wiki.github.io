@@ -12,6 +12,7 @@ function completionWalkthroughSteps(route) {
   const steps=[], displayedConditions=new Map();
   for(const step of route.steps){
     if(step.action==='Find item'&&completionInactiveItem(step.node))continue;
+    if(step.action==='Obtain'&&completionInactiveItem(step.target))continue;
     if(step.action==='Verify guild progress'&&step.seconds===0)continue;
     const task=step.guildTask, data=task?.data, trigger=data?.TriggerGoal;
     const condition=step.extra?.condition;
@@ -35,7 +36,19 @@ function completionWalkthroughSteps(route) {
 // The inactive leaf still appears as a bare item in build 27079290.
 // Keep quest areas such as QuestBoarishBonfire: they contain active enemies.
 function completionInactiveItem(node) {
-  return String(payload.build)==='27079290'&&node?.type==='Item'&&node.id===namespaced('TaintedTreantLeaf');
+  if(node?.type!=='Item')return false;
+  const build=String(payload.build);
+  if(build==='27079290'&&node.id===namespaced('TaintedTreantLeaf'))return true;
+  // Torag Trap is a raw legacy item/recipe, not the registered trap tiers.
+  // Limit this exclusion to the two audited builds, and fail closed on missing registration data.
+  if((build==='27079290'||build==='27559172')&&node.id===namespaced('ToragTrap')){
+    const recipes=game.EntityConfig[namespaced('Crafting')]?.Recipes;
+    return Array.isArray(recipes)&&!recipes.some(row=>{
+      const id=typeof row==='string'?row:row?.Id;
+      return typeof id==='string'&&namespaced(id)===node.id;
+    });
+  }
+  return false;
 }
 
 // Only the quest IDs registered with the native Quests component can be
