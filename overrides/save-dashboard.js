@@ -46,7 +46,7 @@ function wikiSaveMoney(analysis) {
       (cycle.inputs.length?moneyRouteTable(cycle.inputs):'')+
       (boosters.length?table(['Booster used','Effect'],boosters.map(({node,mods})=>[readerBoosterName(node),
         mods.map(mod=>mod.Stat?wikiBonusText(mod,node):wikiAllBonusText({Global:[mod]},node)).join('<br>')
-      ]),true):'')+'<p>'+moneyStrategyLink(entry,level)+'</p>');
+      ]),true):'')+'<p>'+moneyStrategyLink(entry,level,wikiLuckIcons(),undefined,{cycle,gear:boosters})+'</p>');
   }).join('');
   return wikiSaveSection('save-gold','Money making',
     '<p>Best repeatable routes currently available out of the modeled methods. Profit is gold and sale value minus recurring GP costs. The hourly rate includes gathering, crafting and food replacement where applicable. Supported permanent and equipped boosters apply to the main action when the save confirms them.</p>'+
@@ -79,8 +79,8 @@ function wikiSaveBindMoney(panel,analysis) {
     const last=Math.max(1,Math.ceil(filtered.length/size));page=Math.max(1,Math.min(last,page));
     if(ranking)wikiSavePrivateMarkup(ranking,'<p>'+number(filtered.length)+' matching methods · '+number(analysis.gold.length)+' ranked overall</p>'+
       (filtered.length?navigation(page,last,'money')+formatV2OriginalTable(['Rank','Strategy','Required skills','Est. net GP/h','Action per cycle','Supply time per cycle'],
-        filtered.slice((page-1)*size,page*size).map(({entry,cycle,rate,level,rank})=>[
-          String(rank),moneyStrategyLink(entry,level,wikiLuckIcons()),moneyRequiredSkills(entry,cycle.inputs,wikiLuckIcons()),{sort:rate,numeric:true,html:wikiSaveGP(rate)},
+        filtered.slice((page-1)*size,page*size).map(({entry,cycle,rate,level,rank,boosters})=>[
+          String(rank),moneyStrategyLink(entry,level,wikiLuckIcons(),undefined,{cycle,gear:boosters}),moneyRequiredSkills(entry,cycle.inputs,wikiLuckIcons()),{sort:rate,numeric:true,html:wikiSaveGP(rate)},
           wikiSaveDuration(cycle.actionSeconds),wikiSaveDuration(cycle.seconds-cycle.actionSeconds)
         ]),true)+navigation(page,last,'money'):'<p>No ranked methods match. Check Thieving method availability for omitted actions.</p>'));
     const methods=(analysis.thievingMethods||[]).filter(row=>!term||searchable(row.entry).includes(term));

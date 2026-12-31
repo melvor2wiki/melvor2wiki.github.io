@@ -161,10 +161,44 @@ function moneyRowIcon(node,images) {
   return typeof src==='string'&&/^data:image\/(?:png|webp|jpeg|gif);base64,[A-Za-z0-9+/=]+$/.test(src)
     ?'<img class="icon" alt="" src="'+escape(src)+'">':'';
 }
-function moneyStrategyLink(entry,level,images=null,href=moneyUrl(entry.n,level)) {
+// Only choose the representative artwork; the actual strategy estimate is unchanged.
+function moneyFishingProfitItem(entry,cycle,gear,price=moneyOpenValue) {
+  if(entry.skill!=='Fishing')return null;
+  const data=entry.n.data, contribution=new Map();
+  const add=(id,qty)=>{if(id&&qty>0)contribution.set(id,(contribution.get(id)||0)+qty*price(id));};
+  if(!gear) {
+    for(const [id,qty] of moneyGatheredOutputs(entry,cycle?.actionSeconds??entry.seconds))add(id,qty);
+  }else{
+    // Match moneyCombinationCycle's selected setup, including priority,
+    // rerolls, doubling, and the ordered special-product distribution.
+    const mods=gear.flatMap(x=>x.mods||[]), clamp=x=>Math.min(1,Math.max(0,x));
+    const value=(name,item)=>mods.reduce((sum,m)=>sum+((m.Stat?.Name||m.StatGroup)===name&&(!m.LocalContext?.Item||m.LocalContext.Item===item)?m.Value:0),0);
+    const p=clamp((data.FishChance+value('FlatFishChance'))*(1+value('IncreasedFishChance')));
+    const fish=p+(1-p)*clamp(value('JunkRerollChance')), twice=1+clamp(value('DoublingChance'));
+    const rows=data.RandomProducts||[], weight=rows.reduce((sum,x)=>sum+x.Weight,0);
+    const preferred=cycle?.priority?rows.find(x=>x.Item===cycle.priority.item):null;
+    const priorityRoll=preferred&&weight>0?p*preferred.Weight/weight:0;
+    for(const x of rows)if(weight>0)add(x.Item,twice*(1-priorityRoll)*fish*x.Weight/weight*moneyAverage(x));
+    add(data.JunkItem,twice*(1-priorityRoll)*(1-fish));
+    if(preferred)add(preferred.Item,twice*priorityRoll*moneyAverage(preferred));
+    let remaining=1;
+    const specials=(data.SpecialProducts||[]).map(x=>({id:x.Item,
+      qty:Math.max(0,(x.Quantity??1)+Math.trunc(value('FlatSpecialProductQuantity',x.Item))),
+      p:clamp(x.Chance*(1+value('IncreasedSpecialProductChance',x.Item))+value('FlatSpecialProductChance',x.Item))
+    })).sort((a,b)=>a.p-b.p);
+    for(const x of specials){x.expected=remaining*x.p*x.qty;remaining*=1-x.p;}
+    const second=1+(1-remaining)*clamp(value('SecondSpecialItemChance'));
+    for(const x of specials)add(x.id,twice*second*x.expected);
+  }
+  // All outputs share the same cycle duration, so expected GP/cycle ranks identically to GP/hour.
+  const best=[...contribution].filter(([id,gp])=>gp>0&&publicNode('Item',id)).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]))[0];
+  return best?publicNode('Item',best[0]):null;
+}
+function moneyStrategyLink(entry,level,images=null,href=moneyUrl(entry.n,level),context={}) {
   const skill=publicNode('Skill',entry.skill)||publicNode('Skill',entry.skill==='Combat'?'Attack':entry.skill);
-  const artwork=moneyRowIcon(entry.n,images)||moneyRowIcon(skill,images);
-  return '<a class="row-link" href="'+escape(href)+'">'+artwork+escape(moneyStrategyName(entry))+'</a>';
+  const fish=moneyFishingProfitItem(entry,context.cycle,context.gear,context.price);
+  const artwork=moneyRowIcon(fish,images)||moneyRowIcon(entry.n,images)||moneyRowIcon(skill,images);
+  return '<a class="row-link" href="'+escape(href)+'"'+(fish?' data-fishing-item="'+escape(fish.id)+'"':'')+'>'+artwork+escape(moneyStrategyName(entry))+'</a>';
 }
 function moneyStrategyName(entry) {
   const prefix={Mining:'Mining',Woodcutting:'Cutting',Fishing:'Fishing at',Smithing:'Smithing',Cooking:'Cooking',Herblore:'Brewing',Crafting:'Crafting',Fletching:'Fletching',Runecrafting:'Crafting',Beastcrafting:'Making',Thieving:'Pickpocketing',Combat:'Farming',Hunting:'Hunting',Farming:'Growing',Ranching:'Raising',Agility:'Completing'};
