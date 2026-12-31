@@ -213,7 +213,8 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     await page.getByRole('heading',{name:'Farming',exact:true}).first().waitFor();
     // Current Shop config is authoritative, but old detail/save IDs must still resolve.
     await page.goto(base+'completion-guide/');
-    if(String(await page.evaluate(()=>payload.build))==='27559172')await require('./completion-history.cjs')(page,base);
+    const currentReferenceBuild=String(await page.evaluate(()=>payload.build))==='27559172';
+    if(currentReferenceBuild)await require('./completion-history.cjs')(page,base);
     const quick=page.locator('#completion-simple'), full=page.locator('#completion-walkthrough');
     assert.equal(await quick.isVisible(),false);
     assert.equal(await full.isVisible(),false);
@@ -441,7 +442,7 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     const rawChests=raw.locator('#training-chest-comparison tbody tr');
     assert.equal(await rawChests.count(),4);
     assert.deepEqual((await rawChests.locator('td:first-child').allTextContents()).map(text=>text.trim()).sort(),
-      ['Locked Bank Chest','Locked Beast Chest','Locked Ranchers Chest','Locked Thug Chest']);
+      ['Locked Bank Chest','Locked Beast Chest',currentReferenceBuild?"Locked Rancher's Chest":'Locked Ranchers Chest','Locked Thug Chest']);
     assert.equal(await rawChests.getByText('Key halves',{exact:true}).count(),4);
     assert.equal(await raw.getByText('Compare training routes',{exact:true}).count(),0);
     assert.equal(await raw.getByText('Chest keys available',{exact:true}).count(),0);
@@ -652,11 +653,11 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     await cold.getByRole('heading',{name:'Training (64–99)',exact:true}).waitFor();
     const importedChests=cold.locator('#training-chest-comparison tbody');
     const importedBank=importedChests.getByRole('row').filter({hasText:'Locked Bank Chest'});
-    const importedRanchers=importedChests.getByRole('row').filter({hasText:'Locked Ranchers Chest'});
+    const importedRanchers=importedChests.getByRole('row').filter({hasText:currentReferenceBuild?"Locked Rancher's Chest":'Locked Ranchers Chest'});
     const importedThug=importedChests.getByRole('row').filter({hasText:'Locked Thug Chest'});
     await importedBank.getByText('Keep', {exact:false}).first().waitFor();
     assert.match(await importedBank.locator('td').nth(2).textContent(),/Keep Bank Chest Key equipped|Keep Bank Chest Key/);
-    assert.match(await importedRanchers.locator('td').nth(2).textContent(),/Equip Ranchers Chest Key/);
+    assert.match(await importedRanchers.locator('td').nth(2).textContent(),currentReferenceBuild?/Equip Rancher's Chest Key/:/Equip Ranchers Chest Key/);
     assert.match(await importedBank.locator('td').nth(3).textContent(),/49[.,]29% success/);
     assert.doesNotMatch(await importedBank.locator('td').nth(3).textContent(),/picks\/h|12[.,]18%/);
     assert.match(await importedThug.locator('td').nth(2).textContent(),/One half owned:.*Half/);
