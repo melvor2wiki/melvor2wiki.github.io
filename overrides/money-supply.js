@@ -200,7 +200,7 @@ function moneyRouteTable(inputs,finalStep) {
   }
   return rows.length?table(['Step','Output','Expected quantity','Time in this cycle','Cash spent','Requirements'],rows.map((row,i)=>[String(i+1)+'. '+row[0],...row.slice(1)])):'';
 }
-function moneyRequiredSkills(entry,inputs) {
+function moneyRequiredSkills(entry,inputs,images=null) {
   const levels=new Map();
   function add(skill,lvl){
     if(publicNode('Skill',skill)&&Number.isFinite(lvl))levels.set(bare(skill),Math.max(levels.get(bare(skill))||1,lvl));
@@ -219,7 +219,11 @@ function moneyRequiredSkills(entry,inputs) {
     read(entry.n);
   }
   for(const {path} of moneyRouteSteps(inputs))read(path.node);
-  return [...levels].map(([skill,lvl])=>'<span class="level-line">'+guideV2Ref('Skill',skill)+' '+number(lvl)+'</span>').join('')||'—';
+  return [...levels].map(([skill,lvl])=>{
+    const node=publicNode('Skill',skill);
+    const label=images&&node?'<a class="row-link" href="'+escape(detailUrl(node))+'">'+moneyRowIcon(node,images)+escape(node.name)+'</a>':guideV2Ref('Skill',skill);
+    return '<span class="level-line">'+label+' '+number(lvl)+'</span>';
+  }).join('')||'—';
 }
 function moneyRouteBoosters(entry,cycle,level) {
   const actions=new Map();

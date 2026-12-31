@@ -36,6 +36,7 @@ jobs:
           node tests/cooking-stock.cjs
           node tests/combat-source-split.cjs
           node tests/native-27559172.cjs
+          node tests/money-strategy-links.cjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         id: upload

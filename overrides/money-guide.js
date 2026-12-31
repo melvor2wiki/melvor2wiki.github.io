@@ -153,12 +153,22 @@ function moneyAccess(entry) {
   }
   return guideV2Requirements(entry.n);
 }
-function moneyStrategyLink(entry,level) {
-  return '<a class="row-link" href="'+escape(moneyUrl(entry.n,level))+'">'+icon(entry.n)+escape(moneyStrategyName(entry))+'</a>';
+// Private rankings use only a fixed, already-loaded inline icon bundle; no save-selected requests.
+function moneyRowIcon(node,images) {
+  if(!node)return '';
+  if(!images)return icon(node);
+  const src=privateWikiIcon(node,images)||images['res://'+String(node.image||'').replace(/^res:\/\//,'')];
+  return typeof src==='string'&&/^data:image\/(?:png|webp|jpeg|gif);base64,[A-Za-z0-9+/=]+$/.test(src)
+    ?'<img class="icon" alt="" src="'+escape(src)+'">':'';
+}
+function moneyStrategyLink(entry,level,images=null,href=moneyUrl(entry.n,level)) {
+  const skill=publicNode('Skill',entry.skill)||publicNode('Skill',entry.skill==='Combat'?'Attack':entry.skill);
+  const artwork=moneyRowIcon(entry.n,images)||moneyRowIcon(skill,images);
+  return '<a class="row-link" href="'+escape(href)+'">'+artwork+escape(moneyStrategyName(entry))+'</a>';
 }
 function moneyStrategyName(entry) {
-  const prefix={Mining:'Mining',Woodcutting:'Cutting',Fishing:'Fishing at',Smithing:'Smithing',Cooking:'Cooking',Herblore:'Brewing',Crafting:'Crafting',Fletching:'Fletching',Runecrafting:'Crafting',Beastcrafting:'Making',Thieving:'Pickpocketing',Combat:'Farming'};
-  return (prefix[entry.skill]||'Making')+' '+entry.n.name;
+  const prefix={Mining:'Mining',Woodcutting:'Cutting',Fishing:'Fishing at',Smithing:'Smithing',Cooking:'Cooking',Herblore:'Brewing',Crafting:'Crafting',Fletching:'Fletching',Runecrafting:'Crafting',Beastcrafting:'Making',Thieving:'Pickpocketing',Combat:'Farming',Hunting:'Hunting',Farming:'Growing',Ranching:'Raising',Agility:'Completing'};
+  return (entry.n.type==='Dungeon'?'Clearing':prefix[entry.skill]||'Making')+' '+entry.n.name;
 }
 function moneyOption(value,label,active) {
   return '<option value="'+escape(value)+'"'+(String(value)===String(active)?' selected':'')+'>'+escape(label)+'</option>';

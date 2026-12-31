@@ -80,7 +80,7 @@ function wikiSaveBindMoney(panel,analysis) {
     if(ranking)wikiSavePrivateMarkup(ranking,'<p>'+number(filtered.length)+' matching methods · '+number(analysis.gold.length)+' ranked overall</p>'+
       (filtered.length?navigation(page,last,'money')+formatV2OriginalTable(['Rank','Strategy','Required skills','Est. net GP/h','Action per cycle','Supply time per cycle'],
         filtered.slice((page-1)*size,page*size).map(({entry,cycle,rate,level,rank})=>[
-          String(rank),moneyStrategyLink(entry,level),moneyRequiredSkills(entry,cycle.inputs),{sort:rate,numeric:true,html:wikiSaveGP(rate)},
+          String(rank),moneyStrategyLink(entry,level,wikiLuckIcons()),moneyRequiredSkills(entry,cycle.inputs,wikiLuckIcons()),{sort:rate,numeric:true,html:wikiSaveGP(rate)},
           wikiSaveDuration(cycle.actionSeconds),wikiSaveDuration(cycle.seconds-cycle.actionSeconds)
         ]),true)+navigation(page,last,'money'):'<p>No ranked methods match. Check Thieving method availability for omitted actions.</p>'));
     const methods=(analysis.thievingMethods||[]).filter(row=>!term||searchable(row.entry).includes(term));
@@ -100,6 +100,8 @@ function wikiSaveBindMoney(panel,analysis) {
     if(diagnostic&&!diagnostic.disabled){coveragePage=+diagnostic.dataset.coveragePage;render();}
   });
   render();
+  // Fetch fixed public bundles, never individual assets selected by the private save.
+  wikiLuckLoadIcons().then(()=>{if(section.isConnected)render();});
 }
 
 function wikiSaveCombatHistory(save) {

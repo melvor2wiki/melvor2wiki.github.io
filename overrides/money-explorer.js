@@ -300,7 +300,8 @@ function moneyExplorer(params) {
     const pageNav=()=>'<p>'+ (page>1?'<a href="'+url({page:page-1})+'">Previous</a> · ':'')+
       'Page '+number(page)+' of '+number(last)+(page<last?' · <a href="'+url({page:page+1})+'">Next</a>':'')+'</p>';
     const picked=detail?rows.find(row=>row.entry.n===detail):null;
-    const entryLink=entry=>'<a class="row-link" href="'+url({action:entry.n.key,pace:'',boost:''})+'">'+icon(entry.n)+escape(entry.n.name)+'</a>';
+    const entryLink=entry=>moneyStrategyLink(entry,level,null,
+      moneyRows().includes(entry)?moneyUrl(entry.n,level):url({action:entry.n.key,pace:'',boost:''}));
     const setupControl=picked&&(picked.combo||picked.boosters.length||picked.entry.group==='Thieving');
     const methodOptions=picked&&(['Combat','Hunt','Clear'].includes(picked.entry.group)||setupControl)?
       '<form data-method-options class="combat-fields">'+
@@ -324,7 +325,7 @@ function moneyExplorer(params) {
             dropEstimateTime(picked.cycle.sightings.available*picked.cycle.sightings.interval)+' of mining':'')+'</p>':'')+
         (picked.cycle.inputs?.length?moneyRouteTable(picked.cycle.inputs):'')+
         '<p>Requirements '+guideV2Requirements(picked.entry.n)+'</p></section>':'')+
-      (rows.length?pageNav()+table(['Method','Required skills','Net GP/hour','Basis'],rows.slice((page-1)*size,page*size).map(({entry,cycle,rate})=>
+      (rows.length?pageNav()+table(['Strategy','Required skills','Net GP/hour','Basis'],rows.slice((page-1)*size,page*size).map(({entry,cycle,rate})=>
         [entryLink(entry),moneyRequiredSkills(entry,entry.group==='Thieving'?[]:cycle.inputs||[]),rate===null?'—':moneyAmount(rate),
           escape(cycle.note||'Saved setup')]),true)+pageNav():'<p>No methods match your filters.</p>');
     panel.innerHTML=markup;
