@@ -87,6 +87,12 @@ if payload['build'] == '27079290':
             assert hashlib.sha256(asset).hexdigest()[:20] == Path(target).stem.removeprefix('patch-')
             (out / target).write_bytes(asset)
         payload['images'].update(icons)
+# Preserve the exact old walkthrough against its original build, never against current data.
+import sys
+sys.path.insert(0,str(root/'tools'))
+from historical_completion_p573 import render as historical_render
+historical_proof = historical_render(root,out,payload)
+assert historical_proof['visible_steps']==9148 and historical_proof['pages']==46
 # Verified native registry delta, including updated and restored art.
 native_release = root/'release/game-27559172.zip'
 apply_game_patch(native_release, '628df1e7ca5ea07184b3527104c597ff63c28061af7b89786572ac25e1c1d227')

@@ -213,6 +213,7 @@ const server=spawn('python3',['-m','http.server',port,'--bind','127.0.0.1','--di
     await page.getByRole('heading',{name:'Farming',exact:true}).first().waitFor();
     // Current Shop config is authoritative, but old detail/save IDs must still resolve.
     await page.goto(base+'completion-guide/');
+    if(String(await page.evaluate(()=>payload.build))==='27559172')await require('./completion-history.cjs')(page,base);
     const quick=page.locator('#completion-simple'), full=page.locator('#completion-walkthrough');
     assert.equal(await quick.isVisible(),false);
     assert.equal(await full.isVisible(),false);
